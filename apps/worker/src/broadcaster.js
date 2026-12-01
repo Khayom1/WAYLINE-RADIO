@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
 import { ffconcatFile, managedAudioPath, safeMount, stopChild } from './broadcast-policy.js';
+import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 
 const pool = new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000, connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
@@ -79,8 +79,8 @@ async function tick() {
     }
 
     for (const [slug, tracks] of grouped) {
-      const list = tracks.map(item => item.file);
-      const signature = createHash('sha256').update(list.join('\n')).digest('hex');
+      const signature = playlistSignature(tracks);
+      const list = shuffleTracks(tracks).map(item => item.file);
       const playlist = resolve(PLAYLIST_DIR, slug + '.ffconcat');
       const current = jobs.get(slug);
       const alive = current?.child && current.child.exitCode === null && !current.child.killed;
