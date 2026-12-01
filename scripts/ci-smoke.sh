@@ -53,8 +53,11 @@ for attempt in $(seq 1 50); do
 done
 node -e "const h=require('/tmp/wayline-health.json');if(!h.ok||h.streaming_engine!=='connected')process.exit(1);console.log('API and Icecast are healthy')"
 
-printf 'ci-admin@example.test\nWaylineCITestPassword123!\nplatform_admin\n' |
-  docker compose exec -T api node scripts/create-admin.mjs
+docker compose exec -T \
+  -e ADMIN_EMAIL=ci-admin@example.test \
+  -e ADMIN_PASSWORD=WaylineCITestPassword123! \
+  -e ADMIN_ROLE=platform_admin \
+  api node scripts/create-admin.mjs
 
 LOGIN="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/login \
   -H 'content-type: application/json' \

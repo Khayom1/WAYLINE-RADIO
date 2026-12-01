@@ -4,21 +4,29 @@ import { randomBytes, scryptSync } from 'node:crypto';
 import { Pool } from 'pg';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
-const rl = createInterface({ input, output });
-const ask = question => rl.question(question);
+
+const hasNonInteractiveCredentials = Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD);
+const rl = hasNonInteractiveCredentials ? null : createInterface({ input, output });
+const ask = async (key, question, fallback = '') => {
+  if (process.env[key] !== undefined) return process.env[key];
+  if (!rl) throw new Error(key + ' is required in non-interactive mode.');
+  const answer = await rl.question(question);
+  return answer === '' ? fallback : answer;
+};
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
 let client;
+
 try {
-  const email = (await ask('Admin email: ')).trim().toLowerCase();
-  const password = await ask('Password (minimum 12 characters): ');
-  const role = (await ask('Role [platform_admin/company_admin] (default platform_admin): ')).trim() || 'platform_admin';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Invalid email.');
+  const email = (await ask('ADMIN_EMAIL', 'Admin email: ')).trim().toLowerCase();
+  const password = await ask('ADMIN_PASSWORD', 'Password (minimum 12 characters): ');
+  const role = (await ask('ADMIN_ROLE', 'Role [platform_admin/company_admin] (default platform_admin): ', 'platform_admin')).trim() || 'platform_admin';
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Invalid email.');
   if (password.length < 12) throw new Error('Password must contain at least 12 characters.');
   if (!['platform_admin', 'company_admin'].includes(role)) throw new Error('Invalid role.');
 
   let companyId = null;
   if (role === 'company_admin') {
-    const slug = (await ask('Company slug (e.g. cnu): ')).trim();
+    const slug = (await ask('ADMIN_COMPANY_SLUG', 'Company slug (e.g. cnu): ')).trim();
     const company = await db.query('SELECT id FROM companies WHERE slug=$1 AND is_active=true', [slug]);
     if (!company.rowCount) throw new Error('Company not found. Create it first or use platform_admin.');
     companyId = company.rows[0].id;
@@ -47,5 +55,5 @@ try {
 } finally {
   client?.release();
   await db.end();
-  rl.close();
+  rl?.close();
 }
