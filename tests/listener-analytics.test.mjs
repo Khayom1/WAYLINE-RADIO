@@ -18,3 +18,10 @@ test('analytics expose completed sessions, listening duration and recent session
   assert.match(server, /sessions_24h/);
   assert.match(docs, /GET \/admin\/analytics\?days=7/);
 });
+
+test('analytics API returns average completed session duration per station', () => {
+  assert.match(server, /average_session_seconds/);
+  assert.match(server, /AVG\(EXTRACT\(EPOCH FROM \(ls\.ended_at-ls\.started_at\)\)\)/);
+  assert.match(html, /data-i18n="averageSession"/);
+  assert.match(dashboard, /average_session_seconds/);
+});

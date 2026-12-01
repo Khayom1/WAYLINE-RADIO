@@ -142,7 +142,7 @@ async function handle(req,res){
  if(req.method==='GET'&&path==='/api/v1/admin/analytics'){
  const requestedDays=Number(url.searchParams.get('days')||7),days=Number.isFinite(requestedDays)?Math.min(30,Math.max(1,Math.floor(requestedDays))):7;
  const r=await pool.query(
-  "SELECT s.id,s.name,s.slug,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') WHERE s.company_id=$1 GROUP BY s.id ORDER BY s.name",
+  "SELECT s.id,s.name,s.slug,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') WHERE s.company_id=$1 GROUP BY s.id ORDER BY s.name",
   [companyId,days]
  );
  return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:activeListeners.count(station.id)}))});
