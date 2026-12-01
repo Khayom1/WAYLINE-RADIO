@@ -1,6 +1,11 @@
 import net from 'node:net';
 
-function isSafeHttpsUrl(value) {
+export function isSafeHttpUrl(value) {
+  try { const url = new URL(value); return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname) && !url.username && !url.password; }
+  catch { return false; }
+}
+
+export function isSafeHttpsUrl(value) {
   try { const url = new URL(value); return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password; }
   catch { return false; }
 }

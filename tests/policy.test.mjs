@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -71,4 +71,16 @@ test('announcement timestamps must be canonical ISO values with a valid date and
     '2026-12-01T12:30:00',
     'not-a-date'
   ]) assert.equal(isValidIsoTimestamp(value), false, value);
+});
+
+
+test('track URL metadata accepts safe HTTP(S) references and rejects unsafe schemes or credentials', () => {
+  assert.equal(isSafeHttpsUrl('https://licenses.example.org/proof'), true);
+  assert.equal(isSafeHttpsUrl('http://licenses.example.org/proof'), false);
+  assert.equal(isSafeHttpsUrl('https://user:secret@licenses.example.org/proof'), false);
+  assert.equal(isSafeHttpUrl('http://audio.example.org/reference'), true);
+  assert.equal(isSafeHttpUrl('https://audio.example.org/reference'), true);
+  for (const value of ['javascript:alert(1)', 'file:///etc/passwd', 'https://user:secret@audio.example.org/song.mp3', 'not a URL']) {
+    assert.equal(isSafeHttpUrl(value), false, value);
+  }
 });
