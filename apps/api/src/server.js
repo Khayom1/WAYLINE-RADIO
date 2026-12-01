@@ -222,8 +222,8 @@ if(req.method==='POST'&&pathTrackAudioId){
  if(!existing.rowCount)return fail(res,404,'Track not found.');
  let upload;try{upload=await storeAudio(req,MEDIA_DIR);}catch(error){if(Number.isInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>0)res.setHeader('retry-after',String(error.retryAfterSeconds));return fail(res,error.status||400,error.status?error.message:'Audio upload failed.');}
  let updated;try{
-  updated=await pool.query('UPDATE tracks SET audio_file_path=$1,audio_mime_type=$2,audio_file_size=$3,audio_url=NULL WHERE id=$4 AND company_id=$5 RETURNING *',[upload.path,upload.mime,upload.size,id,companyId]);
-  if(!updated.rowCount)throw Object.assign(new Error('Track not found.'),{status:404});
+  updated=await pool.query('UPDATE tracks SET audio_file_path=$1,audio_mime_type=$2,audio_file_size=$3,audio_url=NULL WHERE id=$4 AND company_id=$5 AND is_active=true AND audio_file_path IS NOT DISTINCT FROM $6 RETURNING *',[upload.path,upload.mime,upload.size,id,companyId,existing.rows[0].audio_file_path??null]);
+  if(!updated.rowCount)throw Object.assign(new Error('Track changed while audio was uploading. Reload and retry.'),{status:409});
  }catch(error){await rm(upload.file,{force:true}).catch(()=>{});throw error;}
  await audit(user,companyId,'track.audio_uploaded','track',id);
  if(existing.rows[0].audio_file_path&&existing.rows[0].audio_file_path!==upload.path){const old=resolve(MEDIA_DIR,existing.rows[0].audio_file_path);if(old.startsWith(MEDIA_DIR+sep))await rm(old,{force:true}).catch(()=>{});}
