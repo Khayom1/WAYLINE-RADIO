@@ -31,7 +31,7 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
   const blocks = [...String(xml || '').matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)].slice(0, limit);
   return blocks.map(match => {
     const item = match[2];
-    const rawLink = tag(item, 'link') || item.match(/<link[^>]+href=["']([^"']+)/i)?.[1] || '';
+    const rawLink = feedLink(item);
     let link = rawLink;
     if (rawLink && baseUrl) {
       try {

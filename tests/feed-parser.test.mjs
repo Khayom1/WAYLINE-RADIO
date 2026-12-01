@@ -64,3 +64,20 @@ test('RSS content:encoded is used when description is absent', () => {
   const xml = '<rss><item><guid>encoded-1</guid><title>Road report</title><content:encoded><![CDATA[<p>Bridge <strong>closed</strong></p>]]></content:encoded></item></rss>';
   assert.equal(parseFeed(xml)[0].description, 'Bridge closed');
 });
+
+
+test('Atom parser prefers alternate article links over self and enclosure links', () => {
+  const xml = '<feed><entry><id>atom-links</id><title>Road update</title>' +
+    '<link rel="self" href="https://news.example/entry/1"/>' +
+    '<link rel="enclosure" href="https://news.example/audio.mp3"/>' +
+    '<link rel="alternate" type="text/html" href="https://news.example/story/1?ref=feed&amp;lang=en"/>' +
+    '</entry></feed>';
+  assert.equal(parseFeed(xml, 25, 'https://feeds.example/feed')[0].link,
+    'https://news.example/story/1?ref=feed&lang=en');
+});
+
+test('Atom parser ignores a self link when no alternate article link exists', () => {
+  const xml = '<feed><entry><id>atom-self-only</id><title>Feed metadata</title>' +
+    '<link rel="self" href="https://feeds.example/atom.xml"/></entry></feed>';
+  assert.equal(parseFeed(xml, 25, 'https://feeds.example/atom.xml')[0].link, '');
+});
