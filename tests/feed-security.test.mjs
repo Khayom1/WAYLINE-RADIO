@@ -71,3 +71,46 @@ test('HTTPS feed downloader respects an already-aborted worker shutdown signal',
   controller.abort(new Error('worker stopping'));
   await assert.rejects(downloadPinnedHttps('https://feeds.example.org/rss', { signal: controller.signal }), /worker stopping/);
 });
+
+
+test('feed DNS resolution is covered by the total request timeout', async () => {
+  await assert.rejects(
+    downloadPinnedHttps('https://feeds.example.org/rss', {
+      timeoutMs: 1000,
+      lookup: async () => new Promise(() => {})
+    }),
+    /Feed request timed out/
+  );
+});
+
+test('non-success feed responses are destroyed instead of drained without a bound', async () => {
+  const https = (await import('node:https')).default;
+  const originalGet = https.get;
+  const { EventEmitter } = await import('node:events');
+  const response = new EventEmitter();
+  response.statusCode = 302;
+  response.headers = {};
+  let destroyed = 0;
+  let resumed = 0;
+  response.destroy = () => { destroyed += 1; return response; };
+  response.resume = () => { resumed += 1; return response; };
+  const request = new EventEmitter();
+  request.setTimeout = () => {};
+  request.destroy = () => {};
+  https.get = (_url, _options, callback) => {
+    queueMicrotask(() => callback(response));
+    return request;
+  };
+  try {
+    await assert.rejects(
+      downloadPinnedHttps('https://feeds.example.org/rss', {
+        lookup: async () => [{ address: '8.8.8.8', family: 4 }]
+      }),
+      /Feed returned HTTP 302/
+    );
+    assert.equal(destroyed, 1);
+    assert.equal(resumed, 0);
+  } finally {
+    https.get = originalGet;
+  }
+});

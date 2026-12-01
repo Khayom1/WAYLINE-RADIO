@@ -50,6 +50,17 @@ export async function createPinnedLookup(host, resolver = lookup) {
 }
 
 
+function raceWithAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason || new Error('Feed request aborted.'));
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason || new Error('Feed request aborted.'));
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return Promise.race([promise, aborted]).finally(() => signal.removeEventListener('abort', onAbort));
+}
+
 export async function downloadPinnedHttps(value, options = {}) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
@@ -64,7 +75,7 @@ export async function downloadPinnedHttps(value, options = {}) {
   const requestAbort = combineAbortSignals([timeoutController.signal, options.signal]);
   try {
     if (requestAbort.signal.aborted) throw requestAbort.signal.reason || new Error('Feed request aborted.');
-    const pinnedLookup = await createPinnedLookup(hostname, lookupFunction);
+    const pinnedLookup = await raceWithAbort(createPinnedLookup(hostname, lookupFunction), requestAbort.signal);
     if (requestAbort.signal.aborted) throw requestAbort.signal.reason || new Error('Feed request aborted.');
 
     return await new Promise((resolveResponse, rejectResponse) => {
@@ -89,7 +100,9 @@ export async function downloadPinnedHttps(value, options = {}) {
     }, response => {
       const status = Number(response.statusCode || 0);
       if (status < 200 || status >= 300) {
-        response.resume();
+        // Do not drain an untrusted error/redirect body after the request timeout
+        // has been cleared; close the response immediately instead.
+        response.destroy();
         finish(new Error('Feed returned HTTP ' + status));
         return;
       }
