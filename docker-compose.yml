@@ -30,6 +30,7 @@ services:
   api:
     build: .
     restart: unless-stopped
+    stop_grace_period: 15s
     env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
@@ -78,6 +79,7 @@ services:
   collector:
     build: .
     restart: unless-stopped
+    stop_grace_period: 20s
     command: ["npm", "run", "worker"]
     env_file: .env
     environment:
