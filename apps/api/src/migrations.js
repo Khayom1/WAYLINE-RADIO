@@ -12,7 +12,7 @@ export async function migrateDatabase(pool, rootDirectory) {
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
     const directory = resolve(rootDirectory, 'database/migrations');
     const files = (await readdir(directory))
-      .filter(name => /^\\d{3,}_[a-z0-9_-]+\\.sql$/i.test(name))
+      .filter(name => /^\d{3,}_[a-z0-9_-]+\.sql$/i.test(name))
       .sort();
 
     // Older releases stored only the numeric prefix. Consume that legacy marker
