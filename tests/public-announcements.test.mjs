@@ -20,6 +20,5 @@ test('listener requests announcements for the selected station and filters local
 });
 
 test('clearing a missing station also clears its company announcements', () => {
-  const clearStation = player.slice(player.indexOf('function clearStation('), player.indexOf('function updatePlayerState('));
-  assert.match(clearStation, /loadAnnouncements\(\)/);
+  assert.match(player, /function clearStation\\(\\)\\{[\\s\\S]*?renderCards\\(\\);loadAnnouncements\\(\\);\\}/);
 });
