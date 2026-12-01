@@ -15,7 +15,7 @@ const maxItemsRaw=Number(process.env.COLLECTOR_MAX_ITEMS_PER_SOURCE||25);
 const maxItems=Number.isFinite(maxItemsRaw)?Math.min(50,Math.max(1,Math.floor(maxItemsRaw))):25;
 const listenerRetentionRaw=Number(process.env.LISTENER_SESSION_RETENTION_DAYS||90);
 const listenerRetentionDays=Number.isFinite(listenerRetentionRaw)?Math.min(3650,Math.max(1,Math.floor(listenerRetentionRaw))):90;
-let lastListenerCleanupAt=0;
+let lastListenerStaleCleanupAt=0,lastListenerRetentionAt=0;
 const ttsUrl=validateTtsEndpoint(process.env.TTS_API_URL||''),ttsKey=process.env.TTS_API_KEY||'',ttsModel=process.env.TTS_MODEL||'gpt-4o-mini-tts',ttsDir=process.env.TTS_OUTPUT_DIR||'/var/wayline-tts';
 const voices={tg:process.env.TTS_VOICE_TG||'alloy',ru:process.env.TTS_VOICE_RU||'alloy',en:process.env.TTS_VOICE_EN||'alloy'};
 const shutdownController=new AbortController();
@@ -104,10 +104,17 @@ async function processApprovedAudio() {
  }
 }
 let busy=false,stopping=false;async function cleanupListenerSessions(){
- if(Date.now()-lastListenerCleanupAt<24*60*60*1000)return;
- await pool.query("DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW()-($1::int*INTERVAL '1 day')",[listenerRetentionDays]);
- lastListenerCleanupAt=Date.now();
- console.log('Pruned listener sessions older than',listenerRetentionDays,'days');
+ const now=Date.now();
+ if(now-lastListenerStaleCleanupAt>=5*60*1000){
+  const stale=await pool.query("UPDATE station_listen_sessions SET ended_at=last_seen_at WHERE ended_at IS NULL AND last_seen_at < NOW()-INTERVAL '15 minutes'");
+  lastListenerStaleCleanupAt=now;
+  if(stale.rowCount)console.log('Closed',stale.rowCount,'stale listener sessions');
+ }
+ if(now-lastListenerRetentionAt>=24*60*60*1000){
+  const pruned=await pool.query("DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW()-($1::int*INTERVAL '1 day')",[listenerRetentionDays]);
+  lastListenerRetentionAt=now;
+  console.log('Pruned',pruned.rowCount,'listener sessions older than',listenerRetentionDays,'days');
+ }
 }
 async function tick(){if(busy||stopping)return;busy=true;try{await collectFeeds();if(!stopping)await processApprovedAudio();if(!stopping)await cleanupListenerSessions();}catch(e){console.error('Worker cycle failed:',e);}finally{busy=false;}}
 async function collectFeeds() {

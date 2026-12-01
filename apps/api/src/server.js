@@ -34,6 +34,18 @@ pool.on('error', error => console.error('Unexpected idle PostgreSQL client error
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon'};
 const loginThrottle=new LoginThrottle();
 const activeListeners=createListenerTracker();
+const activeListenerSessions=new Set();
+let listenerHeartbeatTimer=null;
+function ensureListenerHeartbeat(){
+ if(listenerHeartbeatTimer)return;
+ listenerHeartbeatTimer=setInterval(()=>{
+  const ids=[...activeListenerSessions];
+  if(!ids.length){clearInterval(listenerHeartbeatTimer);listenerHeartbeatTimer=null;return;}
+  pool.query('UPDATE station_listen_sessions SET last_seen_at=NOW() WHERE id=ANY($1::uuid[]) AND ended_at IS NULL',[ids])
+   .catch(error=>console.error('Unable to refresh listener session heartbeat:',error.message));
+ },5*60*1000);
+ listenerHeartbeatTimer.unref?.();
+}
 async function loadLiveMounts(){
  const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});
  if(!response.ok){await cancelStreamResponseBody(response);throw new Error('Icecast status endpoint returned HTTP '+response.status);}
@@ -125,13 +137,18 @@ async function handle(req,res){
   await cancelStreamResponseBody(upstream);
   return;
  }
+ if(sessionId){activeListenerSessions.add(sessionId);ensureListenerHeartbeat();}
  const releaseListener=activeListeners.start(station.rows[0].id);
  let listenerFinalized=false;
  const finalizeListener=()=>{
   if(listenerFinalized)return;
   listenerFinalized=true;
   releaseListener();
-  if(sessionId)pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
+  if(sessionId){
+   activeListenerSessions.delete(sessionId);
+   pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
+  }
+  if(!activeListenerSessions.size&&listenerHeartbeatTimer){clearInterval(listenerHeartbeatTimer);listenerHeartbeatTimer=null;}
  };
  res.once('close',finalizeListener);
  res.once('finish',finalizeListener);
