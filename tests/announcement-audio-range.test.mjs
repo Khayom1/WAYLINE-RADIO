@@ -9,11 +9,13 @@ test('byte ranges support bounded, open-ended and clamped requests', () => {
   assert.deepEqual(parseSingleByteRange('bytes=2-5', 10), { start: 2, end: 5, length: 4 });
   assert.deepEqual(parseSingleByteRange('bytes=7-', 10), { start: 7, end: 9, length: 3 });
   assert.deepEqual(parseSingleByteRange('bytes=0-99', 10), { start: 0, end: 9, length: 10 });
+  assert.deepEqual(parseSingleByteRange('bytes=0-999999999999999999999', 10), { start: 0, end: 9, length: 10 });
 });
 
 test('byte ranges support suffix requests, including suffixes longer than the file', () => {
   assert.deepEqual(parseSingleByteRange('bytes=-4', 10), { start: 6, end: 9, length: 4 });
   assert.deepEqual(parseSingleByteRange('bytes=-20', 10), { start: 0, end: 9, length: 10 });
+  assert.deepEqual(parseSingleByteRange('bytes=-999999999999999999999', 10), { start: 0, end: 9, length: 10 });
 });
 
 test('missing, malformed, multiple and unsatisfiable ranges are handled explicitly', () => {

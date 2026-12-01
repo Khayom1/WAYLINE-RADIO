@@ -5,18 +5,18 @@ export function parseSingleByteRange(header, size) {
   const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
   if (!match || (!match[1] && !match[2])) return { unsatisfiable: true };
 
+  const total = BigInt(size);
   if (match[1]) {
-    const start = Number(match[1]);
-    const requestedEnd = match[2] ? Number(match[2]) : size - 1;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requestedEnd) || start < 0 || requestedEnd < start || start >= size) {
-      return { unsatisfiable: true };
-    }
-    const end = Math.min(requestedEnd, size - 1);
+    const startValue = BigInt(match[1]);
+    const requestedEnd = match[2] ? BigInt(match[2]) : total - 1n;
+    if (startValue >= total || requestedEnd < startValue) return { unsatisfiable: true };
+    const start = Number(startValue);
+    const end = Number(requestedEnd > total - 1n ? total - 1n : requestedEnd);
     return { start, end, length: end - start + 1 };
   }
 
-  const suffixLength = Number(match[2]);
-  if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0 || size === 0) return { unsatisfiable: true };
-  const start = Math.max(0, size - suffixLength);
+  const suffixLength = BigInt(match[2]);
+  if (suffixLength <= 0n || size === 0) return { unsatisfiable: true };
+  const start = Number(suffixLength >= total ? 0n : total - suffixLength);
   return { start, end: size - 1, length: size - start };
 }
