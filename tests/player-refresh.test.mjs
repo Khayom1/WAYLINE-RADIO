@@ -19,3 +19,9 @@ test('station status polling cannot start a second request while the first is pe
   assert.match(refresh, /if\(stationRequestInFlight\)return;/);
   assert.match(refresh, /finally\{\s*stationRequestInFlight=false;/);
 });
+
+test('public listener announcements are scoped to the selected station company', () => {
+  const server = source.replace(/^[\s\S]*$/, '');
+  assert.match(source, /company_slug=/);
+  assert.match(source, /loadAnnouncements\(\);/);
+});

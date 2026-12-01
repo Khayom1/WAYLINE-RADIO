@@ -11,7 +11,7 @@
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false;
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
-  function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>({...s,companyName:(data.companies||[]).find(c=>c.id===s.companyId)?.name||s.companyName}));}catch{return[];}}
+  function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
   function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button class="station-card '+(selected?.slug===s.slug?'selected':'')+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stations.length+' stations';}
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function updatePlayerState(){
@@ -38,6 +38,7 @@
     if(url&&(!managed||s.is_live===true)){audio.src=url;audio.load();}
     renderCards();
     updatePlayerState();
+    loadAnnouncements();
   }
   function applyLang(){
     document.documentElement.lang=lang;
@@ -116,7 +117,7 @@
       stationRequestInFlight=false;
     }
   }
-  async function loadAnnouncements(){let announcements=[],apiAvailable=false;try{const response=await fetch('/api/v1/public/announcements?limit=8',{headers:{accept:'application/json'}});if(response.ok){const data=await response.json();if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}}}catch{}if(!apiAvailable){try{const raw=JSON.parse(localStorage.getItem(KEY));announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&a.companyId);}catch{}}if(announcements.length){$('publicAnnouncements').classList.remove('hidden');$('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');}else{$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';}}
+  async function loadAnnouncements(){const companySlug=selected?.company_slug||selected?.companySlug||'';let announcements=[],apiAvailable=false;if(!companySlug){$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';return;}try{const response=await fetch('/api/v1/public/announcements?limit=8&company_slug='+encodeURIComponent(companySlug),{headers:{accept:'application/json'}});if(response.ok){const data=await response.json();if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}}}catch{}if(!apiAvailable){try{const raw=JSON.parse(localStorage.getItem(KEY)),companyId=selected?.companyId||selected?.company_id,companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&companyIds.includes(a.companyId||a.company_id));}catch{}}if(announcements.length){$('publicAnnouncements').classList.remove('hidden');$('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');}else{$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';}}
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-  applyLang();loadStations();loadAnnouncements();window.setInterval(refreshStationStatus,15000);
+  applyLang();loadStations();window.setInterval(refreshStationStatus,15000);
 })();
