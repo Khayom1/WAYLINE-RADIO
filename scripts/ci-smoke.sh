@@ -6,6 +6,9 @@ set -euo pipefail
 : "${ICECAST_SOURCE_PASSWORD:?}"
 : "${ICECAST_ADMIN_PASSWORD:?}"
 
+AUDIO_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+AUDIO_FILE="${AUDIO_DIR}/wayline-ci-tone.mp3"
+
 cat > .env <<EOF
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
 API_HOST_PORT=8080
@@ -41,6 +44,7 @@ cleanup() {
     docker compose logs --no-color --tail=200 icecast db api caddy broadcaster collector || true
   fi
   docker compose down -v --remove-orphans || true
+  rm -f "$AUDIO_FILE" || true
 }
 trap cleanup EXIT
 
@@ -87,18 +91,29 @@ TRACK="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/tracks \
   --data '{"title":"WAYLINE CI Test Tone","artist":"WAYLINE Test Suite","license_type":"Original synthetic test audio","license_proof_url":"https://example.invalid/wayline-ci-test-license","rights_holder":"WAYLINE CI Test Suite","commercial_allowed":true,"streaming_allowed":true,"license_verified":true}')"
 TRACK_ID="$(TRACK_JSON="$TRACK" node -e "process.stdout.write(JSON.parse(process.env.TRACK_JSON).track.id)")"
 
-API_CONTAINER="$(docker compose ps -q api)"
-docker exec "$API_CONTAINER" ffmpeg -nostdin -hide_banner -loglevel error \
+API_IMAGE="$(docker compose images -q api)"
+if [ -z "$API_IMAGE" ]; then
+  echo "Unable to resolve the built API image for synthetic audio generation" >&2
+  exit 1
+fi
+rm -f "$AUDIO_FILE"
+docker run --rm --user "$(id -u):$(id -g)" \
+  --volume "$AUDIO_DIR:/ci-output" \
+  --entrypoint ffmpeg "$API_IMAGE" \
+  -nostdin -hide_banner -loglevel error \
   -f lavfi -i 'sine=frequency=440:duration=8' -ar 44100 -ac 2 -c:a libmp3lame -b:a 128k \
-  /tmp/wayline-ci-tone.mp3
-docker cp "$API_CONTAINER:/tmp/wayline-ci-tone.mp3" /tmp/wayline-ci-tone.mp3
+  /ci-output/wayline-ci-tone.mp3
+if [ ! -s "$AUDIO_FILE" ]; then
+  echo "FFmpeg did not create the synthetic CI audio file on the runner" >&2
+  exit 1
+fi
 
 curl -fsS -X POST "http://127.0.0.1:8080/api/v1/admin/tracks/${TRACK_ID}/audio" \
   -H "authorization: Bearer ${TOKEN}" \
   -H "x-company-id: ${COMPANY_ID}" \
   -H 'content-type: audio/mpeg' \
   -H 'x-audio-filename: wayline-ci-tone.mp3' \
-  --data-binary @/tmp/wayline-ci-tone.mp3 >/tmp/wayline-upload.json
+  --data-binary @"$AUDIO_FILE" >/tmp/wayline-upload.json
 node -e "const r=require('/tmp/wayline-upload.json');if(!r.broadcast_eligible)process.exit(1);console.log('Managed audio normalized and eligible')"
 
 STREAM_OK=0
