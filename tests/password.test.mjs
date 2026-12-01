@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPassword, verifyPassword } from '../apps/api/src/password.js';
+import { hashPassword, verifyLoginPassword, verifyPassword } from '../apps/api/src/password.js';
 
 test('password hashes use a random hexadecimal salt and a 64-byte scrypt digest', () => {
   const first = hashPassword('correct horse battery staple');
@@ -21,4 +21,14 @@ test('password verification rejects malformed stored hashes', async () => {
   for (const value of ['', 'not-a-hash', 'bad:' + 'a'.repeat(128), 'a'.repeat(32) + ':xyz']) {
     assert.equal(await verifyPassword('anything', value), false);
   }
+});
+
+
+test('login password checks use a valid dummy hash for unknown or malformed accounts', async () => {
+  assert.equal(await verifyLoginPassword('wrong password', null), false);
+  assert.equal(await verifyLoginPassword('wrong password', ''), false);
+  assert.equal(await verifyLoginPassword('wrong password', 'malformed-hash'), false);
+  const stored = hashPassword('correct login password');
+  assert.equal(await verifyLoginPassword('correct login password', stored), true);
+  assert.equal(await verifyLoginPassword('wrong password', stored), false);
 });

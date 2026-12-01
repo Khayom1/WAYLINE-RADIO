@@ -8,6 +8,14 @@ export function hashPassword(password) {
   return salt + ':' + scryptSync(String(password), salt, 64).toString('hex');
 }
 
+const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(32).toString('hex'));
+
+export async function verifyLoginPassword(password, stored) {
+  const validHash = typeof stored === 'string' && /^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(stored);
+  const matches = await verifyPassword(password, validHash ? stored : DUMMY_PASSWORD_HASH);
+  return validHash && matches;
+}
+
 export async function verifyPassword(password, stored) {
   try {
     const [salt, hash] = String(stored || '').split(':');
