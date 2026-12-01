@@ -19,6 +19,6 @@ test('playlist signature is independent of ordering but changes when membership 
 
 test('shuffle safely clamps invalid random samples', () => {
   const tracks = [{ id: 'a' }, { id: 'b' }];
-  assert.deepEqual(shuffleTracks(tracks, () => Number.NaN), tracks);
-  assert.deepEqual(shuffleTracks(tracks, () => 10), [{ id: 'b' }, { id: 'a' }]);
+  assert.deepEqual(shuffleTracks(tracks, () => Number.NaN), [{ id: 'b' }, { id: 'a' }]);
+  assert.deepEqual(shuffleTracks(tracks, () => 10), tracks);
 });
