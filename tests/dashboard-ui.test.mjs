@@ -66,3 +66,13 @@ test('remote feed sources show the collector last-check time and escaped failure
   assert.match(dashboard, /escape\(s\.lastError\)/);
   assert.match(dashboard, /Collector error/);
 });
+
+test('announcement management shows TTS generation, retry and per-language readiness without exposing raw errors', () => {
+  assert.match(dashboard, /a\.audio_files/);
+  assert.match(dashboard, /ttsAudioReady/);
+  assert.match(dashboard, /ttsAudioPending/);
+  assert.match(dashboard, /ttsAudioRetry/);
+  assert.match(dashboard, /ttsAudioError/);
+  assert.match(dashboard, /languages\.map\(language=>language\.toUpperCase\(\)\)/);
+  assert.doesNotMatch(dashboard, /escape\(a\.tts_last_error\)/);
+});
