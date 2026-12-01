@@ -43,8 +43,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      icecast:
-        condition: service_healthy
     volumes:
       - wayline_media:/var/wayline-media
       - wayline_tts:/var/wayline-tts
