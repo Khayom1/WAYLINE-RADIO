@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
+const docs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
+
+test('listener analytics are company-scoped and bound to a 1–30 day window', () => {
+  assert.match(server, /path==='\/api\/v1\/admin\/analytics'/);
+  assert.match(server, /Math\.min\(30,Math\.max\(1,Math\.floor\(requestedDays\)\)\)/);
+  assert.match(server, /WHERE s\.company_id=\$1 GROUP BY s\.id/);
+  assert.match(server, /active_listeners:activeListeners\.count\(station\.id\)/);
+});
+
+test('analytics expose completed sessions, listening duration and recent sessions', () => {
+  assert.match(server, /COUNT\(ls\.id\)::int AS sessions/);
+  assert.match(server, /SUM\(EXTRACT\(EPOCH FROM \(ls\.ended_at-ls\.started_at\)\)\)/);
+  assert.match(server, /sessions_24h/);
+  assert.match(docs, /GET \/admin\/analytics\?days=7/);
+});

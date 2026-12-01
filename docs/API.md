@@ -15,6 +15,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 
 ## Administration
 - `GET /admin/dashboard`
+- `GET /admin/analytics?days=7` — company-scoped completed listener sessions, total listening seconds, sessions in the last 24 hours and current in-process listeners (days are clamped to 1–30).
 - `GET /admin/companies`; `POST /admin/companies` (platform administrator only)
 - `GET /admin/stations` — company stations with managed Icecast live status; `PATCH /admin/stations/:id`
 - `GET /admin/tracks`; `POST /admin/tracks`; `PATCH /admin/tracks/:id` (metadata and rights updates); `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`
