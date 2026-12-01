@@ -34,8 +34,8 @@
     $('stationName').textContent=(s.name||'').toUpperCase();
     $('trackName').textContent=s.name||tx('chooseStation');
     $('trackArtist').textContent=s.description||tx('streamStatus');
-    const url=s.streamUrl||s.stream_url||'';
-    if(url){audio.src=url;audio.load();}
+    const url=s.streamUrl||s.stream_url||'',managed=url.startsWith('/stream/');
+    if(url&&(!managed||s.is_live===true)){audio.src=url;audio.load();}
     renderCards();
     updatePlayerState();
   }
@@ -83,14 +83,15 @@
       if(selected){
         const current=stations.find(s=>s.slug===selected.slug);
         if(!current){clearStation();return;}
-        const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'';
+        const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'',wasManagedLive=selected.is_live===true;
         if(previousUrl!==url){setStation(current);return;}
         selected=current;
         $('stationName').textContent=(current.name||'').toUpperCase();
         $('trackName').textContent=current.name||tx('chooseStation');
         $('trackArtist').textContent=current.description||tx('streamStatus');
-        const managed=url.startsWith('/stream/');
-        if(managed&&current.is_live!==true&&!$('radioAudio').paused)$('radioAudio').pause();
+        const managed=url.startsWith('/stream/'),audio=$('radioAudio');
+        if(managed&&current.is_live===true&&!wasManagedLive){if(!audio.src)audio.src=url;audio.load();}
+        if(managed&&current.is_live!==true&&!audio.paused)audio.pause();
         updatePlayerState();
       }
       renderCards();
