@@ -13,3 +13,19 @@ export async function cancelStreamResponseBody(response) {
   try { await response?.body?.cancel(); }
   catch { /* Preserve the original upstream status or stream error. */ }
 }
+
+export function abortOnClientDisconnect(request, response, controller) {
+  const cleanup = () => {
+    request.off?.('aborted', abort);
+    response.off?.('close', abort);
+  };
+  const abort = () => {
+    cleanup();
+    if (!response.writableEnded && !controller.signal.aborted) {
+      controller.abort(new Error('Client disconnected.'));
+    }
+  };
+  request.once('aborted', abort);
+  response.once('close', abort);
+  return cleanup;
+}
