@@ -22,7 +22,7 @@ test('station status polling cannot start a second request while the first is pe
 
 test('background tabs skip periodic station status requests and refresh on return', () => {
   assert.match(source, /setInterval\(\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\},15000\)/);
-  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{refreshStationStatus\(\);loadAnnouncements\(\);\}\}\)/);
+  assert.match(source, /document\.addEventListener\('visibilitychange',\s*\(\)\s*=>\s*\{\s*if\s*\(!document\.hidden\)\s*\{\s*refreshStationStatus\(\);\s*loadAnnouncements\(\);\s*\}\s*\}\s*\)/);
 });
 
 test('public announcement requests have a bounded network timeout', () => {
@@ -62,5 +62,5 @@ test('local listener mode mirrors public announcement publication and scheduling
 
 test('scheduled announcements refresh periodically and when the listener returns to the page', () => {
   assert.match(source, /window\.setInterval\(\(\)=>\{if\(!document\.hidden\)loadAnnouncements\(\);\},60000\)/);
-  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{refreshStationStatus\(\);loadAnnouncements\(\);\}\}\)/);
+  assert.match(source, /document\.addEventListener\('visibilitychange',\s*\(\)\s*=>\s*\{\s*if\s*\(!document\.hidden\)\s*\{\s*refreshStationStatus\(\);\s*loadAnnouncements\(\);\s*\}\s*\}\s*\)/);
 });
