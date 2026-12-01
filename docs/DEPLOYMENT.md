@@ -28,7 +28,7 @@ A track is blocked unless the rights holder, license type, HTTPS proof URL, comm
 
 ## Optional external streaming / AutoDJ
 
-A station may instead point to an externally managed public HTTPS stream such as an AzuraCast station. External URLs containing credentials or resolving to private/reserved addresses are rejected. The external streaming service then owns its playlists and playout schedule. Never put provider API keys in browser JavaScript.
+A station may instead point to an externally managed public HTTPS stream such as an AzuraCast station. URLs with embedded credentials and literal private/reserved IP hosts are rejected. The listener browser connects directly to that external stream; the API does not proxy or pin its DNS. Verify the domain and its DNS answers before configuring it. The external streaming service then owns its playlists and playout schedule. Never put provider API keys in browser JavaScript.
 
 ## RSS and TTS
 

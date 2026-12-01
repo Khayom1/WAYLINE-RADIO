@@ -16,3 +16,9 @@ test('sample PostgreSQL credentials stay synchronized between server and client 
   assert.match(docs, /PGSSLMODE=require/);
   assert.match(docs, /TRUST_PROXY_HOPS=1/);
 });
+
+test('deployment documentation distinguishes direct external playback from pinned feed fetching', () => {
+  assert.match(docs, /listener browser connects directly to that external stream/);
+  assert.match(docs, /API does not proxy or pin its DNS/);
+  assert.match(docs, /collector accepts credential-free HTTPS feed URLs, resolves and pins public DNS answers/);
+});
