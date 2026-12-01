@@ -13,7 +13,7 @@ test('announcement content edits are restricted to draft or cancelled records', 
 
 test('announcement translations are updated through the company-scoped PATCH route', () => {
   assert.match(server, /title_tg=COALESCE\(\$2,title_tg\),body_tg=COALESCE\(\$3,body_tg\)/);
-  assert.match(server, /WHERE id=\$11 AND company_id=\$12 RETURNING \*/);
+  assert.match(server, /WHERE id=\$11 AND company_id=\$12 AND xmin::text=\$13 RETURNING \*/);
 });
 
 test('the administration panel exposes editing only for draft and cancelled announcements', () => {
