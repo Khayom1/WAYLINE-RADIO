@@ -23,7 +23,7 @@ test('checkout steps do not persist the read-only GitHub token in the workspace'
     .filter(block => /^\s*- uses: actions\/checkout@/m.test(block));
   assert.equal(checkoutBlocks.length, 2, 'both jobs must use the pinned checkout action');
   for (const block of checkoutBlocks) {
-    assert.match(block, /with:\\s*\\n\\s+persist-credentials:\\s*false/,
+    assert.match(block, /with:\s*\n\s+persist-credentials:\s*false/,
       'checkout must not leave the GitHub token in local git configuration');
   }
 });
