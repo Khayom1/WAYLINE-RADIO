@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { audioExtension, hasAudioSignature, storeAudio, MAX_AUDIO_BYTES } from '../apps/api/src/media.js';
+import { audioExtension, hasAudioSignature, normalizationArgs, storeAudio, MAX_AUDIO_BYTES } from '../apps/api/src/media.js';
 
 const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]);
 
@@ -99,4 +99,16 @@ test('audio normalization failures do not expose internal FFmpeg diagnostics', a
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('FFmpeg normalization enforces the broadcast-compatible MP3 format and duration cap', () => {
+  const args = normalizationArgs('/tmp/source.wav', '/tmp/normalized.mp3');
+  const option = name => args[args.indexOf(name) + 1];
+  assert.equal(option('-c:a'), 'libmp3lame');
+  assert.equal(option('-b:a'), '128k');
+  assert.equal(option('-ar'), '44100');
+  assert.equal(option('-ac'), '2');
+  assert.equal(Number(option('-t')), 3600);
+  assert.ok(args.includes('-map_metadata') && option('-map_metadata') === '-1');
+  assert.ok(args.includes('-vn'), 'video streams must be removed');
 });
