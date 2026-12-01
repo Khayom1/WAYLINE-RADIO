@@ -31,3 +31,10 @@ test('analytics API returns UTC daily session aggregates scoped to the selected 
   assert.match(server, /GROUP BY s\.id,s\.name,\(ls\.started_at AT TIME ZONE 'UTC'\)::date/);
   assert.match(server, /daily:daily\.rows/);
 });
+
+test('daily analytics includes zero-activity days for every station in the requested window', () => {
+  assert.match(server, /WITH date_range AS \(SELECT generate_series/);
+  assert.match(server, /CROSS JOIN date_range d LEFT JOIN station_listen_sessions/);
+  assert.match(server, /COUNT\(ls\.id\)::int AS sessions/);
+  assert.match(server, /COALESCE\(SUM\(EXTRACT\(EPOCH FROM \(ls\.ended_at-ls\.started_at\)\)\),0\)/);
+});

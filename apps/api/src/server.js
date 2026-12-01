@@ -147,7 +147,7 @@ async function handle(req,res){
    [companyId,days]
   ),
   pool.query(
-   "SELECT s.id AS station_id,s.name AS station_name,TO_CHAR((ls.started_at AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') AS day,COUNT(*)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds FROM station_listen_sessions ls JOIN stations s ON s.id=ls.station_id WHERE s.company_id=$1 AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') GROUP BY s.id,s.name,(ls.started_at AT TIME ZONE 'UTC')::date ORDER BY day,s.name",
+   "WITH date_range AS (SELECT generate_series(((NOW() AT TIME ZONE 'UTC')::date-($2::int-1))::timestamp,(NOW() AT TIME ZONE 'UTC')::date::timestamp,INTERVAL '1 day')::date AS day) SELECT s.id AS station_id,s.name AS station_name,TO_CHAR(d.day,'YYYY-MM-DD') AS day,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds FROM stations s CROSS JOIN date_range d LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND (ls.started_at AT TIME ZONE 'UTC')::date=d.day WHERE s.company_id=$1 GROUP BY s.id,s.name,d.day ORDER BY d.day,s.name",
    [companyId,days]
   )
  ]);
