@@ -17,7 +17,9 @@ test('PWA activation removes only obsolete WAYLINE shell caches', () => {
 test('PWA never caches API or live stream responses and uses its own cache for offline fallback', () => {
   assert.match(source, /url\.pathname\.startsWith\('\/api\/'\)/);
   assert.match(source, /url\.pathname\.startsWith\('\/stream\/'\)/);
-  assert.match(source, /const cache = await caches\.open\(CACHE\)/);\n  assert.match(source, /const cached = await cache\.match\(event\.request, \{ ignoreSearch: true \}\)/);\n  assert.match(source, /return new Response\('Offline', \{ status: 503/);
+  assert.match(source, /const cache = await caches\.open\(CACHE\)/);
+  assert.match(source, /const cached = await cache\.match\(event\.request, \{ ignoreSearch: true \}\)/);
+  assert.match(source, /return new Response\('Offline', \{ status: 503/);
   assert.doesNotMatch(source, /caches\.match\(event\.request\)/);
 });
 
