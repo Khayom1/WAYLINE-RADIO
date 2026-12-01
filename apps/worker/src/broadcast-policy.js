@@ -1,3 +1,4 @@
+import { realpath, stat } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 
 export function managedAudioPath(value, root) {
@@ -6,6 +7,21 @@ export function managedAudioPath(value, root) {
   const target = resolve(base, value);
   if (!target.startsWith(base + sep) || !relative(base, target).startsWith('uploads' + sep)) return null;
   return target;
+}
+
+export async function resolveManagedAudioFile(value, root) {
+  const candidate = managedAudioPath(value, root);
+  if (!candidate) return null;
+  try {
+    const [base, file] = await Promise.all([realpath(root), realpath(candidate)]);
+    const prefix = base.endsWith(sep) ? base : base + sep;
+    if (!file.startsWith(prefix)) return null;
+    const info = await stat(file);
+    if (!info.isFile() || info.size < 1024) return null;
+    return { file, info };
+  } catch {
+    return null;
+  }
 }
 
 export function ffconcatFile(paths) {

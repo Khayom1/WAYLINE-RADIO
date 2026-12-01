@@ -1,16 +1,74 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { managedAudioPath, ffconcatFile, safeMount, icecastOutputTarget, icecastOutputArgs, redactSecret } from '../apps/worker/src/broadcast-policy.js';
+import { readFile, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { managedAudioPath, resolveManagedAudioFile, ffconcatFile, safeMount, icecastOutputTarget, icecastOutputArgs, redactSecret } from '../apps/worker/src/broadcast-policy.js';
 
 const broadcaster = await readFile(new URL('../apps/worker/src/broadcaster.js', import.meta.url), 'utf8');
+const audioId = '4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1';
+const audioPath = 'uploads/' + audioId + '.mp3';
+const validMp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045, 1)]);
 
 test('managed audio paths accept only generated upload MP3 names', () => {
   const root = '/var/wayline-media';
-  assert.equal(managedAudioPath('uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3', root),
-    root + '/uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3');
+  assert.equal(managedAudioPath(audioPath, root), root + '/' + audioPath);
   for (const path of ['../../etc/passwd', '/etc/passwd', 'uploads/song.mp3', 'uploads/' + 'a'.repeat(36) + '.wav']) {
     assert.equal(managedAudioPath(path, root), null);
+  }
+});
+
+test('broadcaster resolves regular managed audio files inside the canonical media root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wayline-broadcast-root-'));
+  try {
+    await mkdir(join(root, 'uploads'), { recursive: true });
+    await writeFile(join(root, audioPath), validMp3);
+    const resolved = await resolveManagedAudioFile(audioPath, root);
+    assert.equal(resolved.file, join(root, audioPath));
+    assert.equal(resolved.info.size, validMp3.length);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('broadcaster rejects managed audio symlinks that escape the media root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wayline-broadcast-root-'));
+  const outside = await mkdtemp(join(tmpdir(), 'wayline-broadcast-outside-'));
+  try {
+    await mkdir(join(root, 'uploads'), { recursive: true });
+    const external = join(outside, 'private.mp3');
+    await writeFile(external, validMp3);
+    await symlink(external, join(root, audioPath));
+    assert.equal(await resolveManagedAudioFile(audioPath, root), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('broadcaster rejects an uploads directory symlink that escapes the media root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wayline-broadcast-root-'));
+  const outside = await mkdtemp(join(tmpdir(), 'wayline-broadcast-outside-'));
+  try {
+    await writeFile(join(outside, audioId + '.mp3'), validMp3);
+    await symlink(outside, join(root, 'uploads'));
+    assert.equal(await resolveManagedAudioFile(audioPath, root), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('broadcaster rejects missing, undersized and invalid managed audio files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wayline-broadcast-root-'));
+  try {
+    await mkdir(join(root, 'uploads'), { recursive: true });
+    assert.equal(await resolveManagedAudioFile(audioPath, root), null);
+    await writeFile(join(root, audioPath), Buffer.from('ID3'));
+    assert.equal(await resolveManagedAudioFile(audioPath, root), null);
+    assert.equal(await resolveManagedAudioFile('../../etc/passwd', root), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 
@@ -34,6 +92,7 @@ test('broadcaster removes source credentials from the child environment and reda
   assert.match(broadcaster, /delete childEnv\.ICECAST_SOURCE_PASSWORD/);
   assert.match(broadcaster, /redactSecret\(errorText\.trim\(\)\.slice\(-600\), SOURCE_PASSWORD\)/);
   assert.match(broadcaster, /icecastOutputArgs\(\{ host: ICECAST_HOST, port: ICECAST_PORT, mount: slug, password: SOURCE_PASSWORD \}\)/);
+  assert.match(broadcaster, /resolveManagedAudioFile\(track\.audio_file_path, MEDIA_DIR\)/);
   assert.doesNotMatch(broadcaster, /icecast:\/\/source:' \+ encodeURIComponent\(SOURCE_PASSWORD\)/);
 });
 

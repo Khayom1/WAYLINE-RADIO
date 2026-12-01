@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
-import { ffconcatFile, icecastOutputArgs, managedAudioPath, redactSecret, safeMount, stopChild } from './broadcast-policy.js';
+import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, redactSecret, safeMount, stopChild } from './broadcast-policy.js';
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 
@@ -69,14 +69,10 @@ async function tick() {
     for (const track of result.rows) {
       const slug = String(track.station_slug || '');
       if (!safeMount(slug) || !canBroadcastTrack(track).allowed) continue;
-      const file = managedAudioPath(track.audio_file_path, MEDIA_DIR);
-      if (!file) { console.error('Rejected unsafe managed audio path on track', track.id); continue; }
-      try {
-        const info = await stat(file);
-        if (!info.isFile() || info.size < 1024) continue;
-      } catch { continue; }
+      const audio = await resolveManagedAudioFile(track.audio_file_path, MEDIA_DIR);
+      if (!audio) { console.error('Rejected unsafe or unavailable managed audio file for track', track.id); continue; }
       if (!grouped.has(slug)) grouped.set(slug, []);
-      grouped.get(slug).push({ id: track.id, file });
+      grouped.get(slug).push({ id: track.id, file: audio.file });
     }
 
     for (const [slug, tracks] of grouped) {
