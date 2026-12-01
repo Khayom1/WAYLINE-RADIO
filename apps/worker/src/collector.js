@@ -1,12 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { downloadPinnedHttps } from './feed-security.js';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { validateFeedUrl } from '../../api/src/policy.js';
 import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody, ttsRetryDelayMs } from './tts-policy.js';
 import { parseFeed } from './feed-parser.js';
 import { combineAbortSignals } from './abort-policy.js';
+import { createTtsAudioFiles } from './tts-files.js';
 
 const pool=new Pool({ max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined});
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
@@ -20,8 +18,17 @@ const shutdownController=new AbortController();
 async function fetchFeed(rawUrl){const check=validateFeedUrl(rawUrl);if(!check.valid)throw new Error(check.reason);if(stopping)throw new Error('Worker is stopping.');const xml=(await downloadPinnedHttps(check.url,{maxBytes:1_500_000,timeoutMs:12_000,signal:shutdownController.signal})).toString('utf8');return parseFeed(xml,maxItems,check.url);}
 async function synthesize(text,lang){if(!ttsUrl||!ttsKey)throw new Error('TTS is not configured');if(stopping)throw new Error('Worker is stopping.');const disclosure={tg:'Ин паём бо овози тавлидкардаи зеҳни сунъӣ садо медиҳад.',ru:'Это сообщение озвучено искусственным интеллектом.',en:'This message is narrated by an AI-generated voice.'}[lang],abort=combineAbortSignals([shutdownController.signal,AbortSignal.timeout(60000)]);try{const response=await fetch(ttsUrl,{method:'POST',signal:abort.signal,headers:{authorization:'Bearer '+ttsKey,'content-type':'application/json',accept:'audio/mpeg'},body:JSON.stringify({model:ttsModel,voice:voices[lang],input:(disclosure+' '+text).slice(0,4000),response_format:'mp3'})});if(!response.ok){await cancelTtsResponseBody(response);throw new Error('TTS provider returned HTTP '+response.status);}if(!response.body)throw new Error('TTS provider returned an empty response');const declared=Number(response.headers.get('content-length')||0);if(declared>15_000_000){await cancelTtsResponseBody(response);throw new Error('TTS audio exceeds the 15 MB limit');}const reader=response.body.getReader(),chunks=[];let total=0;try{while(true){const{done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>15_000_000){await reader.cancel();throw new Error('TTS audio exceeds the 15 MB limit');}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}return validateTtsAudio(response.headers.get('content-type'),Buffer.concat(chunks,total));}finally{abort.dispose();}}
 
-function slug(value){return String(value||'company').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'company';}
-async function createAudio(companySlug,recordId,content,kind){const output={};const langRows=[['tg',content.title_tg,content.body_tg],['ru',content.title_ru,content.body_ru],['en',content.title_en,content.body_en]];for(const [lang,title,body] of langRows){if(stopping)throw new Error('Worker is stopping.');const text=[title,body].filter(Boolean).join('. ').trim();if(!text)throw new Error('Missing '+lang+' translation');const dir=join(ttsDir,slug(companySlug),lang);await mkdir(dir,{recursive:true});const filename=kind+'-'+recordId+'-'+lang+'.mp3',target=join(dir,filename),temporary=target+'.'+randomUUID()+'.tmp';try{await writeFile(temporary,await synthesize(text,lang),{flag:'wx',mode:0o600});await rename(temporary,target);}finally{await rm(temporary,{force:true}).catch(()=>{});}output[lang]=slug(companySlug)+'/'+lang+'/'+filename;}return output;}
+async function createAudio(companySlug,recordId,content,kind){
+ return createTtsAudioFiles({
+  outputDir:ttsDir,
+  companySlug,
+  recordId,
+  content,
+  kind,
+  synthesize,
+  shouldStop:()=>stopping
+ });
+}
 async function processApprovedAudio(){if(!ttsUrl||!ttsKey)return;const info=await pool.query("SELECT i.*,c.slug AS company_slug FROM information_items i JOIN companies c ON c.id=i.company_id WHERE i.status='approved' AND (i.tts_retry_at IS NULL OR i.tts_retry_at<=NOW()) ORDER BY COALESCE(i.tts_retry_at,i.created_at),i.created_at LIMIT 20");for(const item of info.rows){if(stopping)break;try{const files=await createAudio(item.company_slug,item.id,item,'info');if(stopping)break;await pool.query("UPDATE information_items SET audio_files=$1,status='queued',tts_attempts=0,tts_retry_at=NULL,tts_last_error=NULL WHERE id=$2 AND status='approved'",[JSON.stringify(files),item.id]);console.log('TTS queued information',item.id);}catch(e){if(stopping)break;const retryAt=new Date(Date.now()+ttsRetryDelayMs(item.tts_attempts));await pool.query("UPDATE information_items SET tts_attempts=tts_attempts+1,tts_retry_at=$1,tts_last_error=$2 WHERE id=$3 AND status='approved'",[retryAt,String(e.message||e).slice(0,500),item.id]);console.error('Information TTS failed',item.id,e.message,'retry at',retryAt.toISOString());}}
 if(stopping)return;const announcements=await pool.query("SELECT a.*,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE a.status IN ('approved','scheduled') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW()) AND a.audio_files='{}'::jsonb AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) ORDER BY COALESCE(a.tts_retry_at,a.created_at),a.created_at LIMIT 20");for(const item of announcements.rows){if(stopping)break;try{const files=await createAudio(item.company_slug,item.id,item,'announcement');if(stopping)break;await pool.query("UPDATE announcements SET audio_files=$1,status='scheduled',tts_attempts=0,tts_retry_at=NULL,tts_last_error=NULL WHERE id=$2 AND status IN ('approved','scheduled') AND audio_files='{}'::jsonb",[JSON.stringify(files),item.id]);console.log('TTS queued announcement',item.id);}catch(e){if(stopping)break;const retryAt=new Date(Date.now()+ttsRetryDelayMs(item.tts_attempts));await pool.query("UPDATE announcements SET tts_attempts=tts_attempts+1,tts_retry_at=$1,tts_last_error=$2 WHERE id=$3 AND status IN ('approved','scheduled') AND audio_files='{}'::jsonb",[retryAt,String(e.message||e).slice(0,500),item.id]);console.error('Announcement TTS failed',item.id,e.message,'retry at',retryAt.toISOString());}}}
 let busy=false,stopping=false;async function tick(){if(busy||stopping)return;busy=true;try{await collectFeeds();if(!stopping)await processApprovedAudio();}catch(e){console.error('Worker cycle failed:',e);}finally{busy=false;}}

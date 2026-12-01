@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createTtsAudioFiles } from '../apps/worker/src/tts-files.js';
+
+const translations = {
+  title_tg: 'Салом', body_tg: 'Радио',
+  title_ru: 'Привет', body_ru: 'Радио',
+  title_en: 'Hello', body_en: 'Radio'
+};
+const id = '4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1';
+const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
+
+async function withTempDirectory(run) {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-tts-'));
+  try { await run(directory); } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+async function countFiles(directory) {
+  let count = 0;
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    count += entry.isDirectory() ? await countFiles(path) : 1;
+  }
+  return count;
+}
+
+test('TTS files are published only after all three language files are synthesized', async () => {
+  await withTempDirectory(async outputDir => {
+    const result = await createTtsAudioFiles({
+      outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'announcement',
+      synthesize: async () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)])
+    });
+    assert.deepEqual(Object.keys(result), ['tg', 'ru', 'en']);
+    for (const language of ['tg', 'ru', 'en']) {
+      const path = join(outputDir, result[language]);
+      assert.equal((await readFile(path)).length, 2048);
+      assert.equal((await stat(path)).mode & 0o777, 0o600);
+    }
+  });
+});
+
+test('a failed language synthesis leaves no partial or temporary TTS files', async () => {
+  await withTempDirectory(async outputDir => {
+    await assert.rejects(createTtsAudioFiles({
+      outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'info',
+      synthesize: async (_text, language) => {
+        if (language === 'ru') throw new Error('provider unavailable');
+        return Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]);
+      }
+    }), /provider unavailable/);
+    assert.equal(await countFiles(outputDir), 0);
+  });
+});
+
+test('shutdown during generation removes staged files', async () => {
+  await withTempDirectory(async outputDir => {
+    let stop = false;
+    await assert.rejects(createTtsAudioFiles({
+      outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'announcement',
+      synthesize: async () => { stop = true; return Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]); },
+      shouldStop: () => stop
+    }), /Worker is stopping/);
+    assert.equal(await countFiles(outputDir), 0);
+  });
+});
+
+test('TTS generation rejects unsupported record types and invalid IDs', async () => {
+  await withTempDirectory(async outputDir => {
+    const options = { outputDir, companySlug: 'CNU', recordId: id, content: translations, synthesize: async () => Buffer.alloc(2048) };
+    await assert.rejects(createTtsAudioFiles({ ...options, kind: 'track' }), /Unsupported TTS record type/);
+    await assert.rejects(createTtsAudioFiles({ ...options, kind: 'info', recordId: '../outside' }), /UUID/);
+    assert.equal(await countFiles(outputDir), 0);
+  });
+});
+
+test('collector delegates file creation to the atomic TTS writer and observes shutdown', () => {
+  assert.match(collector, /import \{ createTtsAudioFiles \} from '\.\/tts-files\.js'/);
+  assert.match(collector, /shouldStop:\(\)=>stopping/);
+});
