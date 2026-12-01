@@ -58,3 +58,9 @@ test('local listener mode mirrors public announcement publication and scheduling
   assert.match(loader, /\['approved','scheduled','published'\]\.includes\(a\.status\)/);
   assert.match(loader, /!a\.scheduled_at\|\|new Date\(a\.scheduled_at\)\.getTime\(\)<=Date\.now\(\)/);
 });
+
+
+test('scheduled announcements refresh periodically and when the listener returns to the page', () => {
+  assert.match(source, /window\.setInterval\(\(\)=>\{if\(!document\.hidden\)loadAnnouncements\(\);\},60000\)/);
+  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{refreshStationStatus\(\);loadAnnouncements\(\);\}\}\)/);
+});
