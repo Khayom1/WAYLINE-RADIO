@@ -93,3 +93,11 @@ test('overview reports API/database and Icecast readiness independently', () => 
   assert.match(dashboard, /streamingEngine/);
   assert.match(dashboard, /activePage==='overview'\)refreshHealth\(\)/);
 });
+
+test('information queue shows TTS readiness and retry state without rendering raw provider errors', () => {
+  assert.match(dashboard, /const files=i\.audio_files/);
+  assert.match(dashboard, /i\.tts_retry_at/);
+  assert.match(dashboard, /i\.tts_last_error\?tr\('ttsAudioError'\)/);
+  assert.match(dashboard, /languages\.length===3\?tr\('ttsAudioReady'\)/);
+  assert.doesNotMatch(dashboard, /escape\(i\.tts_last_error\)/);
+});

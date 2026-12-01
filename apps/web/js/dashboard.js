@@ -62,7 +62,15 @@ function renderSources(){
   return '<div class="list-row"><div class="list-main"><strong>'+escape(s.name)+' <span class="status '+(s.enabled?'good':'warn')+'">'+(s.enabled?'Enabled':'Paused')+'</span></strong><p>'+escape(s.url)+'</p><p>Language: '+escape((s.language||'en').toUpperCase())+' · '+escape(s.createdAt?new Date(s.createdAt).toLocaleDateString():'')+'</p><p>'+escape(tr('lastChecked'))+': '+escape(checked)+'</p>'+error+'</div><div class="list-actions"><button class="mini-btn" data-action="toggle-source" data-id="'+escape(s.id)+'">'+(s.enabled?'Pause':'Enable')+'</button></div></div>';
  }).join('')||'<div class="empty">No feed sources configured for this company.</div>';
  const items=state.items.filter(i=>i.companyId===selectedCompany());
- $('informationList').innerHTML=items.map(i=>'<div class="list-row"><div class="list-main"><strong>'+escape(i.title)+' <span class="status '+(i.status==='approved'?'good':i.status==='rejected'?'bad':'warn')+'">'+escape(i.status)+'</span></strong><p>'+escape(i.body)+'</p><p>'+escape(i.sourceName||'Manual source')+' · '+escape(i.url||'')+'</p></div><div class="list-actions">'+(i.status==='pending'?'<button class="mini-btn approve" data-action="approve-info" data-id="'+escape(i.id)+'">Approve</button><button class="mini-btn danger" data-action="reject-info" data-id="'+escape(i.id)+'">Reject</button>':'')+'</div></div>').join('')||'<div class="empty">No collected information yet. Configure an HTTPS RSS/Atom source.</div>';
+ $('informationList').innerHTML=items.map(i=>{
+  const files=i.audio_files&&typeof i.audio_files==='object'?i.audio_files:{};
+  const languages=['tg','ru','en'].filter(language=>Boolean(files[language]));
+  const attempts=Number(i.tts_attempts||0);
+  const ttsStatus=languages.length===3?tr('ttsAudioReady'):i.tts_last_error?tr('ttsAudioError'):i.tts_retry_at?tr('ttsAudioRetry')+' '+new Date(i.tts_retry_at).toLocaleString():['approved','queued'].includes(i.status)?tr('ttsAudioPending'):tr('ttsAudioMissing');
+  const ttsTone=languages.length===3?'good':i.tts_last_error?'bad':'warn';
+  const ttsLine='<p class="status '+ttsTone+'">'+escape(ttsStatus)+(languages.length?' · '+escape(tr('ttsLanguages'))+': '+escape(languages.map(language=>language.toUpperCase()).join(', ')):'')+(attempts?' · '+escape(tr('ttsAttempts'))+': '+attempts:'')+'</p>';
+  return '<div class="list-row"><div class="list-main"><strong>'+escape(i.title)+' <span class="status '+(i.status==='approved'?'good':i.status==='rejected'?'bad':'warn')+'">'+escape(i.status)+'</span></strong><p>'+escape(i.body)+'</p><p>'+escape(i.sourceName||'Manual source')+' · '+escape(i.url||'')+'</p>'+ttsLine+'</div><div class="list-actions">'+(i.status==='pending'?'<button class="mini-btn approve" data-action="approve-info" data-id="'+escape(i.id)+'">Approve</button><button class="mini-btn danger" data-action="reject-info" data-id="'+escape(i.id)+'">Reject</button>':'')+'</div></div>';
+ }).join('')||'<div class="empty">No collected information yet. Configure an HTTPS RSS/Atom source.</div>';
 }
 function renderAnnouncements(){
  const rows=state.announcements.filter(a=>a.companyId===selectedCompany());
