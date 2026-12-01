@@ -40,7 +40,7 @@ permissions:
 # Cancel obsolete runs for the same PR/branch when a newer commit arrives.
 concurrency:
   group: wayline-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   node-validation:
