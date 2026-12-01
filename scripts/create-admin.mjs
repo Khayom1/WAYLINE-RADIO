@@ -23,7 +23,7 @@ try {
   const email = (await ask('ADMIN_EMAIL', 'Admin email: ')).trim().toLowerCase();
   const password = await ask('ADMIN_PASSWORD', 'Password (minimum 12 characters): ');
   const role = (await ask('ADMIN_ROLE', 'Role [platform_admin/company_admin] (default platform_admin): ', 'platform_admin')).trim() || 'platform_admin';
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Invalid email.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Invalid email.');
   if (password.length < 12) throw new Error('Password must contain at least 12 characters.');
   if (!['platform_admin', 'company_admin'].includes(role)) throw new Error('Invalid role.');
 
