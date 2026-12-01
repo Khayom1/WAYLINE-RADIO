@@ -9,7 +9,10 @@ const hasNonInteractiveCredentials = Boolean(process.env.ADMIN_EMAIL && process.
 const rl = hasNonInteractiveCredentials ? null : createInterface({ input, output });
 const ask = async (key, question, fallback = '') => {
   if (process.env[key] !== undefined) return process.env[key];
-  if (!rl) throw new Error(key + ' is required in non-interactive mode.');
+  if (!rl) {
+    if (fallback !== '') return fallback;
+    throw new Error(key + ' is required in non-interactive mode.');
+  }
   const answer = await rl.question(question);
   return answer === '' ? fallback : answer;
 };
