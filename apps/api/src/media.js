@@ -66,48 +66,64 @@ export function hasAudioSignature(header, ext) {
   return false;
 }
 
+export const MAX_CONCURRENT_AUDIO_UPLOADS = 2;
+let activeUploads = 0;
+
 export async function storeAudio(request, mediaDirectory, options = {}) {
   const ext = audioExtension(request.headers['content-type'], request.headers['x-audio-filename']);
   if (!ext) throw Object.assign(new Error('Unsupported audio format. Use MP3, M4A, AAC, WAV, FLAC, OGG or WebM.'), { status: 415 });
   const declaredSize = Number(request.headers['content-length'] || 0);
   if (declaredSize > MAX_AUDIO_BYTES) throw Object.assign(new Error('Audio file exceeds the 30 MB limit.'), { status: 413 });
+  if (activeUploads >= MAX_CONCURRENT_AUDIO_UPLOADS) {
+    // Consume the rejected request body so the HTTP connection is not left
+    // with unread upload bytes after the API returns its 429 response.
+    request.resume?.();
+    throw Object.assign(new Error('Too many audio uploads are being processed. Try again shortly.'), { status: 429 });
+  }
 
-  const directory = join(resolve(mediaDirectory), 'uploads');
-  await mkdir(directory, { recursive: true });
-  const filename = randomUUID() + '.mp3';
-  const file = join(directory, filename);
-  const source = join(directory, randomUUID() + '.upload' + ext);
-  const relativePath = 'uploads/' + filename;
-  let size = 0;
-  let header = Buffer.alloc(0);
-
-  const limiter = new Transform({
-    transform(chunk, encoding, callback) {
-      size += chunk.length;
-      if (size > MAX_AUDIO_BYTES) return callback(Object.assign(new Error('Audio file exceeds the 30 MB limit.'), { status: 413 }));
-      if (header.length < 16) header = Buffer.concat([header, chunk.subarray(0, 16 - header.length)]);
-      callback(null, chunk);
-    },
-    flush(callback) {
-      if (size < 1024 || !hasAudioSignature(header, ext)) {
-        return callback(Object.assign(new Error('The uploaded file does not match its audio format or is too small.'), { status: 415 }));
-      }
-      callback();
-    }
-  });
-
+  activeUploads += 1;
+  let source;
+  let file;
   try {
-    await pipeline(request, limiter, createWriteStream(source, { flags: 'wx', mode: 0o600 }));
-    await (options.normalize || normalizeAudio)(source, file, options.ffmpegCommand || 'ffmpeg');
-    const info = await stat(file);
-    if (!info.isFile() || info.size < 1024 || info.size > MAX_NORMALIZED_AUDIO_BYTES) {
-      throw Object.assign(new Error('Normalized audio is empty or exceeds the 64 MB output limit.'), { status: 413 });
+    const directory = join(resolve(mediaDirectory), 'uploads');
+    await mkdir(directory, { recursive: true });
+    const filename = randomUUID() + '.mp3';
+    file = join(directory, filename);
+    source = join(directory, randomUUID() + '.upload' + ext);
+    const relativePath = 'uploads/' + filename;
+    let size = 0;
+    let header = Buffer.alloc(0);
+
+    const limiter = new Transform({
+      transform(chunk, encoding, callback) {
+        size += chunk.length;
+        if (size > MAX_AUDIO_BYTES) return callback(Object.assign(new Error('Audio file exceeds the 30 MB limit.'), { status: 413 }));
+        if (header.length < 16) header = Buffer.concat([header, chunk.subarray(0, 16 - header.length)]);
+        callback(null, chunk);
+      },
+      flush(callback) {
+        if (size < 1024 || !hasAudioSignature(header, ext)) {
+          return callback(Object.assign(new Error('The uploaded file does not match its audio format or is too small.'), { status: 415 }));
+        }
+        callback();
+      }
+    });
+
+    try {
+      await pipeline(request, limiter, createWriteStream(source, { flags: 'wx', mode: 0o600 }));
+      await (options.normalize || normalizeAudio)(source, file, options.ffmpegCommand || 'ffmpeg');
+      const info = await stat(file);
+      if (!info.isFile() || info.size < 1024 || info.size > MAX_NORMALIZED_AUDIO_BYTES) {
+        throw Object.assign(new Error('Normalized audio is empty or exceeds the 64 MB output limit.'), { status: 413 });
+      }
+      return { path: relativePath, mime: 'audio/mpeg', size: info.size, file };
+    } catch (error) {
+      await rm(file, { force: true }).catch(() => {});
+      throw Object.assign(error, { status: error.status || (error.code === 'ENOENT' ? 503 : 422) });
+    } finally {
+      if (source) await rm(source, { force: true }).catch(() => {});
     }
-    return { path: relativePath, mime: 'audio/mpeg', size: info.size, file };
-  } catch (error) {
-    await rm(file, { force: true }).catch(() => {});
-    throw Object.assign(error, { status: error.status || (error.code === 'ENOENT' ? 503 : 422) });
   } finally {
-    await rm(source, { force: true }).catch(() => {});
+    activeUploads -= 1;
   }
 }

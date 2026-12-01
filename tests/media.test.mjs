@@ -49,3 +49,38 @@ test('valid upload is stored only after normalization and temporary source is re
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('audio normalization limits concurrent uploads and releases capacity after completion', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-concurrency-'));
+  let started = 0;
+  let release;
+  let notifyStarted;
+  const gate = new Promise(resolve => { release = resolve; });
+  const bothStarted = new Promise(resolve => { notifyStarted = resolve; });
+  const normalize = async (_input, output) => {
+    started += 1;
+    if (started === 2) notifyStarted();
+    await gate;
+    await writeFile(output, mp3);
+  };
+  try {
+    const first = storeAudio(request(mp3), directory, { normalize });
+    const second = storeAudio(request(mp3), directory, { normalize });
+    await bothStarted;
+    const rejected = request(mp3);
+    await assert.rejects(
+      storeAudio(rejected, directory, { normalize }),
+      error => error.status === 429 && /Too many audio uploads/.test(error.message)
+    );
+    release();
+    const results = await Promise.all([first, second]);
+    assert.equal(results.length, 2);
+    const retry = await storeAudio(request(mp3), directory, {
+      normalize: async (_input, output) => writeFile(output, mp3)
+    });
+    assert.equal(retry.size, mp3.length);
+  } finally {
+    release?.();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
