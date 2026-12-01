@@ -30,7 +30,7 @@ async function loadLiveMounts(){
  const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});
  if(!response.ok)throw new Error('Icecast status endpoint returned HTTP '+response.status);
  const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);
- return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\\/+|\\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));
+ return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\/+|\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));
 }
 const liveMounts=createLiveMountCache(loadLiveMounts,{ttlMs:3000});
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
