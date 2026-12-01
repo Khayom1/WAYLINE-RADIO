@@ -12,7 +12,16 @@
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false;
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
-  function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button class="station-card '+(selected?.slug===s.slug?'selected':'')+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stations.length+' stations';}
+  function stationCountLabel(count){
+    if(lang==='ru'){
+      const n=count%100,last=count%10;
+      const word=n>10&&n<20?'станций':last===1?'станция':last>=2&&last<=4?'станции':'станций';
+      return count+' '+word;
+    }
+    if(lang==='tg')return count+' радиостансия';
+    return count+' '+(count===1?'station':'stations');
+  }
+  function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button class="station-card '+(selected?.slug===s.slug?'selected':'')+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stationCountLabel(stations.length);}
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function updatePlayerState(){
     if(!selected)return;
@@ -48,9 +57,9 @@
       $('stationName').textContent=(selected.name||'').toUpperCase();
       $('trackName').textContent=selected.name||tx('chooseStation');
       $('trackArtist').textContent=selected.description||tx('streamStatus');
-      renderCards();
       updatePlayerState();
     }
+    renderCards();
   }
   function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
   async function loadStations(){
