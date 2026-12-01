@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 import { canBroadcastTrack, isValidDateOnly, validateFeedUrl } from './policy.js';
 import { storeAudio } from './media.js';
 import { migrateDatabase } from './migrations.js';
+import { LoginThrottle, clientAddress } from './login-throttle.js';
 
 const ROOT=resolve(fileURLToPath(new URL('../../../',import.meta.url)));
 const WEB=resolve(ROOT,'apps/web');
@@ -17,7 +18,7 @@ const PORT=Number(process.env.PORT||8080);
 const JWT_SECRET=process.env.JWT_SECRET||'';
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined,max:12});
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon'};
-const attempts=new Map();
+const loginThrottle=new LoginThrottle();
 async function liveMounts(){try{const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});if(!response.ok)return new Set();const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\\/+|\\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));}catch{return new Set();}}
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
 function fail(res,status,message){json(res,status,{error:message});}
@@ -33,12 +34,12 @@ async function audit(user,companyId,action,type,id=null){await pool.query('INSER
 async function staticFile(res,path){const rel=path==='/'?'index.html':path==='/admin'||path==='/admin/'?'admin.html':path.replace(/^\/+/,''),target=resolve(WEB,rel);if(target!==WEB&&!target.startsWith(WEB+sep))return fail(res,403,'Forbidden');try{if(!(await stat(target)).isFile())return fail(res,404,'Not found');const data=await readFile(target);res.writeHead(200,{'content-type':mime[extname(target)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','cache-control':extname(target)==='.html'?'no-cache':'public,max-age=3600'});res.end(data);}catch{fail(res,404,'Not found');}}
 async function handle(req,res){
  const url=new URL(req.url,'http://localhost'),path=url.pathname;
- if(req.method==='GET'&&path==='/api/v1/health'){await pool.query('SELECT 1');let icecast='unavailable';try{const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});if(response.ok)icecast='connected';}catch{}return json(res,200,{ok:true,service:'wayline-radio-api',database:'connected',streaming_engine:icecast});}
+ if(req.method==='GET'&&path==='/api/v1/health'){await pool.query('SELECT 1');let icecast='unavailable';try{const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});if(response.ok)icecast='connected';}catch{}return json(res,icecast==='connected'?200:503,{ok:icecast==='connected',service:'wayline-radio-api',database:'connected',streaming_engine:icecast});}
  if(req.method==='POST'&&path==='/api/v1/auth/login'){
-  const forwarded=req.headers['x-forwarded-for'],chain=typeof forwarded==='string'?forwarded.split(',').map(value=>value.trim()).filter(Boolean):[],ip=chain.at(-1)||req.socket.remoteAddress||'unknown',now=Date.now();let a=attempts.get(ip)||{count:0,since:now};if(now-a.since>900000)a={count:0,since:now};if(a.count>=10)return fail(res,429,'Too many login attempts.');
-  const d=await bodyJson(req),email=text(d.email,254).toLowerCase(),password=String(d.password||'');if(!email||password.length<1||password.length>256){a.count++;attempts.set(ip,a);return fail(res,401,'Invalid email or password.');}const r=await pool.query('SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1',[email]),u=r.rows[0];
-  if(!u||!u.is_active||!passwordMatches(password,u.password_hash)){a.count++;attempts.set(ip,a);if(attempts.size>1000){for(const [key,value] of attempts)if(now-value.since>900000)attempts.delete(key);if(attempts.size>20000){const oldest=[...attempts.entries()].sort((a,b)=>a[1].since-b[1].since).slice(0,attempts.size-15000);for(const [key] of oldest)attempts.delete(key);}}return fail(res,401,'Invalid email or password.');}
-  attempts.delete(ip);const requestedTtl=Number(process.env.TOKEN_TTL_SECONDS||43200),ttl=Number.isFinite(requestedTtl)?Math.min(86400,Math.max(900,Math.floor(requestedTtl))):43200,token=sign({sub:u.id,exp:Math.floor(Date.now()/1000)+ttl});
+  const ip=clientAddress(req,Number(process.env.TRUST_PROXY_HOPS||0)),now=Date.now();if(!loginThrottle.check(ip,now).allowed)return fail(res,429,'Too many login attempts.');
+  const d=await bodyJson(req),email=text(d.email,254).toLowerCase(),password=String(d.password||'');if(!email||password.length<1||password.length>256){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}const r=await pool.query('SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1',[email]),u=r.rows[0];
+  if(!u||!u.is_active||!passwordMatches(password,u.password_hash)){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}
+  loginThrottle.reset(ip);const requestedTtl=Number(process.env.TOKEN_TTL_SECONDS||43200),ttl=Number.isFinite(requestedTtl)?Math.min(86400,Math.max(900,Math.floor(requestedTtl))):43200,token=sign({sub:u.id,exp:Math.floor(Date.now()/1000)+ttl});
   const companies=u.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language FROM companies WHERE is_active=true ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,m.role FROM company_memberships m JOIN companies c ON c.id=m.company_id WHERE m.user_id=$1 AND c.is_active=true ORDER BY c.name',[u.id]);
   return json(res,200,{token,expires_in:ttl,user:{id:u.id,email:u.email,role:u.role},companies:companies.rows});
  }
