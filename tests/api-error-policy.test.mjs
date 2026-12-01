@@ -23,7 +23,7 @@ test('invalid database values return client errors without exposing SQL details'
 });
 
 test('connection, capacity and transaction failures return retryable service-unavailable responses', () => {
-  for (const code of ['40001', '40P01', '53300', '57P01', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', '08006']) {
+  for (const code of ['40001', '40P01', '53300', '57P01', '57P02', '57P03', 'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', '08006']) {
     assert.deepEqual(apiErrorResponse({ code }, { production: true }), {
       status: 503,
       message: 'A required service is temporarily unavailable.'
@@ -56,4 +56,13 @@ test('unknown errors remain internal errors and retain details only outside prod
 
 test('server destroys an already-started response when a handler fails before ending it', () => {
   assert.match(server, /else if\(!res\.writableEnded&&!res\.destroyed\)res\.destroy\(\)/);
+});
+
+test('nested transport causes are classified as retryable service failures', () => {
+  for (const code of ['EAI_AGAIN', 'ENOTFOUND', 'ECONNRESET', 'ETIMEDOUT']) {
+    assert.deepEqual(apiErrorResponse({ message: 'fetch failed', cause: { code } }, { production: true }), {
+      status: 503,
+      message: 'A required service is temporarily unavailable.'
+    });
+  }
 });

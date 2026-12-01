@@ -1,6 +1,6 @@
 const CONFLICT_CODES = new Set(['23505', '23503', '23P01']);
 const INPUT_CODES = new Set(['22P02', '22001', '22007', '22008', '23502', '23514']);
-const UNAVAILABLE_CODES = new Set(['40001', '40P01', '53300', '57P01', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT']);
+const UNAVAILABLE_CODES = new Set(['40001', '40P01', '53300', '57P01', '57P02', '57P03', 'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE']);
 
 function explicitStatus(error) {
   const value = Number(error?.status);
@@ -18,7 +18,7 @@ export function apiErrorResponse(error, { production = false } = {}) {
     };
   }
 
-  const code = String(error?.code || '');
+  const code = String(error?.code || error?.cause?.code || '');
   if (CONFLICT_CODES.has(code)) {
     return { status: 409, message: 'The requested change conflicts with existing data.' };
   }
