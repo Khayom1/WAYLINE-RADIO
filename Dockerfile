@@ -4,7 +4,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --omit=dev
+RUN npm install --omit=dev --ignore-scripts
 COPY . .
 RUN mkdir -p /var/wayline-media /var/wayline-tts /var/wayline-broadcast \
  && chown -R node:node /app /var/wayline-media /var/wayline-tts /var/wayline-broadcast

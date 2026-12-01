@@ -33,3 +33,9 @@ test('service processes run directly as Node and only receive required writable 
   assert.match(blockFor('broadcaster'), /\/var\/wayline-broadcast:rw,noexec,nosuid/);
   assert.match(blockFor('collector'), /command: \["node", "apps\/worker\/src\/collector\.js"\]/);
 });
+
+
+test('production image dependency installation disables package lifecycle scripts', async () => {
+  const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /npm install --omit=dev --ignore-scripts/);
+});
