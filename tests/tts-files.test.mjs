@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rename, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTtsAudioFiles } from '../apps/worker/src/tts-files.js';
@@ -79,4 +79,33 @@ test('TTS generation rejects unsupported record types and invalid IDs', async ()
 test('collector delegates file creation to the atomic TTS writer and observes shutdown', () => {
   assert.match(collector, /import \{ createTtsAudioFiles \} from '\.\/tts-files\.js'/);
   assert.match(collector, /shouldStop:\(\)=>stopping/);
+});
+
+
+test('failed TTS publication restores previously generated files for every language', async () => {
+  await withTempDirectory(async outputDir => {
+    for (const language of ['tg', 'ru', 'en']) {
+      const directory = join(outputDir, 'cnu', language);
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, 'announcement-' + id + '-' + language + '.mp3'), Buffer.from('previous approved audio'));
+    }
+    let injected = false;
+    await assert.rejects(createTtsAudioFiles({
+      outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'announcement',
+      synthesize: async () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]),
+      renameFile: async (source, target) => {
+        if (!injected && source.endsWith('.tmp') && target.endsWith('-ru.mp3')) {
+          injected = true;
+          throw new Error('simulated publication failure');
+        }
+        return rename(source, target);
+      }
+    }), /simulated publication failure/);
+    assert.equal(injected, true);
+    for (const language of ['tg', 'ru', 'en']) {
+      const path = join(outputDir, 'cnu', language, 'announcement-' + id + '-' + language + '.mp3');
+      assert.deepEqual(await readFile(path), Buffer.from('previous approved audio'));
+    }
+    assert.equal(await countFiles(outputDir), 3, 'temporary and backup files must be removed');
+  });
 });
