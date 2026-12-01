@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apiErrorResponse } from '../apps/api/src/api-error-policy.js';
+import { readFile } from 'node:fs/promises';
+const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
 
 test('database uniqueness and relationship conflicts return safe conflict responses', () => {
   for (const code of ['23505', '23503', '23P01']) {
@@ -49,4 +51,9 @@ test('unknown errors remain internal errors and retain details only outside prod
     status: 500,
     message: 'unexpected failure'
   });
+});
+
+
+test('server destroys an already-started response when a handler fails before ending it', () => {
+  assert.match(server, /else if\(!res\.writableEnded&&!res\.destroyed\)res\.destroy\(\)/);
 });
