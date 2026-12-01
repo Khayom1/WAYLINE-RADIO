@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
 import { ffconcatFile, managedAudioPath, safeMount, stopChild } from './broadcast-policy.js';
+import { waitForIdle } from './shutdown-policy.js';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
 const MEDIA_DIR = resolve(process.env.MEDIA_DIR || '/var/wayline-media');
@@ -101,12 +102,27 @@ async function tick() {
   }
 }
 
+let shutdownPromise;
 async function shutdown() {
-  if (stopping) return;
+  if (shutdownPromise) return shutdownPromise;
   stopping = true;
   clearInterval(timer);
-  await Promise.all([...jobs.keys()].map(stopJob));
-  await pool.end();
+  shutdownPromise = (async () => {
+    // Let an in-progress poll finish before stopping its child processes and
+    // closing the pool. Otherwise a poll can spawn a new FFmpeg process after
+    // shutdown has already enumerated the active jobs.
+    await waitForIdle(() => busy);
+    await Promise.all([...jobs.keys()].map(stopJob));
+    await pool.end();
+  })();
+  return shutdownPromise;
+}
+
+function handleShutdown() {
+  shutdown().then(() => process.exit(0)).catch(error => {
+    console.error('Broadcaster shutdown failed:', error);
+    process.exit(1);
+  });
 }
 
 if (!SOURCE_PASSWORD) {
@@ -115,6 +131,6 @@ if (!SOURCE_PASSWORD) {
 }
 await tick();
 timer = setInterval(tick, POLL_MS);
-process.on('SIGTERM', () => shutdown().finally(() => process.exit(0)));
-process.on('SIGINT', () => shutdown().finally(() => process.exit(0)));
+process.on('SIGTERM', handleShutdown);
+process.on('SIGINT', handleShutdown);
 console.log('WAYLINE broadcaster active; poll interval', POLL_MS, 'ms');
