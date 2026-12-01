@@ -33,5 +33,5 @@ test('information and announcement list responses expose versions and reject sta
   const versionGuard = 'if(d.row_version!==undefined&&String(d.row_version)!==old.rows[0].row_version)';
   assert.equal(server.split(versionGuard).length - 1, 2);
   assert.ok(dashboard.includes('row_version:item.row_version'));
-  assert.equal(docs.split('stale edits receive HTTP 409').length - 1, 2);
+  assert.equal(docs.split('stale edits receive HTTP 409').length - 1, 3);
 });
