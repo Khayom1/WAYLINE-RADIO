@@ -8,7 +8,8 @@ import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody } from './
 import { parseFeed } from './feed-parser.js';
 import { combineAbortSignals } from './abort-policy.js';
 
-const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined});
+const pool=new Pool({ max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined});
+pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
 const intervalRaw=Number(process.env.COLLECTOR_INTERVAL_MS||300_000);
 const interval=Number.isFinite(intervalRaw)?Math.max(60_000,Math.min(3_600_000,intervalRaw)):300_000;
 const maxItemsRaw=Number(process.env.COLLECTOR_MAX_ITEMS_PER_SOURCE||25);

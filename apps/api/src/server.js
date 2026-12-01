@@ -20,7 +20,8 @@ const MEDIA_DIR=resolve(process.env.MEDIA_DIR||resolve(ROOT,'storage/wayline-med
 const ICECAST_URL=(process.env.ICECAST_INTERNAL_URL||'http://icecast:8000').replace(/\/$/,'');
 const PORT=Number(process.env.PORT||8080);
 const JWT_SECRET=process.env.JWT_SECRET||'';
-const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined,max:12});
+const pool=new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined,max:12});
+pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon'};
 const loginThrottle=new LoginThrottle();
 async function liveMounts(){try{const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});if(!response.ok)return new Set();const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\/+|\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));}catch{return new Set();}}

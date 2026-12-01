@@ -7,7 +7,8 @@ import { canBroadcastTrack } from '../../api/src/policy.js';
 import { ffconcatFile, managedAudioPath, safeMount, stopChild } from './broadcast-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
+const pool = new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000, connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
+pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
 const MEDIA_DIR = resolve(process.env.MEDIA_DIR || '/var/wayline-media');
 const PLAYLIST_DIR = resolve(process.env.BROADCAST_PLAYLIST_DIR || '/var/wayline-broadcast');
 const ICECAST_HOST = process.env.ICECAST_HOST || 'icecast';
