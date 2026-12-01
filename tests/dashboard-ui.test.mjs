@@ -12,3 +12,10 @@ test('a newer dashboard toast resets the previous dismissal timer', () => {
 test('local demo company creation always produces a non-empty unique fallback slug', () => {
   assert.match(source, /const id='c-'\+Date\.now\(\),slug=name\.trim\(\)[\s\S]*?\|\|'company-'\+id\.slice\(2\)/);
 });
+
+test('local information approval requires complete Tajik, Russian and English versions', () => {
+  const action = source.slice(source.indexOf("if(a==='approve-info'"), source.indexOf("if(a==='approve-announcement')"));
+  assert.match(action, /else\{const i=state\.items\.find/);
+  assert.match(action, /if\(status==='approved'\)\{for\(const l of \['tg','ru','en'\]\)/);
+  assert.match(action, /\['tg','ru','en'\]\.every\(l=>\(i\['title_'\+l\]\|\|'\)\.trim\(\)&&\(i\['body_'\+l\]\|\|'\)\.trim\(\)\)/);
+});
