@@ -22,7 +22,7 @@ test('station status polling cannot start a second request while the first is pe
 
 test('background tabs skip periodic station status requests and refresh on return', () => {
   assert.match(source, /setInterval\(\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\},15000\)/);
-  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\}\)/);
+  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{refreshStationStatus\(\);loadAnnouncements\(\);\}\}\)/);
 });
 
 test('public announcement requests have a bounded network timeout', () => {
