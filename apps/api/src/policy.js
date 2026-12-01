@@ -123,6 +123,42 @@ export function normalizeAnnouncementTranslations(input) {
   return { valid: true, values };
 }
 
+export function normalizeTrackUpdate(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { valid: false, reason: 'Track update must be a JSON object.' };
+  }
+  const values = {};
+  const fields = [
+    ['title', 200, false], ['artist', 200, false], ['composer', 200, true], ['album', 200, true],
+    ['category', 80, true], ['audio_url', 1000, true], ['license_type', 80, false],
+    ['license_source', 500, true], ['license_proof_url', 1000, true],
+    ['license_expires_at', 10, true], ['rights_holder', 200, true]
+  ];
+  for (const [key, limit, optional] of fields) {
+    if (!Object.prototype.hasOwnProperty.call(input, key)) continue;
+    let value = input[key];
+    if (value === null && optional) value = '';
+    if (typeof value !== 'string') return { valid: false, reason: 'Track metadata fields must be text.' };
+    value = value.trim();
+    if (!optional && !value) return { valid: false, reason: key.replaceAll('_', ' ') + ' is required.' };
+    if (key === 'license_expires_at' && value && !isValidDateOnly(value)) return { valid: false, reason: 'License expiry must be a real calendar date in YYYY-MM-DD format.' };
+    if (key === 'license_proof_url' && value && !isSafeHttpsUrl(value)) return { valid: false, reason: 'License proof URL must use HTTPS and must not contain credentials.' };
+    if (key === 'audio_url' && value && !isSafeHttpUrl(value)) return { valid: false, reason: 'Reference audio URL must use HTTP(S) and must not contain credentials.' };
+    if (key === 'category') values.category = !value || value.toLowerCase() === 'uncategorized' ? null : value.slice(0, limit);
+    else if ((key === 'audio_url' || key === 'license_expires_at') && !value) values[key] = null;
+    else values[key] = value.slice(0, limit);
+  }
+  for (const key of ['commercial_allowed', 'streaming_allowed', 'license_verified']) {
+    if (!Object.prototype.hasOwnProperty.call(input, key)) continue;
+    if (typeof input[key] !== 'boolean') return { valid: false, reason: key.replaceAll('_', ' ') + ' must be a boolean.' };
+    values[key] = input[key];
+  }
+  if (!Object.keys(values).length) return { valid: false, reason: 'No supported track fields were supplied.' };
+  const rightsFields = ['license_type', 'license_source', 'license_proof_url', 'license_expires_at', 'rights_holder', 'commercial_allowed', 'streaming_allowed'];
+  if (rightsFields.some(key => Object.prototype.hasOwnProperty.call(values, key)) && !Object.prototype.hasOwnProperty.call(values, 'license_verified')) values.license_verified = false;
+  return { valid: true, values };
+}
+
 export function normalizeStationName(value) {
   if (value === undefined || value === null) return { valid: true, value: null };
   if (typeof value !== 'string') return { valid: false, reason: 'Station name must be text.' };

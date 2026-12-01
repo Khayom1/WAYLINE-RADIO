@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeAnnouncementTranslations, normalizeStationName } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeAnnouncementTranslations, normalizeTrackUpdate, normalizeStationName } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -133,4 +133,28 @@ test('announcement translation updates reject non-text values', () => {
   for (const value of [42, {}, ['text'], true, null]) {
     assert.equal(normalizeAnnouncementTranslations({ title_tg: value }).valid, false);
   }
+});
+
+test('track metadata updates are normalized and revoke stale rights verification', () => {
+  const result = normalizeTrackUpdate({
+    title: ' New title ', artist: ' Performer ', category: ' Jazz ', license_type: 'CC BY 4.0',
+    license_proof_url: 'https://licenses.example.org/proof', license_expires_at: '2027-02-28', commercial_allowed: true
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.values.title, 'New title');
+  assert.equal(result.values.category, 'Jazz');
+  assert.equal(result.values.license_verified, false);
+});
+
+test('track metadata updates preserve explicit verification only when supplied as a boolean', () => {
+  assert.equal(normalizeTrackUpdate({ license_proof_url: 'https://licenses.example.org/proof', license_verified: true }).values.license_verified, true);
+  assert.equal(normalizeTrackUpdate({ license_verified: 'yes' }).valid, false);
+});
+
+test('track metadata updates reject unsafe URLs, invalid expiry dates and missing required values', () => {
+  assert.equal(normalizeTrackUpdate({ license_proof_url: 'http://licenses.example.org/proof' }).valid, false);
+  assert.equal(normalizeTrackUpdate({ audio_url: 'https://user:secret@audio.example.org/track.mp3' }).valid, false);
+  assert.equal(normalizeTrackUpdate({ license_expires_at: '2027-02-30' }).valid, false);
+  assert.equal(normalizeTrackUpdate({ title: '   ' }).valid, false);
+  assert.equal(normalizeTrackUpdate({}).valid, false);
 });
