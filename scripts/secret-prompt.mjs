@@ -16,7 +16,7 @@ export function readHiddenInput(input, output, prompt = 'Password: ') {
       input.removeListener('data', onData);
       try { input.setRawMode(wasRaw); } catch {}
       input.pause?.();
-      output.write('\\n');
+      output.write('\n');
     };
     const finish = error => {
       if (settled) return;
@@ -29,12 +29,12 @@ export function readHiddenInput(input, output, prompt = 'Password: ') {
       for (const character of decoder.write(chunk)) {
         if (escapeState === 1) { escapeState = character === '[' ? 2 : 0; continue; }
         if (escapeState === 2) { if (character >= '@' && character <= '~') escapeState = 0; continue; }
-        if (character === '\\u001b') { escapeState = 1; continue; }
-        if (character === '\\u0003' || character === '\\u0004') { finish(new Error('Password prompt cancelled.')); return; }
-        if (character === '\\r' || character === '\\n') { finish(); return; }
-        if (character === '\\u007f' || character === '\\b') {
+        if (character === '\u001b') { escapeState = 1; continue; }
+        if (character === '\u0003' || character === '\u0004') { finish(new Error('Password prompt cancelled.')); return; }
+        if (character === '\r' || character === '\n') { finish(); return; }
+        if (character === '\u007f' || character === '\b') {
           const characters = Array.from(value);
-          if (characters.length) { characters.pop(); value = characters.join(''); output.write('\\b \\b'); }
+          if (characters.length) { characters.pop(); value = characters.join(''); output.write('\b \b'); }
           continue;
         }
         if (character >= ' ') { value += character; output.write('*'); }
