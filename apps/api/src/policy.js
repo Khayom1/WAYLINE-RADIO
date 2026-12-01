@@ -31,7 +31,7 @@ function isPrivateIPv4(ip) {
   return p[0] === 10 || p[0] === 127 || p[0] === 0 ||
     (p[0] === 169 && p[1] === 254) ||
     (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
-    (p[0] === 192 && ((p[1] === 0 && (p[2] === 0 || p[2] === 2)) || (p[1] === 2 && p[2] === 0) || p[1] === 168)) ||
+    (p[0] === 192 && ((p[1] === 0 && (p[2] === 0 || p[2] === 2)) || (p[1] === 2 && p[2] === 0) || p[1] === 168 || (p[1] === 88 && p[2] === 99) || (p[1] === 31 && p[2] === 196) || (p[1] === 52 && p[2] === 193) || (p[1] === 175 && p[2] === 48))) ||
     (p[0] === 198 && ((p[1] === 18 || p[1] === 19) || (p[1] === 51 && p[2] === 100))) ||
     (p[0] === 203 && p[1] === 0 && p[2] === 113) ||
     (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || p[0] >= 224;
@@ -43,8 +43,11 @@ function isPrivateIPv6(host) {
   // (for example, ::ffff:127.0.0.1 becomes ::ffff:7f00:1).
   // Reject the entire mapped range rather than risk bypassing IPv4 checks.
   if (h.startsWith('::ffff:')) return true;
-  const first = Number.parseInt(h.split(':')[0] || '0', 16);
-  if (first < 0x2000 || first > 0x3fff || h.startsWith('2001:db8:') || h.startsWith('2001:10:') || h.startsWith('2001:20:') || h.startsWith('2001:2::') || h.startsWith('2001:2:0:')) return true;
+  const parts = h.split(':');
+  const first = Number.parseInt(parts[0] || '0', 16);
+  const second = Number.parseInt(parts[1] || '0', 16);
+  if (first < 0x2000 || first > 0x3fff || (first === 0x2001 && second <= 0x01ff) ||
+      h.startsWith('2001:db8:') || first === 0x2002 || (first === 0x3fff && second <= 0x0fff)) return true;
   return false;
 }
 

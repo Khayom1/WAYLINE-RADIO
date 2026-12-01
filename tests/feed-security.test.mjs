@@ -58,3 +58,9 @@ test('IPv4 and IPv6 literal hosts are pinned without performing another DNS look
 
   await assert.rejects(createPinnedLookup('192.168.1.10', resolver), /private or reserved/);
 });
+
+test('DNS pinning rejects deprecated and documentation address blocks', async () => {
+  for (const address of ['192.88.99.1','192.31.196.1','192.52.193.1','192.175.48.1','2002:c000:0201::1','3fff:0:0:0::1']) {
+    await assert.rejects(createPinnedLookup('feed.example', async () => [{ address, family: address.includes(':') ? 6 : 4 }]), /private or reserved/);
+  }
+});

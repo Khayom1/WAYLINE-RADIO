@@ -9,7 +9,7 @@ function privateIPv4(ip) {
     (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) ||
     (parts[0] === 169 && parts[1] === 254) ||
     (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-    (parts[0] === 192 && ((parts[1] === 0 && (parts[2] === 0 || parts[2] === 2)) || (parts[1] === 2 && parts[2] === 0) || parts[1] === 168)) ||
+    (parts[0] === 192 && ((parts[1] === 0 && (parts[2] === 0 || parts[2] === 2)) || (parts[1] === 2 && parts[2] === 0) || parts[1] === 168 || (parts[1] === 88 && parts[2] === 99) || (parts[1] === 31 && parts[2] === 196) || (parts[1] === 52 && parts[2] === 193) || (parts[1] === 175 && parts[2] === 48))) ||
     (parts[0] === 198 && ((parts[1] === 18 || parts[1] === 19) || (parts[1] === 51 && parts[2] === 100))) ||
     (parts[0] === 203 && parts[1] === 0 && parts[2] === 113);
 }
@@ -17,10 +17,11 @@ function privateIPv4(ip) {
 function privateIPv6(ip) {
   const host = ip.toLowerCase();
   if (host.startsWith('::ffff:')) return true;
-  const first = Number.parseInt(host.split(':')[0] || '0', 16);
-  return first < 0x2000 || first > 0x3fff ||
-    host.startsWith('2001:db8:') || host.startsWith('2001:10:') || host.startsWith('2001:20:') ||
-    host.startsWith('2001:2::') || host.startsWith('2001:2:0:');
+  const parts = host.split(':');
+  const first = Number.parseInt(parts[0] || '0', 16);
+  const second = Number.parseInt(parts[1] || '0', 16);
+  return first < 0x2000 || first > 0x3fff || (first === 0x2001 && second <= 0x01ff) ||
+    host.startsWith('2001:db8:') || first === 0x2002 || (first === 0x3fff && second <= 0x0fff);
 }
 
 function blockedAddress(ip) {

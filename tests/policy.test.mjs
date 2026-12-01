@@ -48,3 +48,8 @@ test('live broadcast requires a normalized managed MP3 upload',()=>{
 });
 
 test('license expiry parser rejects impossible or non-canonical dates',()=>{assert.equal(isValidDateOnly('2026-11-10'),true);assert.equal(isValidDateOnly('2026-02-30'),false);assert.equal(isValidDateOnly('2026-2-03'),false);assert.equal(isValidDateOnly('2026-01-01T00:00:00Z'),false);assert.equal(isValidDateOnly(null),false);});
+
+test('feed policy blocks additional deprecated IPv4 and IPv6 special-purpose ranges',()=>{
+  for(const ip of ['192.88.99.1','192.31.196.1','192.52.193.1','192.175.48.1']) assert.equal(validateFeedUrl('https://'+ip+'/feed').valid,false,ip);
+  for(const ip of ['[2002:c000:0201::1]','[3fff:0:0:0::1]']) assert.equal(validateFeedUrl('https://'+ip+'/feed').valid,false,ip);
+});
