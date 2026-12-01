@@ -12,7 +12,7 @@ export function announcementAudioFile(record, language, root) {
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-|-$/g, '')
-    .slice(0, 60) || 'company';
+    .slice(0, 80) || 'company';
   const relative = companySlug + '/' + lang + '/announcement-' + id + '-' + lang + '.mp3';
   if (record.audio_files?.[lang] !== relative) return null;
   const base = resolve(root);

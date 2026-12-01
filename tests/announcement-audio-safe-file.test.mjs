@@ -52,3 +52,17 @@ test('announcement audio rejects missing, tiny and oversized files', async () =>
     assert.equal(await resolveAnnouncementAudioFile(record, 'en', root), null);
   });
 });
+
+
+test('announcement audio resolves company slugs longer than the old 60-character limit', async () => {
+  await withTempDirectories(async root => {
+    const companySlug = 'a'.repeat(60) + '-north';
+    const longRelative = companySlug + '/en/announcement-' + id + '-en.mp3';
+    const longRecord = { id, company_slug: companySlug, audio_files: { en: longRelative } };
+    const target = join(root, longRelative);
+    await mkdir(join(root, companySlug, 'en'), { recursive: true });
+    await writeFile(target, mp3);
+    const result = await resolveAnnouncementAudioFile(longRecord, 'en', root);
+    assert.equal(result.file, target);
+  });
+});
