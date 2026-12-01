@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../apps/web/js/dashboard.js', import.meta.url), 'utf8');
+const dashboard = source;
 
 test('a newer dashboard toast resets the previous dismissal timer', () => {
   assert.match(source, /let toastTimer=null/);

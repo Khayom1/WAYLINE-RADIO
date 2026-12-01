@@ -29,7 +29,7 @@ test('database migration persists retry counters, timestamps, errors and lookup 
 
 
 test('future scheduled announcements are synthesized before their publication time', () => {
-  const queryStart = collector.indexOf('const announcements=await pool.query(');
+  const queryStart = collector.indexOf('const announcements = await pool.query(');
   const queryEnd = collector.indexOf(';for(const item', queryStart);
   assert.notEqual(queryStart, -1);
   assert.notEqual(queryEnd, -1);

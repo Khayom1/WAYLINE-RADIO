@@ -13,8 +13,8 @@ test('admin navigation exposes an audience analytics page and accessible metric 
 });
 
 test('dashboard loads company-scoped analytics from the API and renders translated metrics', () => {
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days=7'\)/);
-  assert.match(dashboard, /state\.analytics=analytics/);
+  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+analyticsDays\)/);
+  assert.match(dashboard, /state\.analytics=result/);
   assert.match(dashboard, /function renderAnalytics\(\)/);
   assert.match(dashboard, /active_listeners/);
   for (const language of ['Audience analytics','Аналитика аудитории','Таҳлили шунавандагон']) assert.ok(dashboard.includes(language));
@@ -23,7 +23,7 @@ test('dashboard loads company-scoped analytics from the API and renders translat
 test('audience analytics refresh only while the analytics page is visible and selected', () => {
   assert.match(dashboard, /if\(page==='analytics'&&remote\)refreshAnalytics\(\)/);
   assert.match(dashboard, /window\.setInterval\(\(\)=>\{if\(remote&&activePage==='analytics'&&!document\.hidden\)refreshAnalytics\(\);\},15000\)/);
-  assert.match(dashboard, /if\(!document\.hidden&&remote&&activePage==='analytics'\)refreshAnalytics\(\)/);
+  assert.match(dashboard, /if\(!document\.hidden&&remote\)\{if\(activePage==='analytics'\)refreshAnalytics\(\);/);
   assert.match(dashboard, /analyticsRequestInFlight/);
 });
 

@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 
 const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
 const docs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
+const html = await readFile(new URL('../apps/web/admin.html', import.meta.url), 'utf8');
+const dashboard = await readFile(new URL('../apps/web/js/dashboard.js', import.meta.url), 'utf8');
 
 test('listener analytics are company-scoped and bound to a 1–30 day window', () => {
   assert.match(server, /path==='\/api\/v1\/admin\/analytics'/);
@@ -27,8 +29,8 @@ test('analytics API returns average completed session duration per station', () 
 });
 
 test('analytics API returns UTC daily session aggregates scoped to the selected company', () => {
-  assert.match(server, /TO_CHAR\(\(ls\.started_at AT TIME ZONE 'UTC'\)::date,'YYYY-MM-DD'\) AS day/);
-  assert.match(server, /GROUP BY s\.id,s\.name,\(ls\.started_at AT TIME ZONE 'UTC'\)::date/);
+  assert.match(server, /TO_CHAR\(d\.day,'YYYY-MM-DD'\) AS day/);
+  assert.match(server, /GROUP BY s\.id,s\.name,d\.day/);
   assert.match(server, /daily:daily\.rows/);
 });
 
