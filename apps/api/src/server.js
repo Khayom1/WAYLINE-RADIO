@@ -203,7 +203,7 @@ if(req.method==='POST'&&path==='/api/v1/admin/tracks'){
 if(req.method==='POST'&&pathTrackAudioId){
  const id=pathTrackAudioId,existing=await pool.query('SELECT audio_file_path FROM tracks WHERE id=$1 AND company_id=$2 AND is_active=true',[id,companyId]);
  if(!existing.rowCount)return fail(res,404,'Track not found.');
- let upload;try{upload=await storeAudio(req,MEDIA_DIR);}catch(error){return fail(res,error.status||400,error.status?error.message:'Audio upload failed.');}
+ let upload;try{upload=await storeAudio(req,MEDIA_DIR);}catch(error){if(Number.isInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>0)res.setHeader('retry-after',String(error.retryAfterSeconds));return fail(res,error.status||400,error.status?error.message:'Audio upload failed.');}
  let updated;try{
   updated=await pool.query('UPDATE tracks SET audio_file_path=$1,audio_mime_type=$2,audio_file_size=$3,audio_url=NULL WHERE id=$4 AND company_id=$5 RETURNING *',[upload.path,upload.mime,upload.size,id,companyId]);
   if(!updated.rowCount)throw Object.assign(new Error('Track not found.'),{status:404});
