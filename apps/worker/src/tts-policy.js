@@ -8,3 +8,18 @@ export function validateTtsEndpoint(value) {
   }
   return url.toString();
 }
+
+export function validateTtsAudio(contentType, audio) {
+  const mime = String(contentType || '').split(';', 1)[0].trim().toLowerCase();
+  if (!['audio/mpeg', 'audio/mp3', 'audio/x-mpeg'].includes(mime)) {
+    throw new Error('TTS provider must return an MP3 audio response.');
+  }
+  if (!Buffer.isBuffer(audio) || audio.length < 1024) {
+    throw new Error('TTS audio response is empty or too small.');
+  }
+  const header = audio.subarray(0, 16);
+  const hasMp3Signature = header.subarray(0, 3).toString() === 'ID3' ||
+    (header[0] === 0xff && (header[1] & 0xe0) === 0xe0);
+  if (!hasMp3Signature) throw new Error('TTS provider response does not contain an MP3 signature.');
+  return audio;
+}
