@@ -25,3 +25,8 @@ test('public listener announcements are scoped to the selected station company',
   assert.match(source, /company_slug=/);
   assert.match(source, /loadAnnouncements\(\);/);
 });
+
+test('background tabs skip periodic station status requests and refresh on return', () => {
+  assert.match(source, /setInterval\(\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\},15000\)/);
+  assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\}\)/);
+});
