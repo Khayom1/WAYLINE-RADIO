@@ -7,7 +7,7 @@ const dashboard = await readFile(new URL('../apps/web/js/dashboard.js', import.m
 
 test('track metadata updates are company-scoped and use a fixed SQL column allowlist', () => {
   assert.match(server, /normalizeTrackUpdate\(d\)/);
-  assert.match(server, /WHERE id=\$'\+idParam\+' AND company_id=\$'\+companyParam\+' AND is_active=true RETURNING \*/);
+  assert.match(server, /WHERE id=\$'\+idParam\+' AND company_id=\$'\+companyParam\+' AND is_active=true AND xmin::text=\$'\+versionParam\+' RETURNING \*,xmin::text AS row_version/);
   assert.match(server, /const columns=\{title:'title',artist:'artist'/);
   assert.match(server, /track\.updated/);
 });
@@ -24,4 +24,13 @@ test('rights changes require explicit re-verification in the track editor', () =
   assert.match(dashboard, /const rightsChanged=licenseType\.trim\(\)!==oldLicenseType/);
   assert.match(dashboard, /Type VERIFY only after checking the current rights document/);
   assert.match(dashboard, /license_verified:licenseVerified/);
+});
+
+
+test('track metadata edits reject stale row versions from the administration UI', () => {
+  assert.match(server, /SELECT t\\.\\*,t\\.xmin::text AS row_version/);
+  assert.match(server, /SELECT id,xmin::text AS row_version FROM tracks/);
+  assert.match(server, /Track changed since it was loaded/);
+  assert.match(server, /Track changed while this edit was being saved/);
+  assert.match(dashboard, /row_version:track\\.row_version/);
 });

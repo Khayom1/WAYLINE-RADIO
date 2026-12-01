@@ -175,14 +175,16 @@ if(req.method==='GET'&&path==='/api/v1/admin/dashboard'){const q=await Promise.a
  if(req.method==='GET'&&path==='/api/v1/admin/stations'){const r=await pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId]),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase()))}))});}
  if(req.method==='PATCH'&&pathStationId){const id=pathStationId,d=await bodyJson(req),stationName=normalizeStationName(d.name),description=normalizeStationDescription(d.description);if(!stationName.valid)return fail(res,400,stationName.reason);if(!description.valid)return fail(res,400,description.reason);if(d.stream_url!==undefined&&d.stream_url!==null&&d.stream_url!==''){const stream=validateFeedUrl(d.stream_url);if(!stream.valid)return fail(res,400,'External stream must use a public HTTPS URL without credentials.');d.stream_url=stream.url;}if(d.is_active!==undefined&&typeof d.is_active!=='boolean')return fail(res,400,'is_active must be a boolean.');const r=await pool.query('UPDATE stations SET name=COALESCE($1,name),description=COALESCE($2,description),stream_url=CASE WHEN $3 THEN $4 ELSE stream_url END,is_active=COALESCE($5,is_active) WHERE id=$6 AND company_id=$7 RETURNING *',[stationName.value,description.value,d.stream_url!==undefined,d.stream_url===''?null:(d.stream_url?text(d.stream_url,1000):null),d.is_active??null,id,companyId]);if(!r.rowCount)return fail(res,404,'Station not found.');await audit(user,companyId,'station.updated','station',id);return json(res,200,{station:r.rows[0]});}
  if(req.method==='GET'&&path==='/api/v1/admin/tracks'){
- const r=await pool.query('SELECT t.*,c.name AS category_name,(t.license_verified AND t.commercial_allowed AND t.streaming_allowed AND (t.license_expires_at IS NULL OR t.license_expires_at>=CURRENT_DATE)) AS broadcast_eligible FROM tracks t LEFT JOIN categories c ON c.id=t.category_id WHERE t.company_id=$1 AND t.is_active ORDER BY t.created_at DESC',[companyId]);
+ const r=await pool.query('SELECT t.*,t.xmin::text AS row_version,c.name AS category_name,(t.license_verified AND t.commercial_allowed AND t.streaming_allowed AND (t.license_expires_at IS NULL OR t.license_expires_at>=CURRENT_DATE)) AS broadcast_eligible FROM tracks t LEFT JOIN categories c ON c.id=t.category_id WHERE t.company_id=$1 AND t.is_active ORDER BY t.created_at DESC',[companyId]);
  return json(res,200,{tracks:r.rows.map(t=>({...t,broadcast_eligible:canBroadcastTrack(t).allowed,has_audio_file:Boolean(t.audio_file_path)}))});
 }
 if(req.method==='PATCH'&&pathTrackId){
  const id=path.split('/').pop(),d=await bodyJson(req),normalized=normalizeTrackUpdate(d);
  if(!normalized.valid)return fail(res,400,normalized.reason);
- const existing=await pool.query('SELECT id FROM tracks WHERE id=$1 AND company_id=$2 AND is_active=true',[id,companyId]);
+ const existing=await pool.query('SELECT id,xmin::text AS row_version FROM tracks WHERE id=$1 AND company_id=$2 AND is_active=true',[id,companyId]);
  if(!existing.rowCount)return fail(res,404,'Track not found.');
+ const expectedVersion=String(existing.rows[0].row_version);
+ if(d.row_version!==undefined&&String(d.row_version)!==expectedVersion)return fail(res,409,'Track changed since it was loaded. Reload and try again.');
  const updates={...normalized.values};
  if(Object.prototype.hasOwnProperty.call(updates,'category')){
   const categoryName=updates.category;delete updates.category;
@@ -198,9 +200,9 @@ if(req.method==='PATCH'&&pathTrackId){
   params.push(value);assignments.push(column+'=$'+params.length);
  }
  if(!assignments.length)return fail(res,400,'No supported track fields were supplied.');
- params.push(id);const idParam=params.length;params.push(companyId);const companyParam=params.length;
- const updated=await pool.query('UPDATE tracks SET '+assignments.join(',')+' WHERE id=$'+idParam+' AND company_id=$'+companyParam+' AND is_active=true RETURNING *',params);
- if(!updated.rowCount)return fail(res,404,'Track not found.');
+ params.push(id);const idParam=params.length;params.push(companyId);const companyParam=params.length;params.push(expectedVersion);const versionParam=params.length;
+ const updated=await pool.query('UPDATE tracks SET '+assignments.join(',')+' WHERE id=$'+idParam+' AND company_id=$'+companyParam+' AND is_active=true AND xmin::text=$'+versionParam+' RETURNING *,xmin::text AS row_version',params);
+ if(!updated.rowCount)return fail(res,409,'Track changed while this edit was being saved. Reload and try again.');
  await audit(user,companyId,'track.updated','track',id);
  const policy=canBroadcastTrack(updated.rows[0]);
  return json(res,200,{track:updated.rows[0],broadcast_eligible:policy.allowed,policy_reason:policy.reason});
@@ -213,7 +215,7 @@ if(req.method==='POST'&&path==='/api/v1/admin/tracks'){
  if(audioUrl&&!isSafeHttpUrl(audioUrl))return fail(res,400,'Reference audio URL must use HTTP(S) and must not contain credentials.');
  if(d.category!==undefined&&d.category!==null&&typeof d.category!=='string')return fail(res,400,'Category must be text.');
  const categoryName=text(d.category,80),category=categoryName&&categoryName.toLowerCase()!=='uncategorized'?await pool.query('INSERT INTO categories(company_id,name) VALUES($1,$2) ON CONFLICT(company_id,name) DO UPDATE SET name=EXCLUDED.name RETURNING id',[companyId,categoryName]):{rows:[]};
- const r=await pool.query('INSERT INTO tracks(company_id,category_id,title,artist,composer,album,audio_url,license_type,license_source,license_proof_url,license_expires_at,rights_holder,commercial_allowed,streaming_allowed,license_verified) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',[companyId,category.rows[0]?.id||null,text(d.title,200),text(d.artist,200),text(d.composer,200),text(d.album,200),audioUrl||null,text(d.license_type,80),text(d.license_source,500),licenseProof,(expiry||null),text(d.rights_holder,200),d.commercial_allowed===true,d.streaming_allowed===true,d.license_verified===true]);
+ const r=await pool.query('INSERT INTO tracks(company_id,category_id,title,artist,composer,album,audio_url,license_type,license_source,license_proof_url,license_expires_at,rights_holder,commercial_allowed,streaming_allowed,license_verified) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *,xmin::text AS row_version',[companyId,category.rows[0]?.id||null,text(d.title,200),text(d.artist,200),text(d.composer,200),text(d.album,200),audioUrl||null,text(d.license_type,80),text(d.license_source,500),licenseProof,(expiry||null),text(d.rights_holder,200),d.commercial_allowed===true,d.streaming_allowed===true,d.license_verified===true]);
  const policy=canBroadcastTrack(r.rows[0]);await audit(user,companyId,'track.created','track',r.rows[0].id);
  return json(res,201,{track:r.rows[0],broadcast_eligible:policy.allowed,policy_reason:policy.reason});
 }

@@ -225,7 +225,7 @@ async function editTrack(id){
  const currentVerified=Boolean(track.licenseVerified??track.license_verified);
  const verification=ask('Type VERIFY only after checking the current rights document:',rightsChanged?'':(currentVerified?'VERIFY':''));if(verification===null)return;
  const licenseVerified=verification==='VERIFY';
- const payload={title,artist,composer,album,category,license_type:licenseType,license_source:licenseSource,license_proof_url:licenseProof,rights_holder:rightsHolder,audio_url:audioUrl.trim()||null,license_expires_at:expires.trim()||null,commercial_allowed:commercial,streaming_allowed:streaming,license_verified:licenseVerified};
+ const payload={row_version:track.row_version,title,artist,composer,album,category,license_type:licenseType,license_source:licenseSource,license_proof_url:licenseProof,rights_holder:rightsHolder,audio_url:audioUrl.trim()||null,license_expires_at:expires.trim()||null,commercial_allowed:commercial,streaming_allowed:streaming,license_verified:licenseVerified};
  try{
   if(remote)await api('/api/v1/admin/tracks/'+id,'PATCH',payload);
   else Object.assign(track,{title,artist,composer,album,category,licenseType,licenseSource,licenseProof,rightsHolder,audioUrl,expires,commercialAllowed:commercial,streamingAllowed:streaming,licenseVerified});
