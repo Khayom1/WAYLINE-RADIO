@@ -13,6 +13,7 @@ WAYLINE RADIO uses ordered SQL migrations in `database/migrations/`. Files are a
 ## Runtime guarantees
 
 - The migration runner takes a PostgreSQL advisory lock so multiple API replicas do not apply the same migration concurrently.
+- The runner stores a SHA-256 checksum for each migration. It backfills legacy rows once, then refuses startup if an already-checksummed migration file changes; add a new migration instead of editing an applied one.
 - Each migration is executed transactionally and recorded only after successful application.
 - Set `AUTO_MIGRATE=false` only when migrations are applied by a separate controlled release step.
 - Back up PostgreSQL before production schema changes and test restoring the backup, not only creating it.
