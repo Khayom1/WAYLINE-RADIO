@@ -12,7 +12,7 @@
     <a class="brand" href="admin.html"><span class="brand-icon">W</span><span>WAYLINE<small>RADIO NETWORK</small></span></a>
     <div class="side-caption" data-i18n="workspace">WORKSPACE</div>
     <nav class="nav" aria-label="Main navigation">
-      <button class="nav-item active" data-page="overview"><span>▦</span><span data-i18n="overview">Overview</span></button>
+      <button class="nav-item active" data-page="overview" aria-current="page"><span>▦</span><span data-i18n="overview">Overview</span></button>
       <button class="nav-item" data-page="companies"><span>▣</span><span data-i18n="companies">Companies</span></button>
       <button class="nav-item" data-page="stations"><span>◉</span><span data-i18n="stations">Stations</span></button>
       <button class="nav-item" data-page="library"><span>♫</span><span data-i18n="library">Music library</span></button>
@@ -24,7 +24,7 @@
   </aside>
   <main class="main">
     <header class="topbar">
-      <button class="mobile-menu" id="menuBtn" aria-label="Open menu">☰</button>
+      <button class="mobile-menu" id="menuBtn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">☰</button>
       <div><div class="eyebrow">WAYLINE NETWORK / CONTROL</div><div class="top-title" id="pageTitle">Overview</div></div>
       <div class="top-actions"><span id="modeLabel" class="mode-label">LOCAL DEMO MODE</span><button class="secondary connect-btn" id="apiConnect">Connect API</button><select id="companySelect" aria-label="Selected company"></select><select id="languageSelect" aria-label="Language"><option value="en">EN</option><option value="ru">RU</option><option value="tg">TJ</option></select></div>
     </header>
@@ -57,7 +57,7 @@
 
       <section class="page hidden" id="library">
         <div class="welcome"><div><div class="eyebrow">AUDIO MANAGEMENT</div><h1 data-i18n="library">Music library</h1><p class="muted" data-i18n="libraryDesc">Every track must carry rights metadata before broadcast.</p></div><button class="primary" data-action="add-track">＋ <span data-i18n="addTrack">Add track</span></button></div>
-        <div class="toolbar"><input id="trackSearch" type="search" placeholder="Search title, artist or composer"><select id="categoryFilter"><option value="all">All categories</option><option>Road & Travel</option><option>Country</option><option>Pop</option><option>Rock</option><option>Jazz</option><option>Classical</option><option>Electronic</option><option>Relax</option></select></div>
+        <div class="toolbar"><input id="trackSearch" type="search" aria-label="Search tracks by title, artist or composer" placeholder="Search title, artist or composer"><select id="categoryFilter" aria-label="Filter tracks by category"><option value="all">All categories</option><option>Road & Travel</option><option>Country</option><option>Pop</option><option>Rock</option><option>Jazz</option><option>Classical</option><option>Electronic</option><option>Relax</option></select></div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="track">TRACK</th><th data-i18n="artist">ARTIST</th><th data-i18n="category">CATEGORY</th><th data-i18n="license">LICENSE</th><th data-i18n="broadcast">BROADCAST</th><th></th></tr></thead><tbody id="trackRows"></tbody></table></div>
         <p class="footnote" data-i18n="rightsDisclaimer">Rights status is an administrative record, not legal certification. Verify original documents and territory before broadcast.</p>
       <input id="trackAudioFile" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/flac,audio/ogg,audio/webm,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm" hidden>
