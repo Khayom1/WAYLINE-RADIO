@@ -25,3 +25,11 @@ test('listener retention cleanup has a start-time index for bounded deletion sca
   assert.match(migration, /idx_station_listen_sessions_started/);
   assert.match(migration, /ON station_listen_sessions\(started_at\)/);
 });
+
+
+test('listener retention deletes only completed sessions and retains history from the end time', async () => {
+  const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
+  const retention = await readFile(new URL('../database/migrations/007_listener_completed_retention.sql', import.meta.url), 'utf8');
+  assert.match(collector, /DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW\(\)-\(\$1::int\*INTERVAL '1 day'\)/);
+  assert.match(retention, /ON station_listen_sessions\(ended_at\) WHERE ended_at IS NOT NULL/);
+});

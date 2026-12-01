@@ -105,7 +105,7 @@ async function processApprovedAudio() {
 }
 let busy=false,stopping=false;async function cleanupListenerSessions(){
  if(Date.now()-lastListenerCleanupAt<24*60*60*1000)return;
- await pool.query("DELETE FROM station_listen_sessions WHERE started_at < NOW()-($1::int*INTERVAL '1 day')",[listenerRetentionDays]);
+ await pool.query("DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW()-($1::int*INTERVAL '1 day')",[listenerRetentionDays]);
  lastListenerCleanupAt=Date.now();
  console.log('Pruned listener sessions older than',listenerRetentionDays,'days');
 }
