@@ -39,7 +39,7 @@ TTS is optional. Configure `TTS_API_URL`, `TTS_API_KEY`, `TTS_MODEL` and the thr
 ## Operations
 
 - Back up PostgreSQL and the `wayline_media` and `wayline_tts` volumes. Test restore procedures, not only backup creation.
-- Monitor API, collector, broadcaster, Icecast and Caddy logs. The API and collector have explicit Docker shutdown grace periods so long-lived streams and in-flight feed/TTS operations can be closed cleanly.
+- Monitor API, collector, broadcaster, Icecast and Caddy logs. The API, collector and broadcaster have explicit Docker shutdown grace periods so long-lived streams, in-flight feed/TTS work and FFmpeg child processes can close cleanly.
 - Check disk space, CPU, memory, TLS certificate renewal and stream availability.
 - Keep Node.js, PostgreSQL, Icecast, FFmpeg and Docker images patched.
 - Test public streams over mobile data and Wi-Fi after every deployment.
