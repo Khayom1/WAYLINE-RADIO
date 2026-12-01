@@ -72,6 +72,9 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
       }
     }
     const title = tag(item, 'title');
+    const publishedText = tag(item, 'pubDate') || tag(item, 'published') || tag(item, 'updated') || tag(item, 'dc:date');
+    const publishedTime = publishedText ? Date.parse(publishedText) : NaN;
+    const publishedAt = Number.isFinite(publishedTime) ? new Date(publishedTime).toISOString() : null;
     const description = tag(item, 'description') || tag(item, 'summary') || tag(item, 'content:encoded') || tag(item, 'content');
     const identity = JSON.stringify([title, description, link]);
     const fallbackId = 'sha256:' + createHash('sha256').update(identity).digest('hex');
@@ -85,7 +88,8 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
       id,
       title: title.slice(0, 500),
       description: description.slice(0, 5000),
-      link: link.slice(0, 1000)
+      link: link.slice(0, 1000),
+      published_at: publishedAt
     };
   }).filter(item => item.title && item.id);
 }

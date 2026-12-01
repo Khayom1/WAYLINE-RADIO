@@ -117,3 +117,17 @@ test('CDATA text keeps entity-looking sequences literal while stripping embedded
   assert.equal(item.title, 'Road &amp; weather');
   assert.equal(item.description, 'Bridge &amp; closed');
 });
+
+
+test('RSS and Atom publication timestamps are normalized to UTC ISO strings', () => {
+  const rss = '<rss><item><guid>dated-rss</guid><title>Road update</title><pubDate>Tue, 02 Dec 2026 12:00:00 GMT</pubDate></item></rss>';
+  const atom = '<feed><entry><id>dated-atom</id><title>Traffic update</title><updated>2026-12-02T11:45:00+05:00</updated></entry></feed>';
+  assert.equal(parseFeed(rss)[0].published_at, '2026-12-02T12:00:00.000Z');
+  assert.equal(parseFeed(atom)[0].published_at, '2026-12-02T06:45:00.000Z');
+});
+
+test('invalid or absent publication timestamps remain null', () => {
+  const xml = '<rss><item><guid>invalid-date</guid><title>Road update</title><pubDate>not a date</pubDate></item><item><guid>no-date</guid><title>Other update</title></item></rss>';
+  assert.equal(parseFeed(xml)[0].published_at, null);
+  assert.equal(parseFeed(xml)[1].published_at, null);
+});

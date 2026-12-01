@@ -126,8 +126,8 @@ async function collectFeeds() {
       for (const item of items) {
        if (stopping) break;
        await client.query(
-        'INSERT INTO information_items(company_id,source_id,external_id,title_original,body_original,original_language,source_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(source_id,external_id) DO NOTHING',
-        [source.company_id, source.id, item.id, item.title, item.description, source.original_language, item.link || source.feed_url]
+        'INSERT INTO information_items(company_id,source_id,external_id,title_original,body_original,original_language,source_url,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8::timestamptz) ON CONFLICT(source_id,external_id) DO NOTHING',
+        [source.company_id, source.id, item.id, item.title, item.description, source.original_language, item.link || source.feed_url, item.published_at]
        );
       }
       if (stopping) return;
