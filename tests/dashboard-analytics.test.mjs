@@ -66,3 +66,10 @@ test('analytics discards stale responses and queues a refresh when company or ra
   assert.match(dashboard, /analyticsRequestKey/);
   assert.match(dashboard, /analyticsRefreshPending/);
 });
+
+
+test('full company refresh does not overwrite analytics for a newer selected range', () => {
+  assert.match(dashboard, /requestedCompany=selectedCompany\(\),requestedDays=analyticsDays/);
+  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+requestedDays\)/);
+  assert.match(dashboard, /if\(analyticsDays===requestedDays\)state\.analytics=analytics/);
+});
