@@ -36,6 +36,7 @@ test('valid upload is stored only after normalization and temporary source is re
   const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-'));
   try {
     const result = await storeAudio(request(mp3), directory, {
+      probeDuration: async () => 30,
       normalize: async (_input, output) => writeFile(output, Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]))
     });
     assert.match(result.path, /^uploads\/[a-f0-9-]{36}\.mp3$/i);
