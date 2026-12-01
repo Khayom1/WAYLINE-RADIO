@@ -16,3 +16,8 @@ test('changing language refreshes the station count even when no station is sele
   const applyLang = source.slice(source.indexOf('function applyLang()'), source.indexOf('function clearStation()'));
   assert.match(applyLang, /if\(selected\)\{[\s\S]*?\}\s*renderCards\(\);/);
 });
+
+test('station selection is exposed as a pressed state to assistive technology', () => {
+  assert.match(source, /type="button" class="station-card/);
+  assert.match(source, /aria-pressed="\+String\(selected\?\.slug===s\.slug\)\+"/);
+});
