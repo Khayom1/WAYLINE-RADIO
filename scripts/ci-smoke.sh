@@ -35,6 +35,11 @@ TTS_OUTPUT_DIR=/var/wayline-tts
 EOF
 
 cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    docker compose ps -a || true
+    docker compose logs --no-color --tail=200 icecast db api caddy broadcaster collector || true
+  fi
   docker compose down -v --remove-orphans || true
 }
 trap cleanup EXIT
