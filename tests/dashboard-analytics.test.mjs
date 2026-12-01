@@ -34,3 +34,11 @@ test('audience analytics can be exported as formula-safe CSV by read-only viewer
   assert.match(dashboard, /a!=='export-analytics'&&!canEdit\(\)/);
   assert.match(dashboard, /URL\.revokeObjectURL\(url\)/);
 });
+
+test('analytics range selector requests bounded 7, 14 and 30 day windows and labels CSV exports', () => {
+  assert.match(html, /id="analyticsRange"/);
+  for (const value of ['7','14','30']) assert.match(html, new RegExp('option value="'+value+'"'));
+  assert.match(dashboard, /analyticsDays=\[7,14,30\]\.includes\(value\)\?value:7/);
+  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+analyticsDays\)/);
+  assert.match(dashboard, /wayline-audience-analytics-'\+analyticsDays\+'-days-/);
+});
