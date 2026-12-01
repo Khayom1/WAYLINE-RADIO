@@ -23,3 +23,8 @@ export function validateTtsAudio(contentType, audio) {
   if (!hasMp3Signature) throw new Error('TTS provider response does not contain an MP3 signature.');
   return audio;
 }
+
+export async function cancelTtsResponseBody(response) {
+  try { await response?.body?.cancel(); }
+  catch { /* Preserve the primary provider or size-limit error. */ }
+}

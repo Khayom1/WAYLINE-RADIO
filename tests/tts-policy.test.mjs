@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTtsEndpoint, validateTtsAudio } from '../apps/worker/src/tts-policy.js';
+import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody } from '../apps/worker/src/tts-policy.js';
 
 test('TTS endpoint accepts credential-free HTTPS provider URLs', () => {
   assert.equal(validateTtsEndpoint('https://api.example.org/v1/audio'), 'https://api.example.org/v1/audio');
@@ -26,4 +26,14 @@ test('TTS audio rejects JSON, HTML, truncated data and false MP3 MIME responses'
   assert.throws(() => validateTtsAudio('audio/mpeg', fakeAudio), /MP3 signature/);
   assert.throws(() => validateTtsAudio('audio/mpeg', Buffer.from('ID3')), /too small/);
   assert.throws(() => validateTtsAudio('application/octet-stream', Buffer.alloc(2048)), /MP3 audio/);
+});
+
+
+test('TTS response cancellation releases rejected and oversized response bodies', async () => {
+  let cancellations = 0;
+  await cancelTtsResponseBody({ body: { cancel: async () => { cancellations += 1; } } });
+  assert.equal(cancellations, 1);
+  await cancelTtsResponseBody({ body: { cancel: async () => { throw new Error('already closed'); } } });
+  await cancelTtsResponseBody(null);
+  assert.equal(cancellations, 1);
 });
