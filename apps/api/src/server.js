@@ -43,7 +43,7 @@ async function staticFile(req,res,path){
  try{
   const info=await stat(target);
   if(!info.isFile())return fail(res,404,'Not found');
-  const headers={'content-type':mime[extname(target)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','cache-control':extname(target)==='.html'?'no-cache':'public,max-age=3600'};
+  const headers={'content-type':mime[extname(target)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','cache-control':['.html','.js','.css','.webmanifest'].includes(extname(target))?'no-cache':'public,max-age=3600'};
   if(req.method==='HEAD'){
    headers['content-length']=String(info.size);
    res.writeHead(200,headers);

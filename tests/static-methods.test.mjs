@@ -20,3 +20,7 @@ test('static HEAD requests use stat metadata and do not read the file contents',
   assert.ok(start >= 0 && head > start && read > head);
   assert.match(source.slice(start, read), /headers\['content-length'\]=String\(info\.size\)/);
 });
+
+test('unfingerprinted executable and presentation assets are revalidated after deployment', () => {
+  assert.match(source, /'cache-control':\['\.html','\.js','\.css','\.webmanifest'\]\.includes\(extname\(target\)\)\?'no-cache':'public,max-age=3600'/);
+});
