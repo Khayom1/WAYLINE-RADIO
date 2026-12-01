@@ -28,10 +28,10 @@ test('editing queued information clears stale TTS and returns it to approval for
 
 
 test('information and announcement list responses expose versions and reject stale client edits', () => {
-  assert.match(server, /SELECT i\\.\\*,i\\.xmin::text AS row_version,s\\.name AS source_name/);
+  assert.ok(server.includes('SELECT i.*,i.xmin::text AS row_version,s.name AS source_name'));
   assert.ok(server.includes('SELECT *,xmin::text AS row_version FROM announcements WHERE company_id=$1'));
-  assert.equal((server.match(/d\\.row_version!==undefined&&String\\(d\\.row_version\\)!==old\\.rows\\[0\\]\\.row_version/g)||[]).length, 2);
+  const versionGuard = 'if(d.row_version!==undefined&&String(d.row_version)!==old.rows[0].row_version)';
+  assert.equal(server.split(versionGuard).length - 1, 2);
   assert.ok(dashboard.includes('row_version:item.row_version'));
-  assert.match(docs, /information.*row_version.*HTTP 409/);
-  assert.match(docs, /announcements.*row_version.*HTTP 409/);
+  assert.equal(docs.split('stale edits receive HTTP 409').length - 1, 2);
 });
