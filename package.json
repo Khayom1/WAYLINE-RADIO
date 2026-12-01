@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Multilingual multi-tenant internet radio for trucking and logistics companies",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node apps/api/src/server.js",

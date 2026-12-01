@@ -11,7 +11,7 @@ cd ~/WAYLINE-RADIO
 npm install
 ```
 
-Node.js 20 or newer is required.
+Node.js 22 or newer is required.
 
 ## 2. Static checks
 

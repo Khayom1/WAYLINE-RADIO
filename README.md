@@ -20,7 +20,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 ## Run locally with Docker
 
 1. Copy `.env.example` to `.env`.
-2. Set unique random hexadecimal values for `POSTGRES_PASSWORD`, `JWT_SECRET`, `ICECAST_SOURCE_PASSWORD` and `ICECAST_ADMIN_PASSWORD`; use `openssl rand -hex 32` (48 bytes for `JWT_SECRET`).
+2. Set unique random hexadecimal values for `POSTGRES_PASSWORD`, `JWT_SECRET`, `ICECAST_SOURCE_PASSWORD` and `ICECAST_ADMIN_PASSWORD`; use `openssl rand -hex 32` for 32 random bytes per secret; `openssl rand -hex 48` is also suitable for `JWT_SECRET`.
 3. Set `PUBLIC_DOMAIN` to the real public hostname whose DNS points to the Linux host. `localhost` is only for local testing.
 4. Allow inbound TCP ports 80 and 443 (and UDP 443 for HTTP/3). Do not expose PostgreSQL 5432 or Icecast 8000.
 5. Run `docker compose up --build -d`; check with `docker compose ps` and `docker compose logs -f api icecast broadcaster`.
@@ -34,7 +34,7 @@ docker compose exec api npm run create-admin
 
 ## Mobile / Termux development
 
-Requires Node.js 20+ and PostgreSQL. Install dependencies with `npm install`, set `DATABASE_URL` and `JWT_SECRET`, then run `npm start`. The database can be hosted remotely; the phone does not need to run PostgreSQL locally.
+Requires Node.js 22+ and PostgreSQL. Install dependencies with `npm install`, set `DATABASE_URL` and `JWT_SECRET`, then run `npm start`. The database can be hosted remotely; the phone does not need to run PostgreSQL locally.
 
 ## RSS collection
 

@@ -13,7 +13,7 @@ When adding visible interface text, add translations for all three languages in 
 
 ## Development requirements
 
-- Node.js 20 or newer.
+- Node.js 22 or newer.
 - PostgreSQL 16 for API integration.
 - Keep secrets and real music files out of commits.
 - Use parameterized SQL for database queries.
