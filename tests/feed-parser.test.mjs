@@ -8,7 +8,8 @@ test('RSS parsing preserves CDATA and decodes escaped markup and standard entiti
     id: 'story-1',
     title: 'Road &amp; weather',
     description: 'Heavy rain & snow',
-    link: 'https://news.example/story-1'
+    link: 'https://news.example/story-1',
+    published_at: null
   }]);
 });
 
@@ -18,7 +19,8 @@ test('Atom entries read href links and summary text', () => {
     id: 'tag:news.example,2026:2',
     title: 'Traffic update',
     description: 'Road closed',
-    link: 'https://news.example/traffic'
+    link: 'https://news.example/traffic',
+    published_at: null
   }]);
 });
 
