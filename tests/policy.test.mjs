@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeAnnouncementTranslations, normalizeTrackUpdate, normalizeStationName } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeAnnouncementTranslations, normalizeTrackUpdate, normalizeStationDescription, normalizeStationName } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -157,4 +157,13 @@ test('track metadata updates reject unsafe URLs, invalid expiry dates and missin
   assert.equal(normalizeTrackUpdate({ license_expires_at: '2027-02-30' }).valid, false);
   assert.equal(normalizeTrackUpdate({ title: '   ' }).valid, false);
   assert.equal(normalizeTrackUpdate({}).valid, false);
+});
+
+
+test('station descriptions are normalized and reject non-text values', () => {
+  assert.deepEqual(normalizeStationDescription(undefined), { valid: true, value: null });
+  assert.deepEqual(normalizeStationDescription(null), { valid: true, value: '' });
+  assert.deepEqual(normalizeStationDescription('  Studio One  '), { valid: true, value: 'Studio One' });
+  assert.equal(normalizeStationDescription({ text: 'bad' }).valid, false);
+  assert.equal(normalizeStationDescription('x'.repeat(1200)).value.length, 1000);
 });

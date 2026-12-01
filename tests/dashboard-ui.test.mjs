@@ -49,3 +49,12 @@ test('announcement scheduling validates a future local date before sending UTC',
   assert.match(source, /date\.getTime\(\)<=Date\.now\(\)/);
   assert.match(source, /const scheduledAt=date\.toISOString\(\)/);
 });
+
+
+test('station administration can edit name, description and active state', () => {
+  assert.match(source, /data-action.*edit-station/);
+  assert.match(source, /async function editStation\(id\)/);
+  assert.match(source, /if\(a==='edit-station'\)return editStation\(id\)/);
+  assert.match(source, /Station description:/);
+  assert.match(source, /is_active:isActive/);
+});

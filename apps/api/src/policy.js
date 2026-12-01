@@ -159,6 +159,13 @@ export function normalizeTrackUpdate(input) {
   return { valid: true, values };
 }
 
+export function normalizeStationDescription(value) {
+  if (value === undefined) return { valid: true, value: null };
+  if (value === null) return { valid: true, value: '' };
+  if (typeof value !== 'string') return { valid: false, reason: 'Station description must be text.' };
+  return { valid: true, value: value.trim().slice(0, 1000) };
+}
+
 export function normalizeStationName(value) {
   if (value === undefined || value === null) return { valid: true, value: null };
   if (typeof value !== 'string') return { valid: false, reason: 'Station name must be text.' };
