@@ -17,6 +17,12 @@ on:
       - "docker-compose.yml"
       - "Caddyfile"
       - ".env.example"
+      - "docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "REQUIREMENTS.md"
+      - "LICENSE"
   pull_request:
     branches: [main]
     paths:
@@ -32,6 +38,12 @@ on:
       - "docker-compose.yml"
       - "Caddyfile"
       - ".env.example"
+      - "docs/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "REQUIREMENTS.md"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:

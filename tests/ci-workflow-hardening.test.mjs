@@ -41,3 +41,9 @@ test('syntax validation covers every API and browser entry module', () => {
     assert.ok(packageJson.scripts.check.includes('node --check ' + path), path + ' must be syntax-checked in CI');
   }
 });
+
+test('documentation and policy changes trigger validation on both push and pull request', () => {
+  for (const path of ['docs/**', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'REQUIREMENTS.md', 'LICENSE']) {
+    assert.equal(workflow.split('"' + path + '"').length - 1, 2, path + ' must be covered by push and pull_request filters');
+  }
+});
