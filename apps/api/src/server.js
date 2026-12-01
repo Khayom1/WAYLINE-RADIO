@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createListenerTracker } from './listener-tracker.js';
 import { Readable } from 'node:stream';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
@@ -31,6 +32,7 @@ const pool=new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, s
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon'};
 const loginThrottle=new LoginThrottle();
+const activeListeners=createListenerTracker();
 async function loadLiveMounts(){
  const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});
  if(!response.ok)throw new Error('Icecast status endpoint returned HTTP '+response.status);
@@ -110,7 +112,29 @@ async function handle(req,res){
   return;
  }
  if(req.method==='GET'&&path.startsWith('/api/v1/public/stations/')){const slug=path.split('/').pop(),r=await pool.query('SELECT s.name,s.slug,s.description,s.stream_url,c.name AS company_name,c.default_language,c.enabled_languages FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!r.rowCount)return fail(res,404,'Station not found.');const s=r.rows[0],live=await liveMounts();return json(res,200,{station:{...s,...streamStatus(s.stream_url,live.has(slug.toLowerCase())),stream_url:s.stream_url||('/stream/'+encodeURIComponent(slug))}});}
- const streamMatch=path.match(/^\/stream\/([a-z0-9][a-z0-9-]{0,79})$/i);if(req.method==='GET'&&streamMatch){const slug=streamMatch[1].toLowerCase(),station=await pool.query('SELECT 1 FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!station.rowCount)return fail(res,404,'Station not found.');const controller=new AbortController(),releaseClientAbort=abortOnClientDisconnect(req,res,controller),timer=setTimeout(()=>controller.abort(),7000);let upstream;try{upstream=await fetch(ICECAST_URL+'/'+encodeURIComponent(slug),{signal:controller.signal,headers:{'accept':'audio/mpeg'}});}catch{releaseClientAbort();if(req.aborted||res.destroyed)return;return fail(res,503,'Radio stream is offline. Add licensed tracks and wait for the broadcaster to connect.');}finally{clearTimeout(timer);}if(res.destroyed){releaseClientAbort();await cancelStreamResponseBody(upstream);return;}if(!upstream.ok||!upstream.body){releaseClientAbort();await cancelStreamResponseBody(upstream);return fail(res,503,'Radio stream is not broadcasting yet.');}res.writeHead(200,{'content-type':upstream.headers.get('content-type')||'audio/mpeg','cache-control':'no-store','icy-name':'WAYLINE RADIO','x-content-type-options':'nosniff'});const audioStream=Readable.fromWeb(upstream.body);res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});audioStream.on('error',()=>res.destroy()).pipe(res);return;}
+ const streamMatch=path.match(/^\/stream\/([a-z0-9][a-z0-9-]{0,79})$/i);if(req.method==='GET'&&streamMatch){const slug=streamMatch[1].toLowerCase(),station=await pool.query('SELECT s.id FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!station.rowCount)return fail(res,404,'Station not found.');const controller=new AbortController(),releaseClientAbort=abortOnClientDisconnect(req,res,controller),timer=setTimeout(()=>controller.abort(),7000);let upstream;try{upstream=await fetch(ICECAST_URL+'/'+encodeURIComponent(slug),{signal:controller.signal,headers:{'accept':'audio/mpeg'}});}catch{releaseClientAbort();if(req.aborted||res.destroyed)return;return fail(res,503,'Radio stream is offline. Add licensed tracks and wait for the broadcaster to connect.');}finally{clearTimeout(timer);}if(res.destroyed){releaseClientAbort();await cancelStreamResponseBody(upstream);return;}if(!upstream.ok||!upstream.body){releaseClientAbort();await cancelStreamResponseBody(upstream);return fail(res,503,'Radio stream is not broadcasting yet.');}
+ let sessionId=null;
+ try{
+  const tracked=await pool.query('INSERT INTO station_listen_sessions(station_id) VALUES($1) RETURNING id',[station.rows[0].id]);
+  sessionId=tracked.rows[0]?.id||null;
+ }catch(error){console.error('Unable to record listener session:',error.message);}
+ if(res.destroyed){
+  if(sessionId)await pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
+  releaseClientAbort();
+  await cancelStreamResponseBody(upstream);
+  return;
+ }
+ const releaseListener=activeListeners.start(station.rows[0].id);
+ let listenerFinalized=false;
+ const finalizeListener=()=>{
+  if(listenerFinalized)return;
+  listenerFinalized=true;
+  releaseListener();
+  if(sessionId)pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
+ };
+ res.once('close',finalizeListener);
+ res.once('finish',finalizeListener);
+ res.writeHead(200,{'content-type':upstream.headers.get('content-type')||'audio/mpeg','cache-control':'no-store','icy-name':'WAYLINE RADIO','x-content-type-options':'nosniff'});const audioStream=Readable.fromWeb(upstream.body);res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});audioStream.on('error',()=>res.destroy()).pipe(res);return;}
  if(!path.startsWith('/api/v1/admin/'))return staticFile(req,res,path);
  let user,companyId,effectiveRole;try{user=await auth(req);const access=await tenant(req,user);companyId=access.id;effectiveRole=access.role;}catch(e){if(e.status)return fail(res,e.status,e.message);throw e;}if(!['GET','HEAD'].includes(req.method)&&!['platform_admin','company_admin','editor'].includes(effectiveRole))return fail(res,403,'Read-only role cannot modify company data.');
  if(req.method==='GET'&&path==='/api/v1/admin/companies'){const r=user.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language,enabled_languages,is_active FROM companies ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,c.enabled_languages,c.is_active FROM companies c JOIN company_memberships m ON m.company_id=c.id WHERE m.user_id=$1 ORDER BY c.name',[user.id]);return json(res,200,{companies:r.rows});}
