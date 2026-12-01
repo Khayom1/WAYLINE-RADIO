@@ -7,15 +7,15 @@ const server = await readFile(new URL('../apps/api/src/server.js', import.meta.u
 const migration = await readFile(new URL('../database/migrations/004_tts_retry_backoff.sql', import.meta.url), 'utf8');
 
 test('collector retries failed information and due announcements with persistent backoff', () => {
-  assert.match(collector, /i\\.tts_retry_at IS NULL OR i\\.tts_retry_at<=NOW\\(\\)/);
-  assert.match(collector, /a\\.status IN \\('approved','scheduled'\\)/);
-  assert.match(collector, /a\\.audio_files='\\{\\}'::jsonb/);
-  assert.match(collector, /tts_attempts=tts_attempts\\+1,tts_retry_at=\\$1,tts_last_error=\\$2/);
+  assert.match(collector, /i\.tts_retry_at IS NULL OR i\.tts_retry_at<=NOW\(\)/);
+  assert.match(collector, /a\.status IN \('approved','scheduled'\)/);
+  assert.match(collector, /a\.audio_files='\{\}'::jsonb/);
+  assert.match(collector, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
 });
 
 test('admin reapproval clears stale audio and retry state', () => {
-  assert.match(server, /audio_files=CASE WHEN \\$1='approved' THEN '\\{\\}'::jsonb ELSE audio_files END/);
-  assert.match(server, /tts_retry_at=CASE WHEN \\$1 IN \\('approved','scheduled'\\) THEN NULL ELSE tts_retry_at END/);
+  assert.match(server, /audio_files=CASE WHEN \$1='approved' THEN '\{\}'::jsonb ELSE audio_files END/);
+  assert.match(server, /tts_retry_at=CASE WHEN \$1 IN \('approved','scheduled'\) THEN NULL ELSE tts_retry_at END/);
 });
 
 test('database migration persists retry counters, timestamps, errors and lookup indexes', () => {
