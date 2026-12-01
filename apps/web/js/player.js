@@ -9,7 +9,7 @@
     tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'ҲОЛО ПАХШ МЕШАВАД',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Пахш дастрас нест. Сервери медиаро санҷед.',playbackError:'Пахш иҷро нашуд. URL ва танзимоти CORS-ро санҷед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД'}
   };
   const savedLanguage=storageGet('wayline-language');
-  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false;
+  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0;
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
   function stationCountLabel(count){
@@ -126,7 +126,45 @@
       stationRequestInFlight=false;
     }
   }
-  async function loadAnnouncements(){const companySlug=selected?.company_slug||selected?.companySlug||'';let announcements=[],apiAvailable=false;if(!companySlug){$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';return;}try{const response=await fetch('/api/v1/public/announcements?limit=8&company_slug='+encodeURIComponent(companySlug),{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});if(response.ok){const data=await response.json();if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}}}catch{}if(!apiAvailable){try{const raw=JSON.parse(localStorage.getItem(KEY)),companyId=selected?.companyId||selected?.company_id,companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&companyIds.includes(a.companyId||a.company_id));}catch{}}if(announcements.length){$('publicAnnouncements').classList.remove('hidden');$('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');}else{$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';}}
+  async function loadAnnouncements(){
+    const requestSequence=++announcementRequestSequence;
+    const companySlug=selected?.company_slug||selected?.companySlug||'';
+    const companyId=selected?.companyId||selected?.company_id||'';
+    if(!companySlug){
+      $('publicAnnouncements').classList.add('hidden');
+      $('messageList').innerHTML='';
+      return;
+    }
+    let announcements=[],apiAvailable=false;
+    try{
+      const response=await fetch('/api/v1/public/announcements?limit=8&company_slug='+encodeURIComponent(companySlug),{
+        headers:{accept:'application/json'},
+        signal:AbortSignal.timeout(10000)
+      });
+      if(response.ok){
+        const data=await response.json();
+        if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}
+      }
+    }catch{}
+    if(!apiAvailable){
+      try{
+        const raw=JSON.parse(localStorage.getItem(KEY));
+        const companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);
+        announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&companyIds.includes(a.companyId||a.company_id));
+      }catch{}
+    }
+    // A station switch or language change can start a newer request while this
+    // one is waiting on the network. Never paint another company's messages.
+    if(requestSequence!==announcementRequestSequence||
+      companySlug!==(selected?.company_slug||selected?.companySlug||''))return;
+    if(announcements.length){
+      $('publicAnnouncements').classList.remove('hidden');
+      $('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');
+    }else{
+      $('publicAnnouncements').classList.add('hidden');
+      $('messageList').innerHTML='';
+    }
+  }
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
   applyLang();loadStations();window.setInterval(()=>{if(!document.hidden)refreshStationStatus();},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStationStatus();});
 })();

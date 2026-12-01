@@ -30,3 +30,22 @@ test('public announcement requests have a bounded network timeout', () => {
   const end = source.indexOf("if('serviceWorker'in navigator)", start);
   assert.match(source.slice(start, end), /AbortSignal\.timeout\(10000\)/);
 });
+
+
+test('announcement responses from a previously selected company are discarded', () => {
+  const start = source.indexOf('async function loadAnnouncements()');
+  const end = source.indexOf("if('serviceWorker'in navigator)", start);
+  const loader = source.slice(start, end);
+  assert.match(source, /announcementRequestSequence=0/);
+  assert.match(loader, /const requestSequence=\+\+announcementRequestSequence/);
+  assert.match(loader, /requestSequence!==announcementRequestSequence/);
+  assert.match(loader, /companySlug!==\(selected\?\.company_slug\|\|selected\?\.companySlug\|\|''\)/);
+  assert.match(loader, /const companyId=selected\?\.companyId\|\|selected\?\.company_id\|\|''/);
+});
+
+test('clearing the selected station invalidates pending announcement requests', () => {
+  const loader = source.slice(source.indexOf('async function loadAnnouncements()'), source.indexOf("if('serviceWorker'in navigator)"));
+  assert.match(loader, /const requestSequence=\+\+announcementRequestSequence/);
+  assert.match(loader, /if\(!companySlug\)\{/);
+  assert.match(loader, /messageList'\)\.innerHTML='';\s*return;/);
+});
