@@ -26,14 +26,15 @@ test('Docker smoke test authenticates and verifies completed listener analytics 
   assert.match(script, /Listener analytics smoke test passed/);
 });
 
+
 test('Docker smoke test generates synthetic audio in a runner-mounted directory without docker cp', async () => {
   const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
-  assert.match(script, /API_IMAGE="\\$\\(docker compose images -q api\\)"/);
-  assert.match(script, /--user "\\$\\(id -u\\):\\$\\(id -g\\)"/);
-  assert.match(script, /--volume "\\$AUDIO_DIR:\\/ci-output"/);
-  assert.match(script, /\\/ci-output\\/wayline-ci-tone\\.mp3/);
-  assert.match(script, /\\[ ! -s "\\$AUDIO_FILE" \\]/);
-  assert.match(script, /--data-binary @"\\$AUDIO_FILE"/);
-  assert.match(script, /rm -f "\\$AUDIO_FILE"/);
+  assert.match(script, /API_IMAGE="\$\(docker compose images -q api\)"/);
+  assert.match(script, /--user "\$\(id -u\):\$\(id -g\)"/);
+  assert.match(script, /--volume "\$AUDIO_DIR:\/ci-output"/);
+  assert.match(script, /\/ci-output\/wayline-ci-tone\.mp3/);
+  assert.match(script, /\[ ! -s "\$AUDIO_FILE" \]/);
+  assert.match(script, /--data-binary @"\$AUDIO_FILE"/);
+  assert.match(script, /rm -f "\$AUDIO_FILE"/);
   assert.doesNotMatch(script, /docker cp .*wayline-ci-tone/);
 });
