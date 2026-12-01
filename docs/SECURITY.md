@@ -15,3 +15,5 @@
 - Do not expose PostgreSQL or the Icecast source/admin interface directly to the public internet.
 
 - Forwarded client addresses are ignored by default. Set `TRUST_PROXY_HOPS` only to the exact number of trusted reverse proxies; the bundled Caddy deployment uses one hop and the API host port is loopback-only.
+
+- GitHub Actions runs Node.js 22/24 tests and a Docker broadcast smoke test; a separate CodeQL workflow applies the `security-extended` JavaScript/TypeScript query suite on main pushes, pull requests, and weekly scheduled scans.
