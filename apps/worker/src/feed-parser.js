@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto';
+function validXml10CodePoint(codePoint) {
+  return codePoint === 0x9 || codePoint === 0xA || codePoint === 0xD ||
+    (codePoint >= 0x20 && codePoint <= 0xD7FF) ||
+    (codePoint >= 0xE000 && codePoint <= 0xFFFD) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
+}
+
 function decodeCodePoint(value, radix) {
   const codePoint = Number.parseInt(value, radix);
-  if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff ||
-      (codePoint >= 0xd800 && codePoint <= 0xdfff)) return '\uFFFD';
+  if (!Number.isInteger(codePoint) || !validXml10CodePoint(codePoint)) return '\uFFFD';
   return String.fromCodePoint(codePoint);
 }
 
@@ -16,6 +22,7 @@ function unescapeXml(value) {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '\uFFFD')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -57,7 +64,12 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
     const description = tag(item, 'description') || tag(item, 'summary') || tag(item, 'content:encoded') || tag(item, 'content');
     const identity = JSON.stringify([title, description, link]);
     const fallbackId = 'sha256:' + createHash('sha256').update(identity).digest('hex');
-    const id = tag(item, 'guid') || tag(item, 'id') || link || fallbackId;
+    const rawId = tag(item, 'guid') || tag(item, 'id') || link || fallbackId;
+    // Keep indexed external IDs bounded even when an untrusted feed supplies
+    // an unusually large GUID or article URL.
+    const id = rawId.length > 500
+      ? 'sha256:' + createHash('sha256').update(rawId).digest('hex')
+      : rawId;
     return {
       id,
       title: title.slice(0, 500),

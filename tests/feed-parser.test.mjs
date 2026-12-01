@@ -91,3 +91,19 @@ test('fallback fingerprints distinguish delimiter-like text across RSS fields', 
   assert.match(secondId, /^sha256:[a-f0-9]{64}$/);
   assert.notEqual(firstId, secondId);
 });
+
+test('XML 1.0 forbidden numeric and literal control characters are replaced', () => {
+  const xml = '<rss><item><guid>bad&#0;id</guid><title>Control&#x1F; and ' +
+    String.fromCharCode(1) + ' text</title></item></rss>';
+  const item = parseFeed(xml)[0];
+  assert.equal(item.id, 'bad�id');
+  assert.equal(item.title, 'Control� and � text');
+  assert.doesNotMatch(item.title, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
+});
+
+test('oversized external feed identifiers are replaced with stable bounded hashes', () => {
+  const xml = '<rss><item><guid>' + 'x'.repeat(1200) + '</guid><title>Large identifier</title></item></rss>';
+  const first = parseFeed(xml)[0].id;
+  assert.match(first, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(parseFeed(xml)[0].id, first);
+});
