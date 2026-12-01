@@ -53,7 +53,7 @@ async function staticFile(req,res,path){
   headers['content-length']=String(data.length);
   res.writeHead(200,headers);
   res.end(data);
- }catch{fail(res,404,'Not found');}
+ }catch(error){if(error.code==='ENOENT'||error.code==='ENOTDIR')return fail(res,404,'Not found');throw error;}
 }
 async function handle(req,res){
  const url=new URL(req.url,'http://localhost'),path=url.pathname;

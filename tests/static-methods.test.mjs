@@ -24,3 +24,7 @@ test('static HEAD requests use stat metadata and do not read the file contents',
 test('unfingerprinted executable and presentation assets are revalidated after deployment', () => {
   assert.match(source, /'cache-control':\['\.html','\.js','\.css','\.webmanifest'\]\.includes\(extname\(target\)\)\?'no-cache':'public,max-age=3600'/);
 });
+
+test('static file I/O failures are not disguised as missing routes', () => {
+  assert.match(source, /catch\(error\)\{if\(error\.code==='ENOENT'\|\|error\.code==='ENOTDIR'\)return fail\(res,404,'Not found'\);throw error;\}/);
+});
