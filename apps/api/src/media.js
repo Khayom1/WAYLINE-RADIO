@@ -20,7 +20,7 @@ export function probeAudioDuration(input, command = 'ffprobe') {
   return new Promise((resolve, reject) => {
     const child = spawn(command, ['-v', 'error', '-protocol_whitelist', 'file,crypto,data',
       '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', input],
-    { stdio: ['ignore', 'pipe', 'pipe'] });
+    { stdio: ['ignore', 'pipe', 'ignore'] });
     let stdout = '';
     let settled = false;
     const finish = (error, duration) => {

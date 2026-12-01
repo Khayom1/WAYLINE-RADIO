@@ -143,3 +143,10 @@ test('audio at the configured duration limit can be normalized', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test('duration probing discards unneeded stderr so malformed files cannot block on a full pipe', async () => {
+  const mediaSource = await readFile(new URL('../apps/api/src/media.js', import.meta.url), 'utf8');
+  assert.match(mediaSource, /-show_entries', 'format=duration'/);
+  assert.match(mediaSource, /stdio: \['ignore', 'pipe', 'ignore'\]/);
+});
