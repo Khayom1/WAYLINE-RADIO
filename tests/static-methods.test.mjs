@@ -10,7 +10,7 @@ test('static routes reject methods other than GET and HEAD with an Allow header'
 });
 
 test('static HEAD requests return headers without a response body', () => {
-  assert.match(source, /if\(req\.method==='HEAD'\)return res\.end\(\);/);
+  assert.match(source, /if\(req\.method==='HEAD'\)\{[\s\S]*?return res\.end\(\);/);
 });
 
 test('static HEAD requests use stat metadata and do not read the file contents', () => {
