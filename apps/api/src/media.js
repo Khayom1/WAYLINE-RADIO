@@ -16,6 +16,36 @@ export function normalizationArgs(input, output) {
     '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', '-ac', '2', '-f', 'mp3', output];
 }
 
+export function probeAudioDuration(input, command = 'ffprobe') {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, ['-v', 'error', '-protocol_whitelist', 'file,crypto,data',
+      '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', input],
+    { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let settled = false;
+    const finish = (error, duration) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(duration);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      finish(Object.assign(new Error('Audio metadata probe timed out.'), { status: 503 }));
+    }, 15_000);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout = (stdout + chunk).slice(-128); });
+    child.once('error', error => finish(error));
+    child.once('close', code => {
+      if (code !== 0) return finish(new Error('Audio metadata could not be read.'));
+      const duration = Number(stdout.trim());
+      if (!Number.isFinite(duration) || duration <= 0) return finish(new Error('Audio duration could not be determined.'));
+      finish(null, duration);
+    });
+  });
+}
+
 function normalizeAudio(input, output, command = 'ffmpeg') {
   return new Promise((resolve, reject) => {
     const child = spawn(command, normalizationArgs(input, output), { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -36,6 +66,7 @@ function normalizeAudio(input, output, command = 'ffmpeg') {
     });
   });
 }
+
 const AUDIO_TYPES = {
   '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4',
   '.aac': 'audio/aac', '.wav': 'audio/wav', '.flac': 'audio/flac',
@@ -111,6 +142,9 @@ export async function storeAudio(request, mediaDirectory, options = {}) {
 
     try {
       await pipeline(request, limiter, createWriteStream(source, { flags: 'wx', mode: 0o600 }));
+      const duration = await (options.probeDuration || probeAudioDuration)(source, options.ffprobeCommand || 'ffprobe');
+      if (!Number.isFinite(duration) || duration <= 0) throw Object.assign(new Error('Audio duration could not be determined.'), { status: 422 });
+      if (duration > MAX_AUDIO_DURATION_SECONDS) throw Object.assign(new Error('Audio file exceeds the 60-minute duration limit.'), { status: 413 });
       await (options.normalize || normalizeAudio)(source, file, options.ffmpegCommand || 'ffmpeg');
       const info = await stat(file);
       if (!info.isFile() || info.size < 1024 || info.size > MAX_NORMALIZED_AUDIO_BYTES) {

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { audioExtension, hasAudioSignature, normalizationArgs, storeAudio, MAX_AUDIO_BYTES } from '../apps/api/src/media.js';
+import { audioExtension, hasAudioSignature, normalizationArgs, storeAudio, MAX_AUDIO_BYTES, MAX_AUDIO_DURATION_SECONDS } from '../apps/api/src/media.js';
 
 const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]);
 
@@ -64,18 +64,19 @@ test('audio normalization limits concurrent uploads and releases capacity after 
     await writeFile(output, mp3);
   };
   try {
-    const first = storeAudio(request(mp3), directory, { normalize });
-    const second = storeAudio(request(mp3), directory, { normalize });
+    const first = storeAudio(request(mp3), directory, { probeDuration: async () => 30, normalize });
+    const second = storeAudio(request(mp3), directory, { probeDuration: async () => 30, normalize });
     await bothStarted;
     const rejected = request(mp3);
     await assert.rejects(
-      storeAudio(rejected, directory, { normalize }),
+      storeAudio(rejected, directory, { probeDuration: async () => 30, normalize }),
       error => error.status === 429 && /Too many audio uploads/.test(error.message)
     );
     release();
     const results = await Promise.all([first, second]);
     assert.equal(results.length, 2);
     const retry = await storeAudio(request(mp3), directory, {
+      probeDuration: async () => 30,
       normalize: async (_input, output) => writeFile(output, mp3)
     });
     assert.equal(retry.size, mp3.length);
@@ -90,6 +91,7 @@ test('audio normalization failures do not expose internal FFmpeg diagnostics', a
   try {
     await assert.rejects(
       storeAudio(request(mp3), directory, {
+        probeDuration: async () => 30,
         normalize: async () => { throw new Error('ffmpeg leaked /var/private/secrets and codec internals'); }
       }),
       error => error.status === 422 &&
@@ -111,4 +113,32 @@ test('FFmpeg normalization enforces the broadcast-compatible MP3 format and dura
   assert.equal(Number(option('-t')), 3600);
   assert.ok(args.includes('-map_metadata') && option('-map_metadata') === '-1');
   assert.ok(args.includes('-vn'), 'video streams must be removed');
+});
+
+
+test('audio longer than one hour is rejected instead of being silently truncated', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-duration-'));
+  let normalized = false;
+  try {
+    await assert.rejects(storeAudio(request(mp3), directory, {
+      probeDuration: async () => MAX_AUDIO_DURATION_SECONDS + 0.01,
+      normalize: async () => { normalized = true; }
+    }), error => error.status === 413 && /60-minute duration limit/.test(error.message));
+    assert.equal(normalized, false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('audio at the configured duration limit can be normalized', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-duration-'));
+  try {
+    const result = await storeAudio(request(mp3), directory, {
+      probeDuration: async () => MAX_AUDIO_DURATION_SECONDS,
+      normalize: async (_input, output) => writeFile(output, mp3)
+    });
+    assert.equal(result.size, mp3.length);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
