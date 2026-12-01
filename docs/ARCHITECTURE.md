@@ -4,7 +4,8 @@
 - **Listener PWA:** mobile-first static web app that discovers active stations and plays their live stream through the browser audio element.
 - **Admin control center:** local demo mode or authenticated API mode. API sessions are held in session storage and every admin request includes the selected company ID.
 - **API:** Node.js HTTP server, PostgreSQL driver, versioned SQL migrations, managed audio upload/normalization, public station endpoints and same-origin stream proxy.
-- **Database:** PostgreSQL; company-owned stations, tracks, feed sources, information, announcements and audit records are scoped by company membership.
+- **Database:** PostgreSQL; company-owned stations, tracks, feed sources, information, announcements, listener sessions and audit records are scoped by company membership.
+- **Audience analytics:** company-scoped session aggregates and daily station trends are served by the API and rendered/exported by the admin control center.
 - **Collector:** polls approved HTTPS RSS/Atom sources, pins validated public DNS addresses, limits downloads and inserts new items into a human review queue.
 - **Optional TTS:** when configured, creates one MP3 per language for approved, fully translated information and announcements. Generated files are stored separately and are not automatically inserted into the live music stream.
 - **Broadcast engine:** FFmpeg broadcaster polls active stations, selects rights-cleared managed MP3 uploads and sends a continuous playlist to the private Icecast service.
@@ -33,4 +34,4 @@ Docker Compose runs PostgreSQL, API, Icecast, FFmpeg broadcaster, collector and 
 Parameterized SQL, scrypt password hashes, HMAC-signed expiring sessions, company-membership checks, login throttling, bounded request bodies, upload validation, security headers and DNS-pinned HTTPS feed retrieval are included. Production still requires a correctly configured domain/TLS, strong secrets, restricted host access, tested backups, egress controls, monitoring and incident response.
 
 ## Known boundaries
-No hosted radio service, domain, server, music catalogue, third-party content rights or TTS credentials are supplied. AI translation is not bundled. The integrated broadcaster currently plays music only; TTS playout, advanced scheduling and audience analytics remain future work.
+No hosted radio service, domain, server, music catalogue, third-party content rights or TTS credentials are supplied. AI translation is not bundled. The integrated broadcaster currently plays music only; TTS playout, crossfade, per-track scheduling, live DJ controls and advertising insertion remain future work. Active-listener counts use the current API process and are not cluster-wide across multiple API replicas.

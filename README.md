@@ -16,6 +16,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Rights gate: music is not broadcast-eligible until a reviewer records the license, proof, commercial permission, streaming permission and valid term.
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
+- Company-scoped audience analytics with daily listening trends, active-listener counts, selectable 7/14/30-day windows and formula-safe CSV export.
 
 ## Run locally with Docker
 
@@ -69,6 +70,7 @@ Company permissions are resolved from the selected company's membership, not onl
 - `GET /api/v1/public/stations/:slug` — one active station.
 - `GET /api/v1/public/announcements` — approved, scheduled and published announcements whose scheduled time has arrived.
 - `POST /api/v1/auth/login` — sign in and receive a signed session.
+- `GET /api/v1/admin/analytics?days=7` — company-scoped listener analytics (1–30 days).
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
