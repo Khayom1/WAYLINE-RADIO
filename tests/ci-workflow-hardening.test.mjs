@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
 test('third-party GitHub Actions are pinned to immutable commit SHAs', () => {
   const references = [...workflow.matchAll(/^\s*-\s*uses:\s*([^\s#]+)/gm)].map((match) => match[1]);
@@ -25,5 +26,18 @@ test('checkout steps do not persist the read-only GitHub token in the workspace'
   for (const block of checkoutBlocks) {
     assert.match(block, /with:\s*\n\s+persist-credentials:\s*false/,
       'checkout must not leave the GitHub token in local git configuration');
+  }
+});
+
+
+test('syntax validation covers every API and browser entry module', () => {
+  for (const path of [
+    'apps/api/src/slug.js',
+    'apps/api/src/live-mount-cache.js',
+    'apps/web/js/api.js',
+    'apps/web/js/app.js',
+    'apps/web/js/config.js'
+  ]) {
+    assert.ok(packageJson.scripts.check.includes('node --check ' + path), path + ' must be syntax-checked in CI');
   }
 });
