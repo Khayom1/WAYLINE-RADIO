@@ -19,6 +19,7 @@
       <button class="nav-item" data-page="information"><span>⌁</span><span data-i18n="information">Information intake</span></button>
       <button class="nav-item" data-page="announcements"><span>◷</span><span data-i18n="announcements">Announcements</span></button>
       <button class="nav-item" data-page="rights"><span>©</span><span data-i18n="rights">Rights & licensing</span></button>
+      <button class="nav-item" data-page="analytics"><span>▤</span><span data-i18n="analytics">Audience analytics</span></button>
     </nav>
     <div class="sidebar-bottom"><div class="demo-status"><i></i><span id="sidebarMode">LOCAL DEMO MODE</span><small id="sidebarModeDesc">Changes stay in this browser</small></div><a class="listener-link" href="index.html">↗ <span data-i18n="listener">Listener app</span></a></div>
   </aside>
@@ -83,6 +84,16 @@
           <article class="panel"><h3 data-i18n="eligibilityRule">Broadcast eligibility rule</h3><p class="muted" data-i18n="eligibilityDesc">A track is eligible only when every required rights flag is explicitly confirmed and the license is still valid.</p><div class="rule-chip">VERIFIED + COMMERCIAL + STREAMING + IN DATE</div><p class="footnote" data-i18n="noLegalGuarantee">The platform cannot independently confirm whether a license document is genuine or covers every territory.</p></article>
         </div>
         <div class="section-head"><h2 data-i18n="blockedTracks">Tracks not cleared for broadcast</h2></div><div class="panel table-panel"><table><thead><tr><th data-i18n="track">TRACK</th><th data-i18n="artist">ARTIST</th><th data-i18n="reason">REASON</th></tr></thead><tbody id="blockedRows"></tbody></table></div>
+      <section class="page hidden" id="analytics">
+        <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Listener sessions and listening time for the selected company.</p></div></div>
+        <div class="stats">
+          <article class="stat"><span data-i18n="sessions">SESSIONS</span><strong id="analyticsSessions">0</strong><small data-i18n="sessions">Completed sessions</small></article>
+          <article class="stat"><span data-i18n="activeListeners">ACTIVE LISTENERS</span><strong id="analyticsActive">0</strong><small data-i18n="activeListeners">Current connections</small></article>
+          <article class="stat"><span data-i18n="listeningTime">LISTENING TIME</span><strong id="analyticsDuration">0h 0m</strong><small data-i18n="listeningTime">Total listening time</small></article>
+          <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">0</strong><small data-i18n="sessions24h">Completed sessions</small></article>
+        </div>
+        <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="activeListeners">ACTIVE LISTENERS</th><th data-i18n="listeningTime">LISTENING TIME</th><th data-i18n="sessions24h">LAST 24 HOURS</th></tr></thead><tbody id="analyticsRows"></tbody></table></div>
+      </section>
       </section>
     </div>
   </main>
