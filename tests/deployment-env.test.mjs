@@ -11,6 +11,8 @@ test('sample PostgreSQL credentials stay synchronized between server and client 
   assert.ok(password);
   assert.equal(urlPassword, password);
   assert.match(env, /^# PGSSLMODE=require$/m);
+  assert.match(env, /^TRUST_PROXY_HOPS=1$/m);
   assert.match(docs, /password portion of .*DATABASE_URL.* to the same value/);
   assert.match(docs, /PGSSLMODE=require/);
+  assert.match(docs, /TRUST_PROXY_HOPS=1/);
 });
