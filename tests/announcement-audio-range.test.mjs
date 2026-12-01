@@ -49,3 +49,8 @@ test('API documentation describes byte-range playback responses', () => {
   assert.match(apiDocs, /416/);
   assert.match(apiDocs, /HEAD/);
 });
+
+
+test('oversized Range headers are rejected before BigInt parsing', () => {
+  assert.deepEqual(parseSingleByteRange('bytes=' + '9'.repeat(1024) + '-', 10), { unsatisfiable: true });
+});
