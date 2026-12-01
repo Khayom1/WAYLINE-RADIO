@@ -101,3 +101,11 @@ test('information queue shows TTS readiness and retry state without rendering ra
   assert.match(dashboard, /languages\.length===3\?tr\('ttsAudioReady'\)/);
   assert.doesNotMatch(dashboard, /escape\(i\.tts_last_error\)/);
 });
+
+test('feed source health becomes stale after 24 hours and exposes a translated freshness badge', () => {
+  assert.match(dashboard, /Date\.now\(\)-checkedAt>24\*60\*60\*1000/);
+  assert.match(dashboard, /sourceHealthy/);
+  assert.match(dashboard, /sourceStale/);
+  assert.match(dashboard, /sourceNeverChecked/);
+  assert.match(dashboard, /freshnessTone/);
+});
