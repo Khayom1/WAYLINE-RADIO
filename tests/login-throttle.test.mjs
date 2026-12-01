@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LoginThrottle, clientAddress, retryAfterSeconds } from '../apps/api/src/login-throttle.js';
+import { readFile } from 'node:fs/promises';
+import { LoginThrottle, clientAddress, retryAfterSeconds, readLoginBody } from '../apps/api/src/login-throttle.js';
 
 test('login attempts are limited within a fixed window and reset after expiry', () => {
   const limiter = new LoginThrottle({ limit: 3, windowMs: 1000 });
@@ -53,4 +54,18 @@ test('Retry-After values are rounded up to whole seconds and never zero', () => 
   assert.equal(retryAfterSeconds(1001), 2);
   assert.equal(retryAfterSeconds(2500), 3);
   assert.equal(retryAfterSeconds(Number.NaN), 1);
+});
+
+test('malformed login bodies count toward the client rate limit and preserve parser errors', async () => {
+  const limiter = new LoginThrottle({ limit: 2, windowMs: 1000 });
+  const parseError = new Error('Malformed JSON');
+  await assert.rejects(readLoginBody(async () => { throw parseError; }, limiter, 'client', 100), error => error === parseError);
+  assert.equal(limiter.check('client', 100).remaining, 1);
+  await assert.rejects(readLoginBody(async () => { throw parseError; }, limiter, 'client', 200), error => error === parseError);
+  assert.equal(limiter.check('client', 200).allowed, false);
+});
+
+test('the login route records malformed body failures before validating credentials', async () => {
+  const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
+  assert.match(server, /readLoginBody\(\(\)=>bodyJson\(req\),loginThrottle,ip,now\)/);
 });

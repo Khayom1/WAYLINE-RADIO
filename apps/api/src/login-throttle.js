@@ -73,3 +73,12 @@ export function retryAfterSeconds(milliseconds) {
   const value = Number(milliseconds);
   return Number.isFinite(value) ? Math.max(1, Math.ceil(value / 1000)) : 1;
 }
+
+export async function readLoginBody(readBody, limiter, key, now = Date.now()) {
+  try {
+    return await readBody();
+  } catch (error) {
+    limiter.recordFailure(key, now);
+    throw error;
+  }
+}
