@@ -1,5 +1,6 @@
 (() => {
 'use strict';
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 const KEY='wayline-radio:workspace:v2',SESSION='wayline-radio:api-session:v1', $=id=>document.getElementById(id);
 function storageGet(name,key){try{return window[name].getItem(key);}catch{return null;}}
 function storageSet(name,key,value){try{window[name].setItem(key,value);return true;}catch{return false;}}
