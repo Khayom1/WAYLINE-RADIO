@@ -14,17 +14,88 @@
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>({...s,companyName:(data.companies||[]).find(c=>c.id===s.companyId)?.name||s.companyName}));}catch{return[];}}
   function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button class="station-card '+(selected?.slug===s.slug?'selected':'')+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stations.length+' stations';}
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function setStation(s){selected=s;$('stationName').textContent=(s.name||'').toUpperCase();$('radioAudio').pause();$('radioAudio').removeAttribute('src');$('radioAudio').load();const url=s.streamUrl||s.stream_url||'',external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&s.is_live===true,ok=external||managedLive;$('playButton').disabled=!ok;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');$('trackName').textContent=s.name||tx('chooseStation');$('trackArtist').textContent=s.description||tx('streamStatus');$('liveChip').classList.toggle('live',managedLive);$('liveChip').querySelector('span').textContent=external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');if(url){$('radioAudio').src=url;$('radioAudio').load();}renderCards();}
-  function applyLang(){document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});$('languageSelect').value=lang;if(selected)setStation(selected);}
+  function updatePlayerState(){
+    if(!selected)return;
+    const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
+    const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
+    const playing=!audio.paused&&!audio.error,ready=external||managedLive;
+    const chipStatus=audio.error?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
+    $('playButton').disabled=!ready;
+    $('playButton').textContent=playing?'Ⅱ':'▶';
+    $('playButton').setAttribute('aria-label',playing?tx('pause'):tx('play'));
+    $('playerMessage').textContent=audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
+    $('liveChip').classList.toggle('live',!audio.error&&(playing||managedLive));
+    $('liveChip').querySelector('span').textContent=chipStatus;
+  }
+  function setStation(s){
+    selected=s;
+    const audio=$('radioAudio');
+    audio.pause();audio.removeAttribute('src');audio.load();
+    $('stationName').textContent=(s.name||'').toUpperCase();
+    $('trackName').textContent=s.name||tx('chooseStation');
+    $('trackArtist').textContent=s.description||tx('streamStatus');
+    const url=s.streamUrl||s.stream_url||'';
+    if(url){audio.src=url;audio.load();}
+    renderCards();
+    updatePlayerState();
+  }
+  function applyLang(){
+    document.documentElement.lang=lang;
+    document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});
+    $('languageSelect').value=lang;
+    if(selected){
+      $('stationName').textContent=(selected.name||'').toUpperCase();
+      $('trackName').textContent=selected.name||tx('chooseStation');
+      $('trackArtist').textContent=selected.description||tx('streamStatus');
+      renderCards();
+      updatePlayerState();
+    }
+  }
   function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();}
   async function loadStations(){let apiAvailable=false;try{const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'}});if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}}catch(e){console.info('Public API unavailable; using local demo station settings.');}if(!apiAvailable)stations=localStations();renderCards();if(stations.length)setStation(stations[0]);else clearStation();}
   $('stationCards').addEventListener('click',e=>{const b=e.target.closest('[data-slug]');if(!b)return;const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);});
-  $('playButton').addEventListener('click',async()=>{const audio=$('radioAudio');if(!selected||!audio.src)return;try{if(audio.paused){await audio.play();$('playButton').textContent='Ⅱ';$('playerMessage').textContent=tx('pause');}else{audio.pause();$('playButton').textContent='▶';$('playerMessage').textContent=tx('play');}}catch{$('playerMessage').textContent=tx('playbackError');}});
-  $('radioAudio').addEventListener('error',()=>{$('playerMessage').textContent=tx('streamError');$('liveChip').classList.remove('live');if(selected){$('liveChip').querySelector('span').textContent=tx('streamOffline');$('playButton').disabled=true;}});
-  $('radioAudio').addEventListener('playing',()=>{$('liveChip').classList.add('live');$('liveChip').querySelector('span').textContent=tx('streamPlaying');});
-  $('radioAudio').addEventListener('pause',()=>{const url=selected?.streamUrl||selected?.stream_url||'';if(url.startsWith('http://')||url.startsWith('https://')){$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamConfigured');}});
+  $('playButton').addEventListener('click',async()=>{
+    const audio=$('radioAudio');
+    if(!selected||!audio.src)return;
+    try{
+      if(audio.paused)await audio.play();
+      else audio.pause();
+      updatePlayerState();
+    }catch{
+      $('playerMessage').textContent=tx('playbackError');
+      $('liveChip').classList.remove('live');
+    }
+  });
+  $('radioAudio').addEventListener('error',()=>{
+    updatePlayerState();
+    $('playerMessage').textContent=tx('streamError');
+  });
+  $('radioAudio').addEventListener('playing',updatePlayerState);
+  $('radioAudio').addEventListener('pause',updatePlayerState);
   $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);applyLang();loadAnnouncements();});
-  async function refreshStationStatus(){try{const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'}});if(!response.ok)return;const data=await response.json();if(!Array.isArray(data.stations))return;stations=data.stations;if(selected){const current=stations.find(s=>s.slug===selected.slug);if(!current){clearStation();return;}const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'';if(previousUrl!==url){setStation(current);return;}selected=current;$('stationName').textContent=(current.name||'').toUpperCase();$('trackName').textContent=current.name||tx('chooseStation');$('trackArtist').textContent=current.description||tx('streamStatus');const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&current.is_live===true,playing=external&&!$('radioAudio').paused,ready=external||managedLive;$('playButton').disabled=!ready;$('liveChip').classList.toggle('live',managedLive||playing);$('liveChip').querySelector('span').textContent=playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');if(!ready){$('radioAudio').pause();$('playButton').textContent='▶';$('playerMessage').textContent=url.startsWith('/stream/')?tx('streamOffline'):tx('noStream');}}renderCards();}catch{}}
+  async function refreshStationStatus(){
+    try{
+      const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'}});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(!Array.isArray(data.stations))return;
+      stations=data.stations;
+      if(selected){
+        const current=stations.find(s=>s.slug===selected.slug);
+        if(!current){clearStation();return;}
+        const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'';
+        if(previousUrl!==url){setStation(current);return;}
+        selected=current;
+        $('stationName').textContent=(current.name||'').toUpperCase();
+        $('trackName').textContent=current.name||tx('chooseStation');
+        $('trackArtist').textContent=current.description||tx('streamStatus');
+        const managed=url.startsWith('/stream/');
+        if(managed&&current.is_live!==true&&!$('radioAudio').paused)$('radioAudio').pause();
+        updatePlayerState();
+      }
+      renderCards();
+    }catch{}
+  }
   async function loadAnnouncements(){let announcements=[],apiAvailable=false;try{const response=await fetch('/api/v1/public/announcements?limit=8',{headers:{accept:'application/json'}});if(response.ok){const data=await response.json();if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}}}catch{}if(!apiAvailable){try{const raw=JSON.parse(localStorage.getItem(KEY));announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&a.companyId);}catch{}}if(announcements.length){$('publicAnnouncements').classList.remove('hidden');$('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');}else{$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';}}
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
   applyLang();loadStations();loadAnnouncements();window.setInterval(refreshStationStatus,15000);
