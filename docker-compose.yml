@@ -31,9 +31,13 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 40s
+    read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    command: ["node", "apps/api/src/server.js"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
     env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
@@ -48,7 +52,7 @@ services:
         condition: service_healthy
     volumes:
       - wayline_media:/var/wayline-media
-      - wayline_tts:/var/wayline-tts
+      - wayline_tts:/var/wayline-tts:ro
     expose:
       - "8080"
     ports:
@@ -64,10 +68,14 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 40s
+    read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    command: ["npm", "run", "broadcaster"]
+    command: ["node", "apps/worker/src/broadcaster.js"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /var/wayline-broadcast:rw,noexec,nosuid,size=16m,uid=1000,gid=1000,mode=0750
     env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
@@ -76,7 +84,7 @@ services:
       ICECAST_PORT: 8000
       ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Set ICECAST_SOURCE_PASSWORD in .env}
     volumes:
-      - wayline_media:/var/wayline-media
+      - wayline_media:/var/wayline-media:ro
     depends_on:
       api:
         condition: service_healthy
@@ -87,10 +95,13 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 40s
+    read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    command: ["npm", "run", "worker"]
+    command: ["node", "apps/worker/src/collector.js"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
     env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
