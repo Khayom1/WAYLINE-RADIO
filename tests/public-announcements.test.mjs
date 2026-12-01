@@ -27,7 +27,7 @@ test('public announcements expose available TTS languages without leaking stored
   assert.match(api, /a\.audio_files/);
   assert.match(api, /audio_languages:\['tg','ru','en'\]/);
   assert.match(api, /publicAnnouncementAudioMatch&&isUuid/);
-  assert.match(api, /announcementAudioFile\(result\.rows\[0\],language,TTS_OUTPUT_DIR\)/);
+  assert.match(api, /resolveAnnouncementAudioFile\(result\.rows\[0\],language,TTS_OUTPUT_DIR\)/);
 });
 
 test('listener renders accessible, lazy audio controls only for the selected language', () => {

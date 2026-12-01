@@ -1,3 +1,4 @@
+import { realpath, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { isUuid } from './identifier-policy.js';
 
@@ -17,4 +18,19 @@ export function announcementAudioFile(record, language, root) {
   const base = resolve(root);
   const file = resolve(base, relative);
   return file.startsWith(base + sep) ? file : null;
+}
+
+export async function resolveAnnouncementAudioFile(record, language, root) {
+  const candidate = announcementAudioFile(record, language, root);
+  if (!candidate) return null;
+  try {
+    const [base, file] = await Promise.all([realpath(root), realpath(candidate)]);
+    const prefix = base.endsWith(sep) ? base : base + sep;
+    if (!file.startsWith(prefix)) return null;
+    const info = await stat(file);
+    if (!info.isFile() || info.size < 4 || info.size > 15_000_000) return null;
+    return { file, info };
+  } catch {
+    return null;
+  }
 }

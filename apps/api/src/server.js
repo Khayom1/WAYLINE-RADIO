@@ -16,7 +16,7 @@ import { closeHttpServer } from './shutdown.js';
 import { signSession, verifySession } from './session.js';
 import { slugify } from './slug.js';
 import { isUuid, uuidPathSegment } from './identifier-policy.js';
-import { announcementAudioFile } from './announcement-audio.js';
+import { resolveAnnouncementAudioFile } from './announcement-audio.js';
 import { parseSingleByteRange } from './audio-range.js';
 import { createLiveMountCache } from './live-mount-cache.js';
 
@@ -91,10 +91,9 @@ async function handle(req,res){
   const id=publicAnnouncementAudioMatch[1].toLowerCase(),language=publicAnnouncementAudioMatch[2].toLowerCase();
   const result=await pool.query("SELECT a.id,a.audio_files,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE a.id=$1 AND c.is_active AND a.status IN ('approved','scheduled','published') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW())",[id]);
   if(!result.rowCount)return fail(res,404,'Announcement audio not found.');
-  const file=announcementAudioFile(result.rows[0],language,TTS_OUTPUT_DIR);
-  if(!file)return fail(res,404,'Announcement audio not found.');
-  let info;try{info=await stat(file);}catch{return fail(res,404,'Announcement audio not found.');}
-  if(!info.isFile()||info.size<4||info.size>15_000_000)return fail(res,404,'Announcement audio not found.');
+  const resolvedAudio=await resolveAnnouncementAudioFile(result.rows[0],language,TTS_OUTPUT_DIR);
+  if(!resolvedAudio)return fail(res,404,'Announcement audio not found.');
+  const {file,info}=resolvedAudio;
   const range=parseSingleByteRange(req.headers.range,info.size);
   if(range?.unsatisfiable){
    res.writeHead(416,{'content-range':'bytes */'+info.size,'accept-ranges':'bytes','cache-control':'no-store','x-content-type-options':'nosniff'});
