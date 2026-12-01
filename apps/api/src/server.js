@@ -245,15 +245,18 @@ if(req.method==='GET'&&path==='/api/v1/admin/sources'){const r=await pool.query(
   if(!['approved','rejected','queued'].includes(d.status))return fail(res,400,'Invalid status.');
   const old=await pool.query('SELECT *,xmin::text AS row_version FROM information_items WHERE id=$1 AND company_id=$2',[id,companyId]);
   if(!old.rowCount)return fail(res,404,'Information item not found.');
-  if(d.status==='approved'){
+  const translationsChanged=['title_tg','body_tg','title_ru','body_ru','title_en','body_en'].some(key=>normalized.values[key]!==null&&normalized.values[key]!==old.rows[0][key]);
+  const nextStatus=d.status==='queued'&&translationsChanged?'approved':d.status;
+  const resetTts=d.status==='approved'||translationsChanged;
+  if(nextStatus==='approved'){
    for(const l of ['tg','ru','en']){
     const title=d['title_'+l]??old.rows[0]['title_'+l],body=d['body_'+l]??old.rows[0]['body_'+l];
     if(!String(title||'').trim()||!String(body||'').trim())return fail(res,400,'Complete all three language versions before approval.');
    }
   }
-  const r=await pool.query(`UPDATE information_items SET status=$1,audio_files=CASE WHEN $1='approved' THEN '{}'::jsonb ELSE audio_files END,tts_attempts=CASE WHEN $1='approved' THEN 0 ELSE tts_attempts END,tts_retry_at=CASE WHEN $1='approved' THEN NULL ELSE tts_retry_at END,tts_last_error=CASE WHEN $1='approved' THEN NULL ELSE tts_last_error END,title_tg=COALESCE($2,title_tg),body_tg=COALESCE($3,body_tg),title_ru=COALESCE($4,title_ru),body_ru=COALESCE($5,body_ru),title_en=COALESCE($6,title_en),body_en=COALESCE($7,body_en) WHERE id=$8 AND company_id=$9 AND xmin::text=$10 RETURNING *`,[d.status,d.title_tg??null,d.body_tg??null,d.title_ru??null,d.body_ru??null,d.title_en??null,d.body_en??null,id,companyId,old.rows[0].row_version]);
+  const r=await pool.query(`UPDATE information_items SET status=$1,audio_files=CASE WHEN $2 THEN '{}'::jsonb ELSE audio_files END,tts_attempts=CASE WHEN $2 THEN 0 ELSE tts_attempts END,tts_retry_at=CASE WHEN $2 THEN NULL ELSE tts_retry_at END,tts_last_error=CASE WHEN $2 THEN NULL ELSE tts_last_error END,title_tg=COALESCE($3,title_tg),body_tg=COALESCE($4,body_tg),title_ru=COALESCE($5,title_ru),body_ru=COALESCE($6,body_ru),title_en=COALESCE($7,title_en),body_en=COALESCE($8,body_en) WHERE id=$9 AND company_id=$10 AND xmin::text=$11 RETURNING *`,[nextStatus,resetTts,d.title_tg??null,d.body_tg??null,d.title_ru??null,d.body_ru??null,d.title_en??null,d.body_en??null,id,companyId,old.rows[0].row_version]);
   if(!r.rowCount)return fail(res,409,'Information item changed while this update was being saved. Reload and try again.');
-  await audit(user,companyId,'information.'+d.status,'information',id);
+  await audit(user,companyId,'information.'+nextStatus,'information',id);
   return json(res,200,{item:r.rows[0]});
 }
  if(req.method==='GET'&&path==='/api/v1/admin/announcements'){const r=await pool.query('SELECT * FROM announcements WHERE company_id=$1 ORDER BY created_at DESC LIMIT 200',[companyId]);return json(res,200,{announcements:r.rows});}
