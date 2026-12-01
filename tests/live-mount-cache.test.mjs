@@ -60,3 +60,28 @@ test('a failed refresh keeps the last successful mount snapshot and retries late
   assert.deepEqual([...await getMounts()], ['cnu-radio']);
   assert.equal(calls, 3);
 });
+
+test('failed refreshes are backed off and stale live status expires', async () => {
+  let now = 0;
+  let fail = false;
+  let calls = 0;
+  const getMounts = createLiveMountCache(async () => {
+    calls += 1;
+    if (fail) throw new Error('Icecast unavailable');
+    return ['cnu-radio'];
+  }, { ttlMs: 100, staleTtlMs: 200, now: () => now });
+
+  assert.deepEqual([...await getMounts()], ['cnu-radio']);
+  now = 101;
+  fail = true;
+  assert.deepEqual([...await getMounts()], ['cnu-radio']);
+  assert.deepEqual([...await getMounts()], ['cnu-radio']);
+  assert.equal(calls, 2, 'requests during retry backoff must not hammer Icecast');
+
+  now = 202;
+  assert.deepEqual([...await getMounts()], ['cnu-radio']);
+  assert.equal(calls, 3);
+  now = 303;
+  assert.deepEqual([...await getMounts()], []);
+  assert.equal(calls, 4);
+});
