@@ -13,9 +13,10 @@ test('collector retries failed information and due announcements with persistent
   assert.match(collector, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
 });
 
-test('admin reapproval clears stale audio and retry state', () => {
-  assert.match(server, /audio_files=CASE WHEN \$1='approved' THEN '\{\}'::jsonb ELSE audio_files END/);
-  assert.match(server, /tts_retry_at=CASE WHEN \$1 IN \('approved','scheduled'\) THEN NULL ELSE tts_retry_at END/);
+test('admin reapproval and draft content edits clear stale audio and retry state', () => {
+  assert.match(server, /audio_files=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN '\{\}'::jsonb ELSE audio_files END/);
+  assert.match(server, /tts_retry_at=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN NULL ELSE tts_retry_at END/);
+  assert.match(server, /tts_attempts=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN 0 ELSE tts_attempts END/);
 });
 
 test('database migration persists retry counters, timestamps, errors and lookup indexes', () => {
