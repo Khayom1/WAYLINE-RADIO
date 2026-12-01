@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isValidDateOnly, validateFeedUrl } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -52,4 +52,23 @@ test('license expiry parser rejects impossible or non-canonical dates',()=>{asse
 test('feed policy blocks additional deprecated IPv4 and IPv6 special-purpose ranges',()=>{
   for(const ip of ['192.88.99.1','192.31.196.1','192.52.193.1','192.175.48.1']) assert.equal(validateFeedUrl('https://'+ip+'/feed').valid,false,ip);
   for(const ip of ['[2002:c000:0201::1]','[3fff:0:0:0::1]']) assert.equal(validateFeedUrl('https://'+ip+'/feed').valid,false,ip);
+});
+
+test('announcement timestamps must be canonical ISO values with a valid date and timezone', () => {
+  for (const value of [
+    '2026-12-01T12:30:00Z',
+    '2026-12-01T12:30+05:00',
+    '2026-12-01T12:30:00.123456Z',
+    '2026-12-01T12:30:00+14:00'
+  ]) assert.equal(isValidIsoTimestamp(value), true, value);
+  for (const value of [
+    '2026-02-30T12:30:00Z',
+    '2026-12-01 12:30:00Z',
+    '2026-12-01T25:30:00Z',
+    '2026-12-01T12:60:00Z',
+    '2026-12-01T12:30:61Z',
+    '2026-12-01T12:30:00+14:01',
+    '2026-12-01T12:30:00',
+    'not-a-date'
+  ]) assert.equal(isValidIsoTimestamp(value), false, value);
 });
