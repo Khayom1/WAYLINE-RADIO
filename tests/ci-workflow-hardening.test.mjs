@@ -17,3 +17,13 @@ test('CI cancels superseded branch runs and bounds both validation jobs', () => 
   assert.match(workflow, /node-validation:\s*\n\s+runs-on: ubuntu-latest\s*\n\s+timeout-minutes: 15/);
   assert.match(workflow, /docker-validation:\s*\n\s+runs-on: ubuntu-latest\s*\n\s+timeout-minutes: 20/);
 });
+
+test('checkout steps do not persist the read-only GitHub token in the workspace', () => {
+  const checkoutBlocks = workflow.split(/(?=^\\s*- uses:)/m)
+    .filter(block => /^\\s*- uses: actions\\/checkout@/m.test(block));
+  assert.equal(checkoutBlocks.length, 2, 'both jobs must use the pinned checkout action');
+  for (const block of checkoutBlocks) {
+    assert.match(block, /with:\\s*\\n\\s+persist-credentials:\\s*false/,
+      'checkout must not leave the GitHub token in local git configuration');
+  }
+});
