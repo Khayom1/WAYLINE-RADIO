@@ -60,3 +60,11 @@ test('collector claims TTS rows with SKIP LOCKED before calling the provider', a
   assert.match(source, /FOR UPDATE OF a SKIP LOCKED/);
   assert.match(source, /withLockedRow\(pool/);
 });
+
+test('collector serializes feed retrieval across replicas with a row-level skip lock', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
+  assert.match(source, /SELECT \* FROM information_sources WHERE id=\$1 AND is_enabled=true FOR UPDATE SKIP LOCKED/);
+  assert.match(source, /const sources = await pool\.query\('SELECT id FROM information_sources/);
+  assert.match(source, /withLockedRow\(/);
+});

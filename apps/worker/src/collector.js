@@ -101,7 +101,44 @@ async function processApprovedAudio() {
  }
 }
 let busy=false,stopping=false;async function tick(){if(busy||stopping)return;busy=true;try{await collectFeeds();if(!stopping)await processApprovedAudio();}catch(e){console.error('Worker cycle failed:',e);}finally{busy=false;}}
-async function collectFeeds(){const sources=await pool.query('SELECT * FROM information_sources WHERE is_enabled=true ORDER BY created_at');for(const source of sources.rows){if(stopping)break;try{const items=await fetchFeed(source.feed_url);if(stopping)break;for(const item of items){if(stopping)break;await pool.query('INSERT INTO information_items(company_id,source_id,external_id,title_original,body_original,original_language,source_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(source_id,external_id) DO NOTHING',[source.company_id,source.id,item.id,item.title,item.description,source.original_language,item.link||source.feed_url]);}if(stopping)break;await pool.query('UPDATE information_sources SET last_checked_at=NOW(),last_error=NULL WHERE id=$1',[source.id]);console.log('Collected',items.length,'items from',source.name);}catch(error){if(stopping)break;console.error('Source error:',source.name,error.message);await pool.query('UPDATE information_sources SET last_checked_at=NOW(),last_error=$1 WHERE id=$2',[String(error.message).slice(0,500),source.id]);}}}
+async function collectFeeds() {
+ const sources = await pool.query('SELECT id FROM information_sources WHERE is_enabled=true ORDER BY created_at');
+ for (const candidate of sources.rows) {
+  if (stopping) break;
+  try {
+   await withLockedRow(
+    pool,
+    'SELECT * FROM information_sources WHERE id=$1 AND is_enabled=true FOR UPDATE SKIP LOCKED',
+    [candidate.id],
+    async (client, source) => {
+     try {
+      const items = await fetchFeed(source.feed_url);
+      if (stopping) return;
+      for (const item of items) {
+       if (stopping) break;
+       await client.query(
+        'INSERT INTO information_items(company_id,source_id,external_id,title_original,body_original,original_language,source_url) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(source_id,external_id) DO NOTHING',
+        [source.company_id, source.id, item.id, item.title, item.description, source.original_language, item.link || source.feed_url]
+       );
+      }
+      if (stopping) return;
+      await client.query('UPDATE information_sources SET last_checked_at=NOW(),last_error=NULL WHERE id=$1', [source.id]);
+      console.log('Collected', items.length, 'items from', source.name);
+     } catch (error) {
+      if (stopping) throw error;
+      await client.query(
+       'UPDATE information_sources SET last_checked_at=NOW(),last_error=$1 WHERE id=$2',
+       [String(error.message).slice(0, 500), source.id]
+      );
+      console.error('Source error:', source.name, error.message);
+     }
+    }
+   );
+  } catch (error) {
+   if (!stopping) console.error('Source claim failed:', candidate.id, error.message);
+  }
+ }
+}
 let timer,stopPromise;
 async function stop(){if(stopPromise)return stopPromise;stopping=true;clearInterval(timer);shutdownController.abort(new Error('Worker is shutting down.'));stopPromise=(async()=>{while(busy)await new Promise(resolve=>setTimeout(resolve,20));await pool.end();process.exit(0);})();return stopPromise;}
 const handleStop=()=>{stop().catch(error=>{console.error('Worker shutdown failed:',error);process.exit(1);});};
