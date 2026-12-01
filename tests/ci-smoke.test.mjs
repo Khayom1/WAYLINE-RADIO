@@ -17,3 +17,11 @@ test('Docker smoke test verifies API readiness during an Icecast outage and reco
   assert.match(script, /docker compose start icecast/);
   assert.match(script, /Streaming readiness recovered after Icecast restart/);
 });
+
+test('Docker smoke test authenticates and verifies completed listener analytics after streaming', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /\/api\/v1\/admin\/analytics\?days=7/);
+  assert.match(script, /sessions_24h>=1/);
+  assert.match(script, /active_listeners===0/);
+  assert.match(script, /Listener analytics smoke test passed/);
+});

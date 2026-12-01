@@ -120,4 +120,19 @@ ADMIN_STATIONS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/stations \
   -H "authorization: Bearer ${TOKEN}" \
   -H "x-company-id: ${COMPANY_ID}")"
 ADMIN_STATIONS_JSON="$ADMIN_STATIONS" node -e "const d=JSON.parse(process.env.ADMIN_STATIONS_JSON);const s=d.stations.find(x=>x.slug==='cnu-radio');if(!s||s.is_live!==true||s.stream_status!=='live')process.exit(1);console.log('Admin station status reports the active Icecast mount')"
+
+ANALYTICS_OK=0
+for attempt in $(seq 1 10); do
+  ANALYTICS="$(curl -fsS "http://127.0.0.1:8080/api/v1/admin/analytics?days=7" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+  if ANALYTICS_JSON="$ANALYTICS" node -e "const d=JSON.parse(process.env.ANALYTICS_JSON);const s=d.stations.find(x=>x.slug==='cnu-radio');process.exit(s&&s.sessions_24h>=1&&s.active_listeners===0?0:1)"; then
+    ANALYTICS_OK=1
+    break
+  fi
+  sleep 1
+done
+if [ "$ANALYTICS_OK" -ne 1 ]; then
+  echo "Listener analytics did not record the completed smoke-test session" >&2
+  exit 1
+fi
+echo "Listener analytics smoke test passed"
 echo "Live Icecast/FFmpeg stream smoke test passed"
