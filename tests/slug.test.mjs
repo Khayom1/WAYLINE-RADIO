@@ -23,3 +23,9 @@ test('slug length is bounded and repeated separators are collapsed', () => {
   assert.equal(slugify('A'.repeat(100)).length, 70);
   assert.equal(slugify('  Wayline   Radio  '), 'wayline-radio');
 });
+
+
+test('truncation never leaves a trailing separator in a company slug', () => {
+  assert.equal(slugify('a'.repeat(69) + '-b'), 'a'.repeat(69));
+  assert.equal(slugify('a'.repeat(70) + '-b').endsWith('-'), false);
+});

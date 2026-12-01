@@ -13,8 +13,8 @@ export function slugify(value) {
   const slug = transliterated.normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 70);
+    .slice(0, 70)
+    .replace(/^-|-$/g, '');
   if (slug) return slug;
   const suffix = createHash('sha256').update(original).digest('hex').slice(0, 8);
   return 'company-' + suffix;
