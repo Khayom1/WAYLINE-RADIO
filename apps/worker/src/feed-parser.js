@@ -25,12 +25,21 @@ function tag(item, name) {
   return unescapeXml(item.match(expression)?.[1] || '');
 }
 
-export function parseFeed(xml, maxItems = 25) {
+export function parseFeed(xml, maxItems = 25, baseUrl = '') {
   const limit = Number.isFinite(maxItems) ? Math.min(50, Math.max(1, Math.floor(maxItems))) : 25;
   const blocks = [...String(xml || '').matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)].slice(0, limit);
   return blocks.map(match => {
     const item = match[2];
-    const link = tag(item, 'link') || item.match(/<link[^>]+href=["']([^"']+)/i)?.[1] || '';
+    const rawLink = tag(item, 'link') || item.match(/<link[^>]+href=["']([^"']+)/i)?.[1] || '';
+    let link = rawLink;
+    if (rawLink && baseUrl) {
+      try {
+        const parsed = new URL(rawLink, baseUrl);
+        link = parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
+      } catch {
+        link = '';
+      }
+    }
     const title = tag(item, 'title');
     const description = tag(item, 'description') || tag(item, 'summary') || tag(item, 'content');
     const id = tag(item, 'guid') || tag(item, 'id') || link || title;

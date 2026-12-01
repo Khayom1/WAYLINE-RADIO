@@ -37,3 +37,16 @@ test('feed parsing enforces the requested item limit and field bounds', () => {
   assert.equal(items[0].title.length, 500);
   assert.equal(items[0].description.length, 5000);
 });
+
+test('relative feed links resolve against the source URL and unsafe schemes are discarded', () => {
+  const xml = '<rss><item><guid>relative</guid><title>Relative link</title><link>/updates/road</link></item><item><guid>unsafe</guid><title>Unsafe link</title><link>javascript:alert(1)</link></item></rss>';
+  const items = parseFeed(xml, 25, 'https://feeds.example.org/rss/latest.xml');
+  assert.equal(items[0].link, 'https://feeds.example.org/updates/road');
+  assert.equal(items[1].link, '');
+});
+
+test('protocol-relative Atom links resolve to HTTPS source origin', () => {
+  const xml = '<feed><entry><id>atom-1</id><title>Atom item</title><link href="//news.example.org/item/1"/></entry></feed>';
+  const items = parseFeed(xml, 25, 'https://feeds.example.org/atom.xml');
+  assert.equal(items[0].link, 'https://news.example.org/item/1');
+});
