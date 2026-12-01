@@ -76,3 +76,11 @@ test('announcement management shows TTS generation, retry and per-language readi
   assert.match(dashboard, /languages\.map\(language=>language\.toUpperCase\(\)\)/);
   assert.doesNotMatch(dashboard, /escape\(a\.tts_last_error\)/);
 });
+
+test('admin station live state refreshes while overview or station management is visible', () => {
+  assert.match(dashboard, /async function refreshStations\(\)/);
+  assert.match(dashboard, /state\.stations=\(result\.stations\|\|\[\]\)\.map/);
+  assert.match(dashboard, /renderStations\(\);renderOverview\(\)/);
+  assert.match(dashboard, /activePage==='overview'\|\|activePage==='stations'/);
+  assert.match(dashboard, /stationStatusRequestInFlight/);
+});

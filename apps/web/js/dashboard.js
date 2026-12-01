@@ -74,6 +74,18 @@ function renderAnnouncements(){
   return '<div class="list-row"><div class="list-main"><strong>'+escape(a.title_en||a.title_ru||a.title_tg||'Untitled')+' <span class="status '+(a.status==='approved'?'good':'warn')+'">'+escape(a.status)+'</span></strong><p>TJ: '+escape(a.title_tg||'—')+' · RU: '+escape(a.title_ru||'—')+' · EN: '+escape(a.title_en||'—')+'</p><p>'+escape(a.body_en||a.body_ru||a.body_tg||'')+'</p>'+scheduled+ttsLine+'</div><div class="list-actions">'+edit+approve+schedule+cancel+'</div></div>';
  }).join('')||'<div class="empty">No announcements created.</div>';
 }
+let stationStatusRequestInFlight=false;
+async function refreshStations(){
+ if(!remote||stationStatusRequestInFlight)return;
+ const connection=remote,company=selectedCompany();
+ stationStatusRequestInFlight=true;
+ try{
+  const result=await api('/api/v1/admin/stations');
+  if(remote!==connection||selectedCompany()!==company)return;
+  state.stations=(result.stations||[]).map(station=>({...station,companyId:company,streamUrl:station.stream_url}));
+  renderStations();renderOverview();
+ }catch{}finally{stationStatusRequestInFlight=false;}
+}
 let analyticsRequestInFlight=false;
 async function refreshAnalytics(){
  if(!remote||analyticsRequestInFlight)return;
@@ -117,7 +129,7 @@ function renderAnalytics(){
  $('analyticsRows').innerHTML=stations.map(s=>'<tr><td>'+escape(s.name||s.slug)+'</td><td>'+Number(s.sessions||0)+'</td><td>'+Number(s.active_listeners||0)+'</td><td>'+Math.floor(Number(s.listening_seconds||0)/3600)+'h '+Math.floor((Number(s.listening_seconds||0)%3600)/60)+'m</td><td>'+Math.floor(Number(s.average_session_seconds||0)/60)+'m</td><td>'+Number(s.sessions_24h||0)+'</td></tr>').join('')||'<tr><td colspan="5" class="muted">'+escape(remote?tr('noAnalytics'):tr('analyticsConnect'))+'</td></tr>';
 }
 function render(){setOptions();renderOverview();renderCompanies();renderStations();renderTracks();renderSources();renderAnnouncements();renderAnalytics();document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tr(k))el.textContent=tr(k);});$('pageTitle').textContent=tr(activePage==='library'?'library':activePage);$('languageSelect').value=lang;document.querySelectorAll('[data-action]').forEach(button=>{const action=button.dataset.action,allowed=action==='add-company'?canCreateCompany():action==='export-analytics'?true:canEdit();button.disabled=!allowed;if(action==='add-company')button.hidden=!canCreateCompany();if(!allowed)button.title=action==='add-company'?'Platform administrator role required.':'This account has read-only access.';else button.removeAttribute('title');});if(!remote){$('apiConnect').textContent='Connect API';$('modeLabel').textContent=tr('localMode');$('modeLabel').classList.remove('connected');}updateModeLabels();}
-function navigate(page){activePage=page;if(page==='analytics'&&remote)refreshAnalytics();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('pageTitle').textContent=tr(page==='library'?'library':page);$('sidebar').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
+function navigate(page){activePage=page;if(page==='analytics'&&remote)refreshAnalytics();if((page==='overview'||page==='stations')&&remote)refreshStations();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('pageTitle').textContent=tr(page==='library'?'library':page);$('sidebar').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
 async function addCompany(){const name=prompt('Company name:');if(!name?.trim())return;if(remote){try{await api('/api/v1/admin/companies','POST',{name:name.trim()});const c=await api('/api/v1/admin/companies');remote.companies=c.companies;await refreshRemote();toast('Company created');}catch(e){toast(e.message);}return;}const id='c-'+Date.now(),slug=name.trim().normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'company-'+id.slice(2);if(state.companies.some(c=>c.slug===slug)){toast('Company already exists');return;}state.companies.push({id,name:name.trim().slice(0,80),slug});state.stations.push({id:'s-'+Date.now(),companyId:id,name:name.trim()+' Radio',slug:slug+'-radio',streamUrl:'',active:true});save();toast('Company and station created');}
 async function addTrack(){
  const title=prompt('Track title:');if(!title?.trim())return;
@@ -254,8 +266,8 @@ function openLoginDialog(){const dialog=$('apiLoginDialog');if(typeof dialog.sho
  $('apiLoginCancel').addEventListener('click',()=>$('apiLoginDialog').close());
  $('apiLoginDialog').addEventListener('click',e=>{if(e.target===$('apiLoginDialog'))$('apiLoginDialog').close();});
  $('apiConnect').addEventListener('click',()=>remote?disconnect():openLoginDialog());
-window.setInterval(()=>{if(remote&&activePage==='analytics'&&!document.hidden)refreshAnalytics();},15000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&remote&&activePage==='analytics')refreshAnalytics();});
+window.setInterval(()=>{if(remote&&activePage==='analytics'&&!document.hidden)refreshAnalytics();},15000);window.setInterval(()=>{if(remote&&!document.hidden&&(activePage==='overview'||activePage==='stations'))refreshStations();},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&remote){if(activePage==='analytics')refreshAnalytics();if(activePage==='overview'||activePage==='stations')refreshStations();}});
 window.addEventListener('storage',e=>{if(e.key===KEY&&!remote){state=loadLocal();render();}});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 render();navigate('overview');if(remote){$('apiConnect').textContent='Disconnect API';$('modeLabel').textContent='CONNECTING API';$('modeLabel').classList.remove('connected');updateModeLabels();$('companySelect').value=remote.companies?.[0]?.id||'';refreshRemote();}
