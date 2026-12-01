@@ -1,5 +1,13 @@
 const CACHE='wayline-radio-shell-v3';const ASSETS=['/','/index.html','/admin','/admin/','/admin.html','/css/style.css','/css/admin.css','/js/player.js','/js/dashboard.js','/js/config.js','/manifest.webmanifest','/assets/favicon.svg'];
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  try {
+    const cache=await caches.open(CACHE);
+    await cache.addAll(ASSETS);
+  } catch {
+    // Offline caching is optional; storage failures must not block activation.
+  }
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('wayline-radio-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);

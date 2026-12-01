@@ -29,6 +29,24 @@ async function dispatchFetch({ networkFetch, cacheOpen }) {
   return responsePromise;
 }
 
+async function dispatchInstall(cacheOpen) {
+  const handlers = {};
+  let skipWaitingCalls = 0;
+  const context = {
+    self: {
+      addEventListener(name, handler) { handlers[name] = handler; },
+      skipWaiting: async () => { skipWaitingCalls += 1; }
+    },
+    caches: { open: cacheOpen },
+    Promise
+  };
+  vm.runInNewContext(source, context);
+  let installPromise;
+  handlers.install({ waitUntil(value) { installPromise = value; } });
+  await installPromise;
+  return skipWaitingCalls;
+}
+
 test('a cache quota failure never replaces a successful network response', async () => {
   const response = await dispatchFetch({
     networkFetch: async () => new Response('fresh network asset', { status: 200 }),
@@ -67,4 +85,16 @@ test('offline requests return a controlled 503 when Cache Storage is unavailable
   });
   assert.equal(response.status, 503);
   assert.equal(await response.text(), 'Offline');
+});
+
+test('service worker activates when Cache Storage cannot be opened during install', async () => {
+  const calls = await dispatchInstall(async () => { throw new Error('Storage is unavailable'); });
+  assert.equal(calls, 1);
+});
+
+test('service worker activates when precaching fails after opening the cache', async () => {
+  const calls = await dispatchInstall(async () => ({
+    addAll: async () => { throw new Error('QuotaExceededError'); }
+  }));
+  assert.equal(calls, 1);
 });
