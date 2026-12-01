@@ -28,9 +28,9 @@ test('rights changes require explicit re-verification in the track editor', () =
 
 
 test('track metadata edits reject stale row versions from the administration UI', () => {
-  assert.match(server, /SELECT t\\.\\*,t\\.xmin::text AS row_version/);
-  assert.match(server, /SELECT id,xmin::text AS row_version FROM tracks/);
-  assert.match(server, /Track changed since it was loaded/);
-  assert.match(server, /Track changed while this edit was being saved/);
-  assert.match(dashboard, /row_version:track\\.row_version/);
+  assert.ok(server.includes('SELECT t.*,t.xmin::text AS row_version'));
+  assert.ok(server.includes('SELECT id,xmin::text AS row_version FROM tracks'));
+  assert.ok(server.includes('Track changed since it was loaded'));
+  assert.ok(server.includes('Track changed while this edit was being saved'));
+  assert.ok(dashboard.includes('row_version:track.row_version'));
 });
