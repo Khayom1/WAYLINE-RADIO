@@ -11,7 +11,7 @@ test('PWA precaches both direct listener and administration document routes', ()
 });
 
 test('PWA activation removes only obsolete WAYLINE shell caches', () => {
-  assert.match(source, /key\.startsWith\('wayline-radio-shell-'\)&&key!==CACHE/);
+  assert.match(source, /key\.startsWith\('wayline-radio-shell-'\)\s*&&\s*key\s*!==\s*CACHE/);
 });
 
 test('PWA never caches API or live stream responses and uses its own cache for offline fallback', () => {
