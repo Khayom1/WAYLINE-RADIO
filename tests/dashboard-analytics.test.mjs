@@ -30,7 +30,7 @@ test('audience analytics refresh only while the analytics page is visible and se
 test('audience analytics can be exported as formula-safe CSV by read-only viewers', () => {
   assert.match(html, /data-action="export-analytics"/);
   assert.match(dashboard, /function exportAnalyticsCsv\(\)/);
-  assert.match(dashboard, /const safe=\/\^\\\\s\*\[=\+\\\\-@\]\/\.test\(raw\)/);
+  assert.match(dashboard, /const safe=\/\^\\s\*\[=\+\\-@\]\/\.test\(raw\)/);
   assert.match(dashboard, /a!=='export-analytics'&&!canEdit\(\)/);
   assert.match(dashboard, /URL\.revokeObjectURL\(url\)/);
 });

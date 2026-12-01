@@ -76,11 +76,11 @@ function exportAnalyticsCsv(){
  if(!remote||!stations.length){toast(tr('noAnalytics'));return;}
  const cell=value=>{
   const raw=String(value??'');
-  const safe=/^\\s*[=+\\-@]/.test(raw)?"'"+raw:raw;
+  const safe=/^\s*[=+\-@]/.test(raw)?"'"+raw:raw;
   return '"'+safe.replace(/"/g,'""')+'"';
  };
  const rows=[['Station','Sessions','Active listeners','Listening seconds','Sessions in last 24 hours'],...stations.map(s=>[s.name||s.slug,s.sessions,s.active_listeners,s.listening_seconds,s.sessions_24h])];
- const csv='\\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\\r\\n');
+ const csv='\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n');
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='wayline-audience-analytics-'+new Date().toISOString().slice(0,10)+'.csv';
  document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
