@@ -41,16 +41,16 @@ test('listener reconnect backoff adds equal jitter to avoid synchronized retry b
 });
 
 test('rejected play requests release the pending playback intent when the browser blocks playback', () => {
-  assert.match(player, /let lang=[\\s\\S]*?wantsPlayback=false,playbackAttempt=0/);
-  assert.match(player, /const attempt=\\+\\+playbackAttempt/);
-  assert.match(player, /if\\(attempt!==playbackAttempt\\)return/);
-  assert.match(player, /error\\?\\.name!=='NotAllowedError'/);
-  assert.match(player, /if\\(!retryable\\)\\{wantsPlayback=false;clearReconnect\\(\\);\\}/);
-  assert.match(player, /if\\(retryable&&wantsPlayback\\)scheduleReconnect\\(\\)/);
+  assert.ok(player.includes('wantsPlayback=false,playbackAttempt=0'));
+  assert.ok(player.includes('const attempt=++playbackAttempt'));
+  assert.ok(player.includes('if(attempt!==playbackAttempt)return'));
+  assert.ok(player.includes("error?.name!=='NotAllowedError'"));
+  assert.ok(player.includes('if(!retryable){wantsPlayback=false;clearReconnect();}'));
+  assert.ok(player.includes('if(retryable&&wantsPlayback)scheduleReconnect()'));
 });
 
 test('late play promise results are ignored after pause, station change or station removal', () => {
-  assert.match(player, /function pauseRadio\\(\\)\\{\\s*playbackAttempt\\+=1/);
-  assert.match(player, /function setStation\\(s\\)\\{\\s*playbackAttempt\\+=1/);
-  assert.match(player, /function clearStation\\(\\)\\{playbackAttempt\\+=1/);
+  assert.ok(player.includes('function pauseRadio(){\n    playbackAttempt+=1;wantsPlayback=false;clearReconnect();'));
+  assert.ok(player.includes('function setStation(s){\n    playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
+  assert.ok(player.includes('function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
 });
