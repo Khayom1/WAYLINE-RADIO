@@ -20,7 +20,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /admin/stations` — company stations with managed Icecast live status; `PATCH /admin/stations/:id`
 - `GET /admin/tracks`; `POST /admin/tracks`; `PATCH /admin/tracks/:id` (metadata and rights updates); `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`
 - `GET /admin/sources`; `POST /admin/sources`; `PATCH /admin/sources/:id`
-- `GET /admin/information`; `PATCH /admin/information/:id`
+- `GET /admin/information`; `PATCH /admin/information/:id` — collected feed items include `published_at` normalized to UTC when RSS `pubDate`, Atom `published`/`updated` or Dublin Core `dc:date` is valid; otherwise it is `null`.
 - `GET /admin/announcements`; `POST /admin/announcements`; `PATCH /admin/announcements/:id` (edit draft/cancelled translations, approve, schedule or cancel)
 
 ## Managed audio upload
