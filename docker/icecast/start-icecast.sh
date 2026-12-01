@@ -4,6 +4,11 @@ set -eu
 : "${ICECAST_SOURCE_PASSWORD:?Set ICECAST_SOURCE_PASSWORD}"
 : "${ICECAST_ADMIN_PASSWORD:?Set ICECAST_ADMIN_PASSWORD}"
 
+if [ "${#ICECAST_SOURCE_PASSWORD}" -lt 32 ] || [ "${#ICECAST_ADMIN_PASSWORD}" -lt 32 ]; then
+  echo "Icecast passwords must contain at least 32 characters." >&2
+  exit 1
+fi
+
 case "${ICECAST_SOURCE_PASSWORD}${ICECAST_ADMIN_PASSWORD}" in
   *[!A-Za-z0-9_-]*)
     echo "Icecast passwords may contain only letters, numbers, underscore and hyphen." >&2
