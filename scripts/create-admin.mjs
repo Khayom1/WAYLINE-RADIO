@@ -17,7 +17,13 @@ const ask = async (key, question, fallback = '') => {
   const answer = await rl.question(question);
   return answer === '' ? fallback : answer;
 };
-const db = new Pool({ connectionString: process.env.DATABASE_URL });
+const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 5000,
+  idleTimeoutMillis: 30000,
+  statement_timeout: 30000,
+  ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined
+});
 let client;
 
 try {
