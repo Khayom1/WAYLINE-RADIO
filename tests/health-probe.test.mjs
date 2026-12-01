@@ -13,3 +13,13 @@ test('health probes cancel the Icecast response body after reading its status', 
   assert.match(route, /const response=await fetch\(ICECAST_URL\+'\/'/);
   assert.match(route, /await cancelStreamResponseBody\(response\)/);
 });
+
+
+test('live-mount status probes cancel non-success response bodies before failing', () => {
+  const start = server.indexOf('async function loadLiveMounts');
+  const end = server.indexOf('const liveMounts=', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const loader = server.slice(start, end);
+  assert.match(loader, /if\(!response\.ok\)\{await cancelStreamResponseBody\(response\);throw new Error/);
+});

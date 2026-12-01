@@ -36,7 +36,7 @@ const loginThrottle=new LoginThrottle();
 const activeListeners=createListenerTracker();
 async function loadLiveMounts(){
  const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});
- if(!response.ok)throw new Error('Icecast status endpoint returned HTTP '+response.status);
+ if(!response.ok){await cancelStreamResponseBody(response);throw new Error('Icecast status endpoint returned HTTP '+response.status);}
  const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);
  return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\/+|\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));
 }
