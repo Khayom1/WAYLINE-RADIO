@@ -106,7 +106,7 @@ test('editing an applied migration is rejected before any SQL from that file run
     const pool = fakePool();
     await migrateDatabase(pool, root);
     await writeFile(file, 'SELECT changed_migration;');
-    await assert.rejects(migrateDatabase(pool, root), /Applied migration 001_first\\.sql has changed/);
+    await assert.rejects(migrateDatabase(pool, root), error => error.message.includes('Applied migration 001_first.sql has changed'));
     assert.deepEqual(pool.executed, ['SELECT first_migration;']);
     assert.equal(pool.calls.filter(x => x.startsWith('SELECT pg_advisory_unlock')).length, 2);
     assert.equal(pool.calls.filter(x => x === 'RELEASE').length, 2);
