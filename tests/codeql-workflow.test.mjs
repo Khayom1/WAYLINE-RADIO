@@ -16,7 +16,8 @@ test('CodeQL scans JavaScript and TypeScript on main updates and weekly', () => 
 
 test('CodeQL workflow uses pinned actions and least-privilege analysis permissions', () => {
   assert.ok(workflow.includes('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'));
-  assert.equal((workflow.match(/github\\.com\/codeql-action\/(?:init|analyze)@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6/g) || []).length, 2);
+  assert.equal(workflow.split('github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6').length - 1, 1);
+  assert.equal(workflow.split('github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6').length - 1, 1);
   assert.ok(workflow.includes('contents: read'));
   assert.ok(workflow.includes('actions: read'));
   assert.ok(workflow.includes('security-events: write'));
