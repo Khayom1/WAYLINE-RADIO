@@ -9,7 +9,7 @@
     tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'ҲОЛО ПАХШ МЕШАВАД',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Пахш дастрас нест. Сервери медиаро санҷед.',playbackError:'Пахш иҷро нашуд. URL ва танзимоти CORS-ро санҷед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД'}
   };
   const savedLanguage=storageGet('wayline-language');
-  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null;
+  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false;
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>({...s,companyName:(data.companies||[]).find(c=>c.id===s.companyId)?.name||s.companyName}));}catch{return[];}}
   function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button class="station-card '+(selected?.slug===s.slug?'selected':'')+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stations.length+' stations';}
@@ -52,7 +52,22 @@
     }
   }
   function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();}
-  async function loadStations(){let apiAvailable=false;try{const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'}});if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}}catch(e){console.info('Public API unavailable; using local demo station settings.');}if(!apiAvailable)stations=localStations();renderCards();if(stations.length)setStation(stations[0]);else clearStation();}
+  async function loadStations(){
+    if(stationRequestInFlight)return;
+    stationRequestInFlight=true;
+    try{
+      let apiAvailable=false;
+      try{
+        const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
+        if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}
+      }catch(e){console.info('Public API unavailable; using local demo station settings.');}
+      if(!apiAvailable)stations=localStations();
+      renderCards();
+      if(stations.length)setStation(stations[0]);else clearStation();
+    }finally{
+      stationRequestInFlight=false;
+    }
+  }
   $('stationCards').addEventListener('click',e=>{const b=e.target.closest('[data-slug]');if(!b)return;const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);});
   $('playButton').addEventListener('click',async()=>{
     const audio=$('radioAudio');
@@ -74,8 +89,10 @@
   $('radioAudio').addEventListener('pause',updatePlayerState);
   $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);applyLang();loadAnnouncements();});
   async function refreshStationStatus(){
+    if(stationRequestInFlight)return;
+    stationRequestInFlight=true;
     try{
-      const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'}});
+      const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
       if(!response.ok)return;
       const data=await response.json();
       if(!Array.isArray(data.stations))return;
@@ -95,7 +112,9 @@
         updatePlayerState();
       }
       renderCards();
-    }catch{}
+    }catch{}finally{
+      stationRequestInFlight=false;
+    }
   }
   async function loadAnnouncements(){let announcements=[],apiAvailable=false;try{const response=await fetch('/api/v1/public/announcements?limit=8',{headers:{accept:'application/json'}});if(response.ok){const data=await response.json();if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}}}catch{}if(!apiAvailable){try{const raw=JSON.parse(localStorage.getItem(KEY));announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&a.companyId);}catch{}}if(announcements.length){$('publicAnnouncements').classList.remove('hidden');$('messageList').innerHTML=announcements.slice(0,8).map(a=>'<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small></article>').join('');}else{$('publicAnnouncements').classList.add('hidden');$('messageList').innerHTML='';}}
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
