@@ -37,11 +37,11 @@
     if(!selected){syncMediaSession();return;}
     const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
     const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
-    const playing=!audio.paused&&!audio.error,ready=external||managedLive;
+    const playing=!audio.paused&&!audio.error,ready=external||managedLive||wantsPlayback;
     const chipStatus=audio.error?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
     $('playButton').disabled=!ready;
-    $('playButton').textContent=playing?'Ⅱ':'▶';
-    $('playButton').setAttribute('aria-label',playing?tx('pause'):tx('play'));
+    $('playButton').textContent=playing||wantsPlayback?'Ⅱ':'▶';
+    $('playButton').setAttribute('aria-label',playing||wantsPlayback?tx('pause'):tx('play'));
     $('playerMessage').textContent=audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
     $('liveChip').classList.toggle('live',!audio.error&&(playing||managedLive));
     $('liveChip').querySelector('span').textContent=chipStatus;
@@ -131,8 +131,8 @@
     try{navigator.mediaSession.setActionHandler('pause',pauseRadio);}catch{}
   }
   $('playButton').addEventListener('click',()=>{
-    if($('radioAudio').paused)void playRadio();
-    else pauseRadio();
+    if(wantsPlayback)pauseRadio();
+    else void playRadio();
   });
   $('radioAudio').addEventListener('error',()=>{
     updatePlayerState();

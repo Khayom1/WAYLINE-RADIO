@@ -20,3 +20,9 @@ test('manual pause and station changes cancel pending reconnect attempts', () =>
 test('managed streams resume after the station returns online when the listener requested playback', () => {
   assert.match(player, /if\(managed&&current\.is_live===true&&!wasManagedLive\)[\s\S]*?if\(wantsPlayback\)audio\.play\(\)\.catch\(\(\)=>scheduleReconnect\(\)\)/);
 });
+
+test('listener can cancel automatic reconnect while a managed station is offline', () => {
+  assert.match(player, /ready=external\|\|managedLive\|\|wantsPlayback/);
+  assert.match(player, /if\(wantsPlayback\)pauseRadio\(\);\s*else void playRadio\(\)/);
+  assert.match(player, /playing\|\|wantsPlayback\?tx\('pause'\):tx\('play'\)/);
+});
