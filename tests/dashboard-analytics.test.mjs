@@ -42,3 +42,11 @@ test('analytics range selector requests bounded 7, 14 and 30 day windows and lab
   assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+analyticsDays\)/);
   assert.match(dashboard, /wayline-audience-analytics-'\+analyticsDays\+'-days-/);
 });
+
+test('analytics station filter scopes summary metrics and CSV export to the selected station', () => {
+  assert.match(html, /id="analyticsStationFilter"/);
+  assert.match(dashboard, /function filteredAnalyticsStations\(\)/);
+  assert.match(dashboard, /all\.filter\(s=>s\.id===select\.value\)/);
+  assert.match(dashboard, /const stations=filteredAnalyticsStations\(\)/);
+  assert.match(dashboard, /analyticsStationFilter'\)\.addEventListener\('change',renderAnalytics/);
+});
