@@ -4,7 +4,7 @@ import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
-import { ffconcatFile, managedAudioPath, safeMount } from './broadcast-policy.js';
+import { ffconcatFile, managedAudioPath, safeMount, stopChild } from './broadcast-policy.js';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
 const MEDIA_DIR = resolve(process.env.MEDIA_DIR || '/var/wayline-media');
@@ -25,13 +25,7 @@ async function stopJob(slug) {
   const job = jobs.get(slug);
   if (!job) return;
   jobs.delete(slug);
-  if (job.child && job.child.exitCode === null && !job.child.killed) {
-    await new Promise(resolveExit => {
-      const timeout = setTimeout(() => job.child.kill('SIGKILL'), 3000);
-      job.child.once('exit', () => { clearTimeout(timeout); resolveExit(); });
-      job.child.kill('SIGTERM');
-    });
-  }
+  if (job.child && job.child.exitCode === null) await stopChild(job.child);
   await rm(job.playlist, { force: true }).catch(() => {});
 }
 
