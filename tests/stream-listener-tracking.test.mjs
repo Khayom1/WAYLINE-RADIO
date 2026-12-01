@@ -18,3 +18,10 @@ test('listener session records are station-scoped and indexed by start time', ()
   assert.match(migration, /ended_at TIMESTAMPTZ/);
   assert.match(migration, /idx_station_listen_sessions_station_started/);
 });
+
+test('listener retention cleanup has a start-time index for bounded deletion scans', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../database/migrations/006_listener_retention_index.sql', import.meta.url), 'utf8');
+  assert.match(migration, /idx_station_listen_sessions_started/);
+  assert.match(migration, /ON station_listen_sessions\(started_at\)/);
+});
