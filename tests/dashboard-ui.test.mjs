@@ -33,3 +33,19 @@ test('category filtering includes custom categories stored for the selected comp
   assert.match(source, /map\(t=>t\.category\|\|t\.category_name\)/);
   assert.match(source, /updateCategoryFilter\(\);const q=\$\('trackSearch'\)/);
 });
+
+
+test('administrators can schedule, reschedule and cancel public announcements', () => {
+  assert.match(source, /async function scheduleAnnouncement\(id\)/);
+  assert.match(source, /status:'scheduled',scheduled_at:scheduledAt/);
+  assert.match(source, /async function cancelAnnouncement\(id\)/);
+  assert.match(source, /status:'cancelled'/);
+  assert.match(source, /data-action=\\"schedule-announcement\\"/);
+  assert.match(source, /data-action=\\"cancel-announcement\\"/);
+});
+
+test('announcement scheduling validates a future local date before sending UTC', () => {
+  assert.match(source, /Local date and time \(YYYY-MM-DDTHH:mm\)/);
+  assert.match(source, /date\.getTime\(\)<=Date\.now\(\)/);
+  assert.match(source, /const scheduledAt=date\.toISOString\(\)/);
+});

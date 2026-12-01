@@ -49,3 +49,12 @@ test('clearing the selected station invalidates pending announcement requests', 
   assert.match(loader, /if\(!companySlug\)\{/);
   assert.match(loader, /messageList'\)\.innerHTML='';\s*return;/);
 });
+
+
+test('local listener mode mirrors public announcement publication and scheduling rules', () => {
+  const start = source.indexOf('async function loadAnnouncements()');
+  const end = source.indexOf("if('serviceWorker'in navigator)", start);
+  const loader = source.slice(start, end);
+  assert.match(loader, /\['approved','scheduled','published'\]\.includes\(a\.status\)/);
+  assert.match(loader, /!a\.scheduled_at\|\|new Date\(a\.scheduled_at\)\.getTime\(\)<=Date\.now\(\)/);
+});

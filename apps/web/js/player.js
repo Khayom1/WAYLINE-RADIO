@@ -150,7 +150,7 @@
       try{
         const raw=JSON.parse(localStorage.getItem(KEY));
         const companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);
-        announcements=(raw?.announcements||[]).filter(a=>a.status==='approved'&&companyIds.includes(a.companyId||a.company_id));
+        announcements=(raw?.announcements||[]).filter(a=>['approved','scheduled','published'].includes(a.status)&&(!a.scheduled_at||new Date(a.scheduled_at).getTime()<=Date.now())&&companyIds.includes(a.companyId||a.company_id));
       }catch{}
     }
     // A station switch or language change can start a newer request while this
