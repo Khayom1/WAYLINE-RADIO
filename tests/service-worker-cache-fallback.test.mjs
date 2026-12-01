@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../apps/web/sw.js', import.meta.url), 'utf8');
+
+async function dispatchFetch({ networkFetch, cacheOpen }) {
+  const handlers = {};
+  const context = {
+    self: {
+      addEventListener(name, handler) { handlers[name] = handler; },
+      clients: { claim: async () => {} },
+      skipWaiting: async () => {}
+    },
+    caches: { open: cacheOpen },
+    fetch: networkFetch,
+    location: { origin: 'https://radio.example' },
+    URL,
+    Response,
+    Promise
+  };
+  vm.runInNewContext(source, context);
+  let responsePromise;
+  handlers.fetch({
+    request: { url: 'https://radio.example/js/player.js', method: 'GET' },
+    respondWith(value) { responsePromise = value; }
+  });
+  return responsePromise;
+}
+
+test('a cache quota failure never replaces a successful network response', async () => {
+  const response = await dispatchFetch({
+    networkFetch: async () => new Response('fresh network asset', { status: 200 }),
+    cacheOpen: async () => ({
+      put: async () => { throw new Error('QuotaExceededError'); }
+    })
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'fresh network asset');
+});
+
+test('a cache-open failure never replaces a successful network response', async () => {
+  const response = await dispatchFetch({
+    networkFetch: async () => new Response('fresh network asset', { status: 200 }),
+    cacheOpen: async () => { throw new Error('Storage is unavailable'); }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'fresh network asset');
+});
+
+test('offline requests use a cached asset when available', async () => {
+  const response = await dispatchFetch({
+    networkFetch: async () => { throw new Error('offline'); },
+    cacheOpen: async () => ({
+      match: async () => new Response('cached asset', { status: 200 })
+    })
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'cached asset');
+});
+
+test('offline requests return a controlled 503 when Cache Storage is unavailable', async () => {
+  const response = await dispatchFetch({
+    networkFetch: async () => { throw new Error('offline'); },
+    cacheOpen: async () => { throw new Error('Storage is unavailable'); }
+  });
+  assert.equal(response.status, 503);
+  assert.equal(await response.text(), 'Offline');
+});
