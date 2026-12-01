@@ -15,7 +15,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 ## Administration
 - `GET /admin/dashboard`
 - `GET /admin/companies`; `POST /admin/companies` (platform administrator only)
-- `GET /admin/stations`; `PATCH /admin/stations/:id`
+- `GET /admin/stations` — company stations with managed Icecast live status; `PATCH /admin/stations/:id`
 - `GET /admin/tracks`; `POST /admin/tracks`; `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`
 - `GET /admin/sources`; `POST /admin/sources`; `PATCH /admin/sources/:id`
 - `GET /admin/information`; `PATCH /admin/information/:id`

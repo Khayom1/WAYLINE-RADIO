@@ -101,4 +101,8 @@ if [ "$STREAM_OK" -ne 1 ]; then
   echo "Live audio endpoint did not return an MP3 stream" >&2
   exit 1
 fi
+ADMIN_STATIONS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/stations \
+  -H "authorization: Bearer ${TOKEN}" \
+  -H "x-company-id: ${COMPANY_ID}")"
+ADMIN_STATIONS_JSON="$ADMIN_STATIONS" node -e "const d=JSON.parse(process.env.ADMIN_STATIONS_JSON);const s=d.stations.find(x=>x.slug==='cnu-radio');if(!s||s.is_live!==true||s.stream_status!=='live')process.exit(1);console.log('Admin station status reports the active Icecast mount')"
 echo "Live Icecast/FFmpeg stream smoke test passed"
