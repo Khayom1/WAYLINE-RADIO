@@ -119,7 +119,13 @@ export async function storeAudio(request, mediaDirectory, options = {}) {
       return { path: relativePath, mime: 'audio/mpeg', size: info.size, file };
     } catch (error) {
       await rm(file, { force: true }).catch(() => {});
-      throw Object.assign(error, { status: error.status || (error.code === 'ENOENT' ? 503 : 422) });
+      const status = error.status || (error.code === 'ENOENT' ? 503 : 422);
+      const message = error.status
+        ? error.message
+        : status === 503
+          ? 'Audio processing service is unavailable.'
+          : 'Audio file could not be processed.';
+      throw Object.assign(new Error(message), { status });
     } finally {
       if (source) await rm(source, { force: true }).catch(() => {});
     }

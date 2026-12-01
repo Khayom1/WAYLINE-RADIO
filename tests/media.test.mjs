@@ -84,3 +84,19 @@ test('audio normalization limits concurrent uploads and releases capacity after 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('audio normalization failures do not expose internal FFmpeg diagnostics', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-errors-'));
+  try {
+    await assert.rejects(
+      storeAudio(request(mp3), directory, {
+        normalize: async () => { throw new Error('ffmpeg leaked /var/private/secrets and codec internals'); }
+      }),
+      error => error.status === 422 &&
+        error.message === 'Audio file could not be processed.' &&
+        !error.message.includes('/var/private')
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
