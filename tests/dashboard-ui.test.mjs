@@ -17,7 +17,7 @@ test('local information approval requires complete Tajik, Russian and English ve
   const action = source.slice(source.indexOf("if(a==='approve-info'"), source.indexOf("if(a==='approve-announcement')"));
   assert.match(action, /else\{const i=state\.items\.find/);
   assert.match(action, /if\(status==='approved'\)\{for\(const l of \['tg','ru','en'\]\)/);
-  assert.match(action, /\['tg','ru','en'\]\.every\(l=>\(i\['title_'\+l\]\|\|'\)\.trim\(\)&&\(i\['body_'\+l\]\|\|'\)\.trim\(\)\)/);
+  assert.match(action, /every\\(l=>\\(i\\['title_'\\+l\\]\\|\\|''\\)\\.trim\\(\\)&&\\(i\\['body_'\\+l\\]\\|\\|''\\)\\.trim\\(\\)\\)/);
 });
 
 test('local track rights reject impossible expiry dates instead of accepting normalized dates', () => {

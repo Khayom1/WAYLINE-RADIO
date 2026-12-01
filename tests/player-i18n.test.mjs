@@ -19,5 +19,5 @@ test('changing language refreshes the station count even when no station is sele
 
 test('station selection is exposed as a pressed state to assistive technology', () => {
   assert.match(source, /type="button" class="station-card/);
-  assert.match(source, /aria-pressed="\+String\(selected\?\.slug===s\.slug\)\+"/);
+  assert.match(source, /aria-pressed="'\+String\(selected\?\.slug===s\.slug\)\+'"/);
 });
