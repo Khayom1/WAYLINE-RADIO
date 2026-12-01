@@ -27,10 +27,10 @@ function tag(item, name) {
 }
 
 function feedLink(item) {
-  const links = [...String(item || '').matchAll(/<link\\b([^>]*)\\/?>(?:\\s*<\\/link>)?/gi)].map(match => {
+  const links = [...String(item || '').matchAll(/<link\b([^>]*)\/?>(?:\s*<\/link>)?/gi)].map(match => {
     const attributes = match[1] || '';
-    const href = attributes.match(/\\bhref\\s*=\\s*(["'])(.*?)\\1/i)?.[2] || '';
-    const rel = attributes.match(/\\brel\\s*=\\s*(["'])(.*?)\\1/i)?.[2]?.toLowerCase() || '';
+    const href = attributes.match(/\bhref\s*=\s*(["'])(.*?)\1/i)?.[2] || '';
+    const rel = attributes.match(/\brel\s*=\s*(["'])(.*?)\1/i)?.[2]?.toLowerCase() || '';
     return { href: unescapeXml(href), rel };
   }).filter(link => link.href);
   const selected = links.find(link => !link.rel || link.rel === 'alternate') ||
