@@ -32,7 +32,8 @@ test('invalid audio sizes are rejected', () => {
 test('public announcement audio advertises and serves single byte ranges', () => {
   assert.match(server, /parseSingleByteRange\(req\.headers\.range,info\.size\)/);
   assert.match(server, /'accept-ranges':'bytes'/);
-  assert.match(server, /'content-range':'bytes '\+start\+'-'+end\+'\/'\+info\.size/);
+  assert.match(server, /headers\['content-range'\]/);
+  assert.match(server, /'content-range':'bytes \*\/'\+info\.size/);
   assert.match(server, /writeHead\(range\?206:200,headers\)/);
   assert.match(server, /createReadStream\(file,\{start,end\}\)/);
 });

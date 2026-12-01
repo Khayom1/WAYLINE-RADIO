@@ -17,13 +17,13 @@ function serviceBlock(name) {
 
 test('API and workers have enough time to close database operations on SIGTERM', () => {
   const timeouts = runtimeFiles.map((source) => {
-    const match = source.match(/statement_timeout:\\s*(\\d+)/);
+    const match = source.match(/statement_timeout:\s*(\d+)/);
     assert.ok(match, 'each database pool must have a bounded statement timeout');
     return Number(match[1]);
   });
   const maximumTimeout = Math.max(...timeouts);
   for (const name of ['api', 'broadcaster', 'collector']) {
-    const match = serviceBlock(name).match(/^\\s+stop_grace_period:\\s*(\\d+)s\\s*$/m);
+    const match = serviceBlock(name).match(/^\s+stop_grace_period:\s*(\d+)s\s*$/m);
     assert.ok(match, `${name} must declare a stop grace period`);
     assert.ok(Number(match[1]) * 1000 >= maximumTimeout + 5000,
       `${name} must allow the maximum DB statement timeout plus shutdown margin`);

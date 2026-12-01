@@ -2,7 +2,7 @@ export function parseSingleByteRange(header, size) {
   if (header === undefined || header === null || String(header).trim() === '') return null;
   if (!Number.isSafeInteger(size) || size < 0) throw new RangeError('Audio size must be a non-negative safe integer.');
 
-  const match = /^bytes=(\\d*)-(\\d*)$/i.exec(String(header).trim());
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header).trim());
   if (!match || (!match[1] && !match[2])) return { unsatisfiable: true };
 
   if (match[1]) {
