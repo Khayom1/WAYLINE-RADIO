@@ -36,6 +36,10 @@ The collector accepts credential-free HTTPS feed URLs, resolves and pins public 
 
 TTS is optional. Configure `TTS_API_URL`, `TTS_API_KEY`, `TTS_MODEL` and the three voice variables. Generated files are written under `TTS_OUTPUT_DIR` in company/language folders; the Compose API and collector share the `wayline_tts` volume, allowing due public announcements to play in the listener app. They are not automatically included in the bundled FFmpeg music stream. A production operator must review translations, pronunciation and the target playout workflow before using generated audio.
 
+## Secret isolation
+
+Docker Compose reads `.env` for variable interpolation but does not inject the entire file into application containers. The API receives its JWT and database credentials; the collector receives its TTS provider key and database credentials; the broadcaster receives its Icecast source and database credentials; only Icecast receives its administrator password. This prevents a compromise of one application container from automatically exposing unrelated service secrets. Do not reintroduce a whole-file `env_file` on these services.
+
 ## Operations
 
 - The API, broadcaster and collector run with read-only root filesystems, all Linux capabilities dropped and `no-new-privileges`; their writable paths are limited to the required media/TTS volumes and declared tmpfs mounts. The API reads `wayline_tts` and the broadcaster reads `wayline_media` through read-only mounts.

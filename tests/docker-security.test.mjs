@@ -46,3 +46,26 @@ test('deployment instructions use the direct Node admin bootstrap in the hardene
   assert.match(deployment, /docker compose exec api node scripts\/create-admin\.mjs/);
   assert.match(deployment, /read-only root filesystems/);
 });
+
+
+test('application containers receive only the secrets required by their own role', () => {
+  const lines = compose.split('\n');
+  const blockFor = service => {
+    const start = lines.indexOf('  ' + service + ':');
+    const next = lines.findIndex((line, index) => index > start && /^  [a-z][a-z0-9_-]*:$/.test(line));
+    return lines.slice(start, next < 0 ? lines.length : next).join('\n');
+  };
+  const api = blockFor('api');
+  const broadcaster = blockFor('broadcaster');
+  const collector = blockFor('collector');
+  const icecast = blockFor('icecast');
+  for (const block of [api, broadcaster, collector]) assert.doesNotMatch(block, /env_file:\s*\.env/);
+  assert.ok(api.includes('JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}'));
+  assert.ok(api.includes('DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline'));
+  assert.doesNotMatch(api, /ICECAST_SOURCE_PASSWORD|ICECAST_ADMIN_PASSWORD|TTS_API_KEY/);
+  assert.ok(broadcaster.includes('ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Set ICECAST_SOURCE_PASSWORD in .env}'));
+  assert.doesNotMatch(broadcaster, /JWT_SECRET|TTS_API_KEY|ICECAST_ADMIN_PASSWORD/);
+  assert.ok(collector.includes('TTS_API_KEY: ${TTS_API_KEY:-}'));
+  assert.doesNotMatch(collector, /JWT_SECRET|ICECAST_SOURCE_PASSWORD|ICECAST_ADMIN_PASSWORD/);
+  assert.ok(icecast.includes('ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:?Set ICECAST_ADMIN_PASSWORD in .env}'));
+});

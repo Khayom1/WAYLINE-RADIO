@@ -38,7 +38,6 @@ services:
     command: ["node", "apps/api/src/server.js"]
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
-    env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
       PORT: 8080
@@ -47,6 +46,11 @@ services:
       ICECAST_INTERNAL_URL: http://icecast:8000
       AUTO_MIGRATE: "true"
       TRUST_PROXY_HOPS: "1"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      TOKEN_TTL_SECONDS: ${TOKEN_TTL_SECONDS:-43200}
+      NODE_ENV: ${NODE_ENV:-production}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      PGSSLMODE: ${PGSSLMODE:-}
     depends_on:
       db:
         condition: service_healthy
@@ -76,13 +80,15 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
       - /var/wayline-broadcast:rw,noexec,nosuid,size=16m,uid=1000,gid=1000,mode=0750
-    env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
       MEDIA_DIR: /var/wayline-media
       ICECAST_HOST: icecast
       ICECAST_PORT: 8000
       ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Set ICECAST_SOURCE_PASSWORD in .env}
+      BROADCAST_POLL_MS: ${BROADCAST_POLL_MS:-15000}
+      BROADCAST_BITRATE: ${BROADCAST_BITRATE:-128k}
+      PGSSLMODE: ${PGSSLMODE:-}
     volumes:
       - wayline_media:/var/wayline-media:ro
     depends_on:
@@ -102,10 +108,19 @@ services:
     command: ["node", "apps/worker/src/collector.js"]
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
-    env_file: .env
     environment:
       DATABASE_URL: postgresql://wayline:${POSTGRES_PASSWORD}@db:5432/wayline
       TTS_OUTPUT_DIR: /var/wayline-tts
+      TTS_API_URL: ${TTS_API_URL:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
+      TTS_MODEL: ${TTS_MODEL:-gpt-4o-mini-tts}
+      TTS_VOICE_TG: ${TTS_VOICE_TG:-alloy}
+      TTS_VOICE_RU: ${TTS_VOICE_RU:-alloy}
+      TTS_VOICE_EN: ${TTS_VOICE_EN:-alloy}
+      COLLECTOR_INTERVAL_MS: ${COLLECTOR_INTERVAL_MS:-300000}
+      COLLECTOR_MAX_ITEMS_PER_SOURCE: ${COLLECTOR_MAX_ITEMS_PER_SOURCE:-25}
+      LISTENER_SESSION_RETENTION_DAYS: ${LISTENER_SESSION_RETENTION_DAYS:-90}
+      PGSSLMODE: ${PGSSLMODE:-}
     volumes:
       - wayline_tts:/var/wayline-tts
     depends_on:
