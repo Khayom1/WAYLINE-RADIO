@@ -58,3 +58,11 @@ test('station administration can edit name, description and active state', () =>
   assert.match(source, /Station description:/);
   assert.match(source, /is_active:isActive/);
 });
+
+test('remote feed sources show the collector last-check time and escaped failure details', () => {
+  assert.match(dashboard, /lastCheckedAt:s\.last_checked_at,lastError:s\.last_error/);
+  assert.match(dashboard, /Last checked/);
+  assert.match(dashboard, /Not checked yet/);
+  assert.match(dashboard, /escape\(s\.lastError\)/);
+  assert.match(dashboard, /Collector error/);
+});
