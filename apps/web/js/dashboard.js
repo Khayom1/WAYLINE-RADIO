@@ -12,6 +12,7 @@ tg:{workspace:'ФАЗОИ КОРӢ',overview:'Шарҳи умумӣ',companies:'
 const base=()=>({companies:[{id:'cnu',name:'CNU',slug:'cnu',default_language:'en'},{id:'etl',name:'ETL',slug:'etl',default_language:'en'}],stations:[{id:'cnu-station',company_id:'cnu',companyId:'cnu',name:'CNU Radio',slug:'cnu-radio',stream_url:'',streamUrl:'',active:true},{id:'etl-station',company_id:'etl',companyId:'etl',name:'ETL Radio',slug:'etl-radio',stream_url:'',streamUrl:'',active:true}],tracks:[],sources:[],items:[],announcements:[]});
 function loadLocal(){try{const v=JSON.parse(storageGet('localStorage',KEY));return v&&Array.isArray(v.companies)&&Array.isArray(v.stations)?{...base(),...v}:base();}catch{return base();}}
 const savedLanguage=storageGet('localStorage','wayline-language');
+let toastTimer=null;
 let state=loadLocal(),lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',activePage='overview',remote=null,remoteRefreshSequence=0,loadedRemoteCompanyId='';
 try{remote=JSON.parse(storageGet('sessionStorage',SESSION))||null;}catch{}
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -22,7 +23,7 @@ function canEdit(){return !remote||currentRole()!=='viewer';}
 function canCreateCompany(){return !remote||remote.user?.role==='platform_admin';}
 const companyName=id=>state.companies.find(c=>c.id===id)?.name||'—';
 function updateModeLabels(){const mode=$('modeLabel').textContent,connected=remote&&$('modeLabel').classList.contains('connected'),unavailable=remote&&mode==='API UNAVAILABLE';$('sidebarMode').textContent=!remote?tr('localMode'):connected?'CONNECTED API':unavailable?'API UNAVAILABLE':'CONNECTING API';$('sidebarModeDesc').textContent=!remote?tr('localDesc'):connected?'Changes are shared through the server':unavailable?'Server connection could not be reached':'Checking server connection';}
-function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600);}
+function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600);}
 function save(){if(!remote&&!storageSet('localStorage',KEY,JSON.stringify(state)))toast('Browser storage is unavailable; changes will not persist.');render();}
 function isHttpsUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&Boolean(u.hostname)&&!u.username&&!u.password;}catch{return false;}}
 function rights(t){if(!(t.licenseVerified??t.license_verified))return 'License not verified';if(!(t.commercialAllowed??t.commercial_allowed))return 'Commercial permission missing';if(!(t.streamingAllowed??t.streaming_allowed))return 'Streaming permission missing';if(!t.licenseType&&!t.license_type)return 'License type missing';if(!isHttpsUrl(t.licenseProof||t.license_proof_url))return 'Valid HTTPS license proof missing';if(!(t.rightsHolder||t.rights_holder))return 'Rights holder missing';if((t.expires||t.license_expires_at)&&new Date((t.expires||t.license_expires_at)+'T23:59:59')<new Date())return 'License expired';if(!/^uploads\/[a-f0-9-]{36}\.mp3$/i.test(t.audioFilePath||t.audio_file_path||''))return 'Normalized managed MP3 upload required';return '';}
