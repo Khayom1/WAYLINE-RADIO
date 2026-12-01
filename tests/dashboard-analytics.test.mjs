@@ -19,3 +19,10 @@ test('dashboard loads company-scoped analytics from the API and renders translat
   assert.match(dashboard, /active_listeners/);
   for (const language of ['Audience analytics','Аналитика аудитории','Таҳлили шунавандагон']) assert.ok(dashboard.includes(language));
 });
+
+test('audience analytics refresh only while the analytics page is visible and selected', () => {
+  assert.match(dashboard, /if\(page==='analytics'&&remote\)refreshAnalytics\(\)/);
+  assert.match(dashboard, /window\.setInterval\(\(\)=>\{if\(remote&&activePage==='analytics'&&!document\.hidden\)refreshAnalytics\(\);\},15000\)/);
+  assert.match(dashboard, /if\(!document\.hidden&&remote&&activePage==='analytics'\)refreshAnalytics\(\)/);
+  assert.match(dashboard, /analyticsRequestInFlight/);
+});
