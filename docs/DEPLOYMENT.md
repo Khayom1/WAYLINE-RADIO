@@ -15,7 +15,7 @@ The built-in broadcaster currently plays music tracks only. It does not yet inse
 ## First deployment
 
 1. Use a Linux host with Docker Engine and the Docker Compose plugin. A stable public IP and a domain name are required for public HTTPS.
-2. Copy `.env.example` to `.env`. Set a real `PUBLIC_DOMAIN`, unique strong PostgreSQL and Icecast passwords, and a random `JWT_SECRET` of at least 32 characters. Use long random hexadecimal passwords for Icecast; the bundled entrypoint deliberately restricts password characters.
+2. Copy `.env.example` to `.env`. Set a real `PUBLIC_DOMAIN`, unique strong PostgreSQL and Icecast passwords, and a random `JWT_SECRET` of at least 32 characters. Set `POSTGRES_PASSWORD` and the password portion of `DATABASE_URL` to the same value; the sample file uses the same placeholder for both. For a managed PostgreSQL service that requires TLS, uncomment `PGSSLMODE=require`. Use long random hexadecimal passwords for Icecast; the bundled entrypoint deliberately restricts password characters.
 3. Keep `.env` private and outside Git. Restrict SSH and firewall access; do not expose PostgreSQL or the Icecast source/admin interface directly to the public internet.
 4. Start the stack with `docker compose up -d --build`, then check `docker compose ps` and `docker compose logs --tail=100 api icecast broadcaster collector caddy`.
 5. Create the first platform administrator with `docker compose exec api node scripts/create-admin.mjs`. Use a unique email and a strong password. The interactive password prompt is masked. For non-interactive provisioning, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the protected environment.
