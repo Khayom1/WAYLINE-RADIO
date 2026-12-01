@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { managedAudioPath, ffconcatFile, safeMount } from '../apps/worker/src/broadcast-policy.js';
+import { readFile } from 'node:fs/promises';
+import { managedAudioPath, ffconcatFile, safeMount, icecastOutputTarget, icecastOutputArgs, redactSecret } from '../apps/worker/src/broadcast-policy.js';
+
+const broadcaster = await readFile(new URL('../apps/worker/src/broadcaster.js', import.meta.url), 'utf8');
 
 test('managed audio paths accept only generated upload MP3 names', () => {
   const root = '/var/wayline-media';
@@ -15,6 +18,28 @@ test('Icecast mount names are constrained before process launch', () => {
   assert.equal(safeMount('cnu-radio'), true);
   assert.equal(safeMount('etl-radio-2'), true);
   for (const value of ['', '../admin', 'has space', '-invalid', 'x'.repeat(81)]) assert.equal(safeMount(value), false);
+});
+
+test('Icecast source passwords are passed separately from the output URL', () => {
+  const password = 'test-source-secret_123';
+  const args = icecastOutputArgs({ host: 'icecast', port: 8000, mount: 'cnu-radio', password });
+  assert.deepEqual(args, ['-content_type', 'audio/mpeg', '-password', password, '-f', 'mp3', 'icecast://source@icecast:8000/cnu-radio']);
+  assert.equal(icecastOutputTarget('icecast', 8000, 'cnu-radio'), 'icecast://source@icecast:8000/cnu-radio');
+  assert.doesNotMatch(args.at(-1), /test-source-secret/);
+  assert.throws(() => icecastOutputTarget('icecast', 70000, 'cnu-radio'), /valid Icecast/);
+  assert.throws(() => icecastOutputTarget('icecast', 8000, '../admin'), /valid Icecast/);
+});
+
+test('broadcaster removes source credentials from the child environment and redacts diagnostics', () => {
+  assert.match(broadcaster, /delete childEnv\.ICECAST_SOURCE_PASSWORD/);
+  assert.match(broadcaster, /redactSecret\(errorText\.trim\(\)\.slice\(-600\), SOURCE_PASSWORD\)/);
+  assert.match(broadcaster, /icecastOutputArgs\(\{ host: ICECAST_HOST, port: ICECAST_PORT, mount: slug, password: SOURCE_PASSWORD \}\)/);
+  assert.doesNotMatch(broadcaster, /icecast:\/\/source:' \+ encodeURIComponent\(SOURCE_PASSWORD\)/);
+});
+
+test('FFmpeg diagnostic redaction removes every occurrence of the configured password', () => {
+  assert.equal(redactSecret('auth failed: secret; retrying secret', 'secret'), 'auth failed: [redacted]; retrying [redacted]');
+  assert.equal(redactSecret('no credential present', ''), 'no credential present');
 });
 
 test('FFmpeg concat paths escape quote and backslash characters', () => {

@@ -13,6 +13,7 @@
 - Keep database backups, TLS termination, secret rotation, monitoring and incident response outside the application process.
 - Do not expose database credentials, JWT secrets, Icecast source credentials, TTS API keys or media-server admin keys in frontend code.
 - Do not expose PostgreSQL or the Icecast source/admin interface directly to the public internet.
+- The broadcaster passes the Icecast source password as an FFmpeg protocol option rather than embedding it in the output URL, removes it from the child environment, and redacts it from FFmpeg diagnostics. Restrict access to the container process namespace and Docker exec because command-line options can be visible to same-namespace process inspection.
 
 - Forwarded client addresses are ignored by default. Set `TRUST_PROXY_HOPS` only to the exact number of trusted reverse proxies; the bundled Caddy deployment uses one hop and the API host port is loopback-only.
 

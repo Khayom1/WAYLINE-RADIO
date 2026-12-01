@@ -3,7 +3,7 @@ import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
-import { ffconcatFile, managedAudioPath, safeMount, stopChild } from './broadcast-policy.js';
+import { ffconcatFile, icecastOutputArgs, managedAudioPath, redactSecret, safeMount, stopChild } from './broadcast-policy.js';
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 
@@ -32,14 +32,15 @@ async function stopJob(slug) {
 }
 
 function startJob(slug, tracks, playlist, signature) {
-  const target = 'icecast://source:' + encodeURIComponent(SOURCE_PASSWORD) + '@' + ICECAST_HOST + ':' + ICECAST_PORT + '/' + encodeURIComponent(slug);
   const args = [
     '-nostdin', '-hide_banner', '-loglevel', 'warning',
     '-re', '-stream_loop', '-1', '-f', 'concat', '-safe', '0', '-i', playlist,
     '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', BITRATE, '-ar', '44100',
-    '-content_type', 'audio/mpeg', '-f', 'mp3', target
+    ...icecastOutputArgs({ host: ICECAST_HOST, port: ICECAST_PORT, mount: slug, password: SOURCE_PASSWORD })
   ];
-  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const childEnv = { ...process.env };
+  delete childEnv.ICECAST_SOURCE_PASSWORD;
+  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], env: childEnv });
   const job = { child, playlist, signature, lastExitAt: 0 };
   jobs.set(slug, job);
   let errorText = '';
@@ -50,7 +51,7 @@ function startJob(slug, tracks, playlist, signature) {
     if (jobs.get(slug) === job) { job.child = null; job.lastExitAt = Date.now(); }
   });
   child.once('exit', (code, signal) => {
-    console.warn('Broadcast process stopped for', slug, { code, signal, detail: errorText.trim().slice(-600) });
+    console.warn('Broadcast process stopped for', slug, { code, signal, detail: redactSecret(errorText.trim().slice(-600), SOURCE_PASSWORD) });
     if (jobs.get(slug) === job) { job.child = null; job.lastExitAt = Date.now(); }
   });
   console.log('Starting live mount', '/' + slug, 'with', tracks.length, 'rights-cleared tracks');
