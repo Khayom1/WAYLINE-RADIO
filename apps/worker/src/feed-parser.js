@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 function decodeCodePoint(value, radix) {
   const codePoint = Number.parseInt(value, radix);
   if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff ||
@@ -42,7 +43,9 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
     }
     const title = tag(item, 'title');
     const description = tag(item, 'description') || tag(item, 'summary') || tag(item, 'content');
-    const id = tag(item, 'guid') || tag(item, 'id') || link || title;
+    const identity = title + '\\0' + description + '\\0' + link;
+    const fallbackId = 'sha256:' + createHash('sha256').update(identity).digest('hex');
+    const id = tag(item, 'guid') || tag(item, 'id') || link || fallbackId;
     return {
       id,
       title: title.slice(0, 500),

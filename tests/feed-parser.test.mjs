@@ -50,3 +50,12 @@ test('protocol-relative Atom links resolve to HTTPS source origin', () => {
   const items = parseFeed(xml, 25, 'https://feeds.example.org/atom.xml');
   assert.equal(items[0].link, 'https://news.example.org/item/1');
 });
+
+test('items without GUID, ID or link use a stable content fingerprint', () => {
+  const first = '<rss><item><title>Road update</title><description>North route is closed</description></item></rss>';
+  const changed = '<rss><item><title>Road update</title><description>South route is closed</description></item></rss>';
+  const firstId = parseFeed(first)[0].id;
+  assert.match(firstId, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(parseFeed(first)[0].id, firstId);
+  assert.notEqual(parseFeed(changed)[0].id, firstId);
+});
