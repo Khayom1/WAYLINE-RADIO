@@ -51,7 +51,22 @@ for attempt in $(seq 1 50); do
   fi
   sleep 2
 done
-node -e "const h=require('/tmp/wayline-health.json');if(!h.ok||h.streaming_engine!=='connected')process.exit(1);console.log('API and Icecast are healthy')"
+node -e "const h=require('/tmp/wayline-health.json');if(!h.ok||h.streaming_engine!=='connected'||!h.streaming_ready)process.exit(1);console.log('API and Icecast are healthy')"
+
+# The API remains available while the optional streaming engine is down.
+docker compose stop icecast
+curl -fsS http://127.0.0.1:8080/api/v1/health >/tmp/wayline-outage-health.json
+node -e "const h=require('/tmp/wayline-outage-health.json');if(!h.ok||h.streaming_ready!==false||h.streaming_engine!=='unavailable')process.exit(1);console.log('API readiness is independent of Icecast availability')"
+docker compose start icecast
+for attempt in $(seq 1 20); do
+  if docker compose exec -T icecast curl -fsS http://127.0.0.1:8000/ >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+for attempt in $(seq 1 20); do
+  if curl -fsS http://127.0.0.1:8080/api/v1/health >/tmp/wayline-restored-health.json && node -e "const h=require('/tmp/wayline-restored-health.json');process.exit(h.streaming_ready?0:1)"; then break; fi
+  sleep 1
+done
+node -e "const h=require('/tmp/wayline-restored-health.json');if(!h.ok||!h.streaming_ready)process.exit(1);console.log('Streaming readiness recovered after Icecast restart')"
 
 docker compose exec -T \
   -e ADMIN_EMAIL=ci-admin@example.test \

@@ -9,3 +9,11 @@ test('CI smoke script expands required environment variables in Bash', async () 
     assert.ok(!script.includes('\\' + '$' + '{' + name), name + ' must not be escaped');
   }
 });
+
+test('Docker smoke test verifies API readiness during an Icecast outage and recovery', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /docker compose stop icecast/);
+  assert.match(script, /streaming_ready!==false/);
+  assert.match(script, /docker compose start icecast/);
+  assert.match(script, /Streaming readiness recovered after Icecast restart/);
+});
