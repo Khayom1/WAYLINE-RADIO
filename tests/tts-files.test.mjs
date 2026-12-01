@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rename, rm, stat, writeFile, mkdir } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, readdir, rename, rm, stat, writeFile, mkdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTtsAudioFiles } from '../apps/worker/src/tts-files.js';
@@ -123,5 +123,40 @@ test('long company slugs remain distinct in tenant-scoped TTS storage', async ()
     assert.ok(first.tg.startsWith(companyA + '/tg/'));
     assert.ok(second.tg.startsWith(companyB + '/tg/'));
     assert.equal(await countFiles(outputDir), 6);
+  });
+});
+
+test('TTS writer refuses a company directory symlink that escapes the output root', async () => {
+  await withTempDirectory(async outputDir => {
+    const outside = await mkdtemp(join(tmpdir(), 'wayline-tts-outside-'));
+    try {
+      await symlink(outside, join(outputDir, 'cnu'), 'dir');
+      await assert.rejects(createTtsAudioFiles({
+        outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'announcement',
+        synthesize: async () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)])
+      }), /symbolic link/);
+      assert.deepEqual(await readdir(outside), []);
+      assert.equal((await lstat(join(outputDir, 'cnu'))).isSymbolicLink(), true);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+test('TTS writer refuses a language directory symlink before writing audio outside storage', async () => {
+  await withTempDirectory(async outputDir => {
+    const outside = await mkdtemp(join(tmpdir(), 'wayline-tts-outside-'));
+    try {
+      await mkdir(join(outputDir, 'cnu'), { recursive: true });
+      await symlink(outside, join(outputDir, 'cnu', 'tg'), 'dir');
+      await assert.rejects(createTtsAudioFiles({
+        outputDir, companySlug: 'CNU', recordId: id, content: translations, kind: 'announcement',
+        synthesize: async () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)])
+      }), /symbolic link/);
+      assert.deepEqual(await readdir(outside), []);
+      assert.equal((await lstat(join(outputDir, 'cnu', 'tg'))).isSymbolicLink(), true);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });

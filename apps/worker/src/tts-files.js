@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 
 const LANGUAGES = ['tg', 'ru', 'en'];
@@ -17,7 +17,9 @@ export async function createTtsAudioFiles({ outputDir, companySlug, recordId, co
   }
 
   const root = resolve(outputDir);
-  const rootPrefix = root.endsWith(sep) ? root : root + sep;
+  await mkdir(root, { recursive: true });
+  const realRoot = await realpath(root);
+  const rootPrefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
   const company = companyDirectory(companySlug);
   const staged = [];
   const published = [];
@@ -31,10 +33,20 @@ export async function createTtsAudioFiles({ outputDir, companySlug, recordId, co
       const text = [title, body].filter(Boolean).join('. ').trim();
       if (!text) throw new Error('Missing ' + language + ' translation');
       const filename = kind + '-' + recordId + '-' + language + '.mp3';
-      const directory = resolve(root, company, language);
-      const target = resolve(directory, filename);
-      if (!directory.startsWith(rootPrefix) || !target.startsWith(rootPrefix)) throw new Error('Generated TTS path escaped its output directory.');
+      const companyPath = resolve(realRoot, company);
+      if (!companyPath.startsWith(rootPrefix)) throw new Error('Generated TTS path escaped its output directory.');
+      await mkdir(companyPath, { recursive: true });
+      if ((await lstat(companyPath)).isSymbolicLink()) throw new Error('Generated TTS path contains a symbolic link.');
+      const realCompany = await realpath(companyPath);
+      if (!realCompany.startsWith(rootPrefix)) throw new Error('Generated TTS path escaped its output directory.');
+
+      const directory = resolve(realCompany, language);
       await mkdir(directory, { recursive: true });
+      if ((await lstat(directory)).isSymbolicLink()) throw new Error('Generated TTS path contains a symbolic link.');
+      const realDirectory = await realpath(directory);
+      if (!realDirectory.startsWith(rootPrefix)) throw new Error('Generated TTS path escaped its output directory.');
+      const target = resolve(realDirectory, filename);
+      if (!target.startsWith(rootPrefix)) throw new Error('Generated TTS path escaped its output directory.');
       const temporary = target + '.' + randomUUID() + '.tmp';
       staged.push({ language, relative: company + '/' + language + '/' + filename, temporary, target });
       await writeFile(temporary, await synthesize(text, language), { flag: 'wx', mode: 0o600 });
