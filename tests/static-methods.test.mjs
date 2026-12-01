@@ -12,3 +12,11 @@ test('static routes reject methods other than GET and HEAD with an Allow header'
 test('static HEAD requests return headers without a response body', () => {
   assert.match(source, /if\(req\.method==='HEAD'\)return res\.end\(\);/);
 });
+
+test('static HEAD requests use stat metadata and do not read the file contents', () => {
+  const start = source.indexOf('async function staticFile(');
+  const head = source.indexOf("if(req.method==='HEAD')", start);
+  const read = source.indexOf('await readFile(target)', start);
+  assert.ok(start >= 0 && head > start && read > head);
+  assert.match(source.slice(start, read), /headers\['content-length'\]=String\(info\.size\)/);
+});

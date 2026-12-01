@@ -41,10 +41,17 @@ async function staticFile(req,res,path){
  const rel=path==='/'?'index.html':path==='/admin'||path==='/admin/'?'admin.html':path.replace(/^[/]+/,''),target=resolve(WEB,rel);
  if(target!==WEB&&!target.startsWith(WEB+sep))return fail(res,403,'Forbidden');
  try{
-  if(!(await stat(target)).isFile())return fail(res,404,'Not found');
+  const info=await stat(target);
+  if(!info.isFile())return fail(res,404,'Not found');
+  const headers={'content-type':mime[extname(target)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','cache-control':extname(target)==='.html'?'no-cache':'public,max-age=3600'};
+  if(req.method==='HEAD'){
+   headers['content-length']=String(info.size);
+   res.writeHead(200,headers);
+   return res.end();
+  }
   const data=await readFile(target);
-  res.writeHead(200,{'content-type':mime[extname(target)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','cache-control':extname(target)==='.html'?'no-cache':'public,max-age=3600'});
-  if(req.method==='HEAD')return res.end();
+  headers['content-length']=String(data.length);
+  res.writeHead(200,headers);
   res.end(data);
  }catch{fail(res,404,'Not found');}
 }
