@@ -34,7 +34,7 @@ A station may instead point to an externally managed public HTTPS stream such as
 
 The collector accepts credential-free HTTPS feed URLs, resolves and pins public DNS answers, rejects private/reserved addresses, blocks redirects and caps response size. Network-level outbound firewall/egress filtering is still recommended.
 
-TTS is optional. Configure `TTS_API_URL`, `TTS_API_KEY`, `TTS_MODEL` and the three voice variables. Generated files are written under `TTS_OUTPUT_DIR` in company/language folders. They are not automatically included in the bundled FFmpeg music stream. A production operator must review translations, pronunciation and the target playout workflow before using generated audio.
+TTS is optional. Configure `TTS_API_URL`, `TTS_API_KEY`, `TTS_MODEL` and the three voice variables. Generated files are written under `TTS_OUTPUT_DIR` in company/language folders; the Compose API and collector share the `wayline_tts` volume, allowing due public announcements to play in the listener app. They are not automatically included in the bundled FFmpeg music stream. A production operator must review translations, pronunciation and the target playout workflow before using generated audio.
 
 ## Operations
 

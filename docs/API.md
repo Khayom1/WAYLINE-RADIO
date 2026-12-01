@@ -6,7 +6,8 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /health` — database and Icecast reachability.
 - `GET /public/stations` — active public stations, stream type and live status.
 - `GET /public/stations/:slug` — one active station.
-- `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived.
+- `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived, including available TTS languages.
+- `GET|HEAD /public/announcements/:id/audio/:language` — streams a generated announcement MP3 for `tg`, `ru` or `en` when the announcement is public and due.
 - `GET /stream/:slug` — proxied live audio from the private Icecast mount.
 
 ## Authentication
@@ -27,6 +28,6 @@ Create the track metadata first, then send the audio file as the raw request bod
 ## Rights and publication rules
 A track is broadcast-eligible only when its rights metadata is complete and explicitly verified, its license is in date, its proof URL is safe HTTPS, and a normalized managed MP3 upload exists. The API stores declarations and proof references; it does not independently certify legal rights.
 
-Information items and announcements must have complete Tajik, Russian and English title/body fields before approval. RSS items enter a pending review queue and are never automatically broadcast. Optional TTS output is stored separately and is not automatically inserted into the live music stream.
+Information items and announcements must have complete Tajik, Russian and English title/body fields before approval. RSS items enter a pending review queue and are never automatically broadcast. Optional TTS output is stored separately; generated announcement audio can be played from the listener app, but is not automatically inserted into the live music stream.
 
 All company-owned reads and writes are scoped to the authenticated company membership.

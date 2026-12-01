@@ -22,3 +22,16 @@ test('listener requests announcements for the selected station and filters local
 test('clearing a missing station also clears its company announcements', () => {
   assert.match(player, /function clearStation\(\)\{[\s\S]*?renderCards\(\);loadAnnouncements\(\);\}/);
 });
+
+test('public announcements expose available TTS languages without leaking stored paths', () => {
+  assert.match(api, /a\.audio_files/);
+  assert.match(api, /audio_languages:\['tg','ru','en'\]/);
+  assert.match(api, /publicAnnouncementAudioMatch&&isUuid/);
+  assert.match(api, /announcementAudioFile\(result\.rows\[0\],language,TTS_OUTPUT_DIR\)/);
+});
+
+test('listener renders accessible, lazy audio controls only for the selected language', () => {
+  assert.match(player, /audio controls preload="none"/);
+  assert.match(player, /audioLanguages\.includes\(lang\)/);
+  assert.match(player, /aria-label=.*listenAudio/);
+});
