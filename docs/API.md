@@ -20,8 +20,8 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /admin/stations` — company stations with managed Icecast live status and `row_version`; `PATCH /admin/stations/:id` (send the returned `row_version`; stale edits receive HTTP 409)
 - `GET /admin/tracks`; `POST /admin/tracks`; `PATCH /admin/tracks/:id` (metadata and rights updates; send the `row_version` from the track response to reject stale edits with HTTP 409); `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`
 - `GET /admin/sources`; `POST /admin/sources`; `PATCH /admin/sources/:id`
-- `GET /admin/information`; `PATCH /admin/information/:id` — collected feed items include `published_at` normalized to UTC when RSS `pubDate`, Atom `published`/`updated` or Dublin Core `dc:date` is valid; otherwise it is `null`.
-- `GET /admin/announcements`; `POST /admin/announcements`; `PATCH /admin/announcements/:id` (edit draft/cancelled translations, approve, schedule or cancel)
+- `GET /admin/information` (includes `row_version`); `PATCH /admin/information/:id` (send `row_version`; stale edits receive HTTP 409) — collected feed items include `published_at` normalized to UTC when RSS `pubDate`, Atom `published`/`updated` or Dublin Core `dc:date` is valid; otherwise it is `null`.
+- `GET /admin/announcements` (includes `row_version`); `POST /admin/announcements`; `PATCH /admin/announcements/:id` (send `row_version` to edit draft/cancelled translations, approve, schedule or cancel; stale edits receive HTTP 409)
 
 ## Managed audio upload
 Create the track metadata first, then send the audio file as the raw request body to `POST /admin/tracks/:id/audio`. Set the media `Content-Type` and `X-Audio-Filename` headers. Uploads are limited to 30 MiB, checked against supported audio signatures and normalized to MP3 by FFmpeg. The broadcaster uses managed uploads; an external `audio_url` alone is not broadcast by the integrated engine.
