@@ -55,7 +55,7 @@ export function parseFeed(xml, maxItems = 25, baseUrl = '') {
     }
     const title = tag(item, 'title');
     const description = tag(item, 'description') || tag(item, 'summary') || tag(item, 'content:encoded') || tag(item, 'content');
-    const identity = title + '\\0' + description + '\\0' + link;
+    const identity = JSON.stringify([title, description, link]);
     const fallbackId = 'sha256:' + createHash('sha256').update(identity).digest('hex');
     const id = tag(item, 'guid') || tag(item, 'id') || link || fallbackId;
     return {

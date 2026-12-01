@@ -81,3 +81,13 @@ test('Atom parser ignores a self link when no alternate article link exists', ()
     '<link rel="self" href="https://feeds.example/atom.xml"/></entry></feed>';
   assert.equal(parseFeed(xml, 25, 'https://feeds.example/atom.xml')[0].link, '');
 });
+
+test('fallback fingerprints distinguish delimiter-like text across RSS fields', () => {
+  const first = '<rss><item><title>A\\0B</title><description>C</description></item></rss>';
+  const second = '<rss><item><title>A</title><description>B\\0C</description></item></rss>';
+  const firstId = parseFeed(first)[0].id;
+  const secondId = parseFeed(second)[0].id;
+  assert.match(firstId, /^sha256:[a-f0-9]{64}$/);
+  assert.match(secondId, /^sha256:[a-f0-9]{64}$/);
+  assert.notEqual(firstId, secondId);
+});
