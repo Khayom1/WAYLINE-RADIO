@@ -43,7 +43,15 @@ test('syntax validation covers every API and browser entry module', () => {
 });
 
 test('documentation and policy changes trigger validation on both push and pull request', () => {
-  for (const path of ['docs/**', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'REQUIREMENTS.md', 'LICENSE']) {
+  for (const path of ['docs/**', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'REQUIREMENTS.md', 'LICENSE', '.github/dependabot.yml']) {
     assert.equal(workflow.split('"' + path + '"').length - 1, 2, path + ' must be covered by push and pull_request filters');
   }
+});
+
+test('CI audits production dependencies and Dependabot monitors npm and GitHub Actions', async () => {
+  const dependabot = await readFile(new URL('../.github/dependabot.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /name: Audit production dependencies\s+run: npm audit --omit=dev --audit-level=high/);
+  assert.match(dependabot, /package-ecosystem: npm/);
+  assert.match(dependabot, /package-ecosystem: github-actions/);
+  assert.equal((dependabot.match(/interval: weekly/g) || []).length, 2);
 });
