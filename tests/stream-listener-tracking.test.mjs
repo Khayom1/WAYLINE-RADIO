@@ -46,7 +46,7 @@ test('active listener sessions refresh last_seen_at in one bounded batch and sto
 test('stale sessions close at their last heartbeat before completed-session retention runs', async () => {
   const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
   assert.match(heartbeatMigration, /last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW\(\)/);
-  assert.match(heartbeatMigration, /ON station_listen_sessions\(last_seen_at\) WHERE ended_at IS NULL/);
+  assert.match(heartbeatMigration, /ON\s+station_listen_sessions\(last_seen_at\)\s+WHERE ended_at IS NULL/);
   assert.match(collector, /UPDATE station_listen_sessions SET ended_at=last_seen_at WHERE ended_at IS NULL AND last_seen_at < NOW\(\)-INTERVAL '15 minutes'/);
   assert.match(collector, /DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL/);
 });

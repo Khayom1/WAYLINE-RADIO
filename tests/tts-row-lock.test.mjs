@@ -75,5 +75,5 @@ test('collector prunes only completed listener sessions at most once per day wit
   assert.match(source, /LISTENER_SESSION_RETENTION_DAYS\|\|90/);
   assert.match(source, /Math\.min\(3650,Math\.max\(1,Math\.floor\(listenerRetentionRaw\)\)\)/);
   assert.match(source, /DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW\(\)-\(\$1::int\*INTERVAL '1 day'\)/);
-  assert.match(source, /Date\.now\(\)-lastListenerCleanupAt<24\*60\*60\*1000/);
+  assert.match(source, /now-lastListenerRetentionAt>=24\*60\*60\*1000/);\n  assert.match(source, /now-lastListenerStaleCleanupAt>=5\*60\*1000/);
 });
