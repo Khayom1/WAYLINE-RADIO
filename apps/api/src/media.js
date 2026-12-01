@@ -109,7 +109,7 @@ export async function storeAudio(request, mediaDirectory, options = {}) {
     // Consume the rejected request body so the HTTP connection is not left
     // with unread upload bytes after the API returns its 429 response.
     request.resume?.();
-    throw Object.assign(new Error('Too many audio uploads are being processed. Try again shortly.'), { status: 429 });
+    throw Object.assign(new Error('Too many audio uploads are being processed. Try again shortly.'), { status: 429, retryAfterSeconds: 5 });
   }
 
   activeUploads += 1;

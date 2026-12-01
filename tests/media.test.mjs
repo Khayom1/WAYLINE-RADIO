@@ -71,7 +71,7 @@ test('audio normalization limits concurrent uploads and releases capacity after 
     const rejected = request(mp3);
     await assert.rejects(
       storeAudio(rejected, directory, { probeDuration: async () => 30, normalize }),
-      error => error.status === 429 && /Too many audio uploads/.test(error.message)
+      error => error.status === 429 && error.retryAfterSeconds === 5 && /Too many audio uploads/.test(error.message)
     );
     release();
     const results = await Promise.all([first, second]);
