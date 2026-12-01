@@ -77,7 +77,7 @@ async function editTrack(id){
  const album=ask('Album:',track.album||'');if(album===null)return;
  const category=ask('Category:',track.category||track.category_name||'Uncategorized');if(category===null)return;
  const oldLicenseType=track.licenseType||track.license_type||'',licenseType=ask('Exact license type or written agreement:',oldLicenseType);if(licenseType===null)return;
- const oldLicenseSource=track.license_source||'',licenseSource=ask('Original license/source URL or agreement reference:',oldLicenseSource);if(licenseSource===null)return;
+ const oldLicenseSource=track.licenseSource||track.license_source||'',licenseSource=ask('Original license/source URL or agreement reference:',oldLicenseSource);if(licenseSource===null)return;
  const oldLicenseProof=track.licenseProof||track.license_proof_url||'',licenseProof=ask('License proof URL (HTTPS):',oldLicenseProof);if(licenseProof===null)return;
  const oldRightsHolder=track.rightsHolder||track.rights_holder||'',rightsHolder=ask('Rights holder:',oldRightsHolder);if(rightsHolder===null)return;
  const oldAudioUrl=track.audioUrl||track.audio_url||'',audioUrl=ask('Optional reference URL (not used for live broadcast):',oldAudioUrl);if(audioUrl===null)return;
