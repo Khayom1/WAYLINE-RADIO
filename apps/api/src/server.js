@@ -141,11 +141,17 @@ async function handle(req,res){
  if(req.method==='POST'&&path==='/api/v1/admin/companies'){if(user.role!=='platform_admin')return fail(res,403,'Platform administrator role required.');const d=await bodyJson(req),name=text(d.name,120);if(!name)return fail(res,400,'Company name required.');const slug=slugify(d.slug||name),client=await pool.connect();try{await client.query('BEGIN');const r=await client.query('INSERT INTO companies(name,slug,default_language) VALUES($1,$2,$3) RETURNING *',[name,slug,['tg','ru','en'].includes(d.default_language)?d.default_language:'en']);await client.query('INSERT INTO stations(company_id,name,slug) VALUES($1,$2,$3)',[r.rows[0].id,name+' Radio',slug+'-radio']);for(const category of ['Road & Travel','Country','Pop','Rock','Jazz','Classical','Electronic','Relax'])await client.query('INSERT INTO categories(company_id,name) VALUES($1,$2) ON CONFLICT(company_id,name) DO NOTHING',[r.rows[0].id,category]);await client.query('INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,$3,$4,$5)',[user.id,r.rows[0].id,'company.created','company',r.rows[0].id]);await client.query('COMMIT');return json(res,201,{company:r.rows[0]});}catch(error){await client.query('ROLLBACK').catch(()=>{});if(error.code==='23505')return fail(res,409,'A company or station with this slug already exists.');throw error;}finally{client.release();}}
  if(req.method==='GET'&&path==='/api/v1/admin/analytics'){
  const requestedDays=Number(url.searchParams.get('days')||7),days=Number.isFinite(requestedDays)?Math.min(30,Math.max(1,Math.floor(requestedDays))):7;
- const r=await pool.query(
-  "SELECT s.id,s.name,s.slug,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') WHERE s.company_id=$1 GROUP BY s.id ORDER BY s.name",
-  [companyId,days]
- );
- return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:activeListeners.count(station.id)}))});
+ const [r,daily]=await Promise.all([
+  pool.query(
+   "SELECT s.id,s.name,s.slug,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') WHERE s.company_id=$1 GROUP BY s.id ORDER BY s.name",
+   [companyId,days]
+  ),
+  pool.query(
+   "SELECT s.id AS station_id,s.name AS station_name,TO_CHAR((ls.started_at AT TIME ZONE 'UTC')::date,'YYYY-MM-DD') AS day,COUNT(*)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds FROM station_listen_sessions ls JOIN stations s ON s.id=ls.station_id WHERE s.company_id=$1 AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') GROUP BY s.id,s.name,(ls.started_at AT TIME ZONE 'UTC')::date ORDER BY day,s.name",
+   [companyId,days]
+  )
+ ]);
+ return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:activeListeners.count(station.id)})),daily:daily.rows});
 }
 if(req.method==='GET'&&path==='/api/v1/admin/dashboard'){const q=await Promise.all([pool.query('SELECT count(*)::int n FROM tracks WHERE company_id=$1 AND is_active',[companyId]),pool.query('SELECT count(*)::int n FROM information_sources WHERE company_id=$1 AND is_enabled',[companyId]),pool.query("SELECT count(*)::int n FROM information_items WHERE company_id=$1 AND status='pending'",[companyId]),pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId])]);return json(res,200,{tracks:q[0].rows[0].n,sources:q[1].rows[0].n,pending_information:q[2].rows[0].n,station:q[3].rows[0]||null});}
  if(req.method==='GET'&&path==='/api/v1/admin/stations'){const r=await pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId]),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase()))}))});}

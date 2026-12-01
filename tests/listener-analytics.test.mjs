@@ -25,3 +25,9 @@ test('analytics API returns average completed session duration per station', () 
   assert.match(html, /data-i18n="averageSession"/);
   assert.match(dashboard, /average_session_seconds/);
 });
+
+test('analytics API returns UTC daily session aggregates scoped to the selected company', () => {
+  assert.match(server, /TO_CHAR\(\(ls\.started_at AT TIME ZONE 'UTC'\)::date,'YYYY-MM-DD'\) AS day/);
+  assert.match(server, /GROUP BY s\.id,s\.name,\(ls\.started_at AT TIME ZONE 'UTC'\)::date/);
+  assert.match(server, /daily:daily\.rows/);
+});

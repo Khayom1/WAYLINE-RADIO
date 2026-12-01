@@ -50,3 +50,11 @@ test('analytics station filter scopes summary metrics and CSV export to the sele
   assert.match(dashboard, /const stations=filteredAnalyticsStations\(\)/);
   assert.match(dashboard, /analyticsStationFilter'\)\.addEventListener\('change',renderAnalytics/);
 });
+
+test('analytics renders and exports a station-filtered daily listening trend', () => {
+  assert.match(html, /id="analyticsDailyRows"/);
+  assert.match(html, /data-i18n="dailyTrend"/);
+  assert.match(dashboard, /data\?\.daily/);
+  assert.match(dashboard, /item\.station_id===selectedStation/);
+  assert.match(dashboard, /\['Daily trend'\]/);
+});

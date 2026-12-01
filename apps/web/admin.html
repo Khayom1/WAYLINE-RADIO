@@ -84,6 +84,8 @@
           <article class="panel"><h3 data-i18n="eligibilityRule">Broadcast eligibility rule</h3><p class="muted" data-i18n="eligibilityDesc">A track is eligible only when every required rights flag is explicitly confirmed and the license is still valid.</p><div class="rule-chip">VERIFIED + COMMERCIAL + STREAMING + IN DATE</div><p class="footnote" data-i18n="noLegalGuarantee">The platform cannot independently confirm whether a license document is genuine or covers every territory.</p></article>
         </div>
         <div class="section-head"><h2 data-i18n="blockedTracks">Tracks not cleared for broadcast</h2></div><div class="panel table-panel"><table><thead><tr><th data-i18n="track">TRACK</th><th data-i18n="artist">ARTIST</th><th data-i18n="reason">REASON</th></tr></thead><tbody id="blockedRows"></tbody></table></div>
+      </section>
+
       <section class="page hidden" id="analytics">
         <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Listener sessions and listening time for the selected company.</p></div><div class="toolbar"><select id="analyticsStationFilter" aria-label="Filter by station"><option value="all" data-i18n="allStations">All stations</option></select><select id="analyticsRange" aria-label="Analytics period"><option value="7" data-i18n="last7Days">Last 7 days</option><option value="14" data-i18n="last14Days">Last 14 days</option><option value="30" data-i18n="last30Days">Last 30 days</option></select><button class="secondary" data-action="export-analytics" data-i18n="exportCsv">Export CSV</button></div></div>
         <div class="stats">
@@ -93,7 +95,8 @@
           <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">0</strong><small data-i18n="sessions24h">Completed sessions</small></article>
         </div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="activeListeners">ACTIVE LISTENERS</th><th data-i18n="listeningTime">LISTENING TIME</th><th data-i18n="averageSession">AVG. SESSION</th><th data-i18n="sessions24h">LAST 24 HOURS</th></tr></thead><tbody id="analyticsRows"></tbody></table></div>
-      </section>
+        <div class="section-head"><h2 data-i18n="dailyTrend">Daily listening trend</h2></div>
+        <div class="panel table-panel"><table><thead><tr><th data-i18n="day">DAY</th><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="listeningTime">LISTENING TIME</th></tr></thead><tbody id="analyticsDailyRows"></tbody></table></div>
       </section>
     </div>
   </main>
