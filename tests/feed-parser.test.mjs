@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFeed } from '../apps/worker/src/feed-parser.js';
 
-test('RSS parsing decodes CDATA, escaped markup and standard entities', () => {
+test('RSS parsing preserves CDATA and decodes escaped markup and standard entities', () => {
   const xml = `<?xml version="1.0"?><rss><channel><item><guid>story-1</guid><title><![CDATA[Road &amp; weather]]></title><description>&lt;p&gt;Heavy rain &amp; snow&lt;/p&gt;</description><link>https://news.example/story-1</link></item></channel></rss>`;
   assert.deepEqual(parseFeed(xml), [{
     id: 'story-1',
-    title: 'Road & weather',
+    title: 'Road &amp; weather',
     description: 'Heavy rain & snow',
     link: 'https://news.example/story-1'
   }]);
@@ -106,4 +106,14 @@ test('oversized external feed identifiers are replaced with stable bounded hashe
   const first = parseFeed(xml)[0].id;
   assert.match(first, /^sha256:[a-f0-9]{64}$/);
   assert.equal(parseFeed(xml)[0].id, first);
+});
+
+test('CDATA text keeps entity-looking sequences literal while stripping embedded HTML tags', () => {
+  const xml = '<rss><item><guid>literal-cdata</guid>' +
+    '<title><![CDATA[Road &amp; weather]]></title>' +
+    '<description><![CDATA[Bridge &amp; <strong>closed</strong>]]></description>' +
+    '</item></rss>';
+  const item = parseFeed(xml)[0];
+  assert.equal(item.title, 'Road &amp; weather');
+  assert.equal(item.description, 'Bridge &amp; closed');
 });
