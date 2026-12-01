@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const player = await readFile(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+
+test('listener player retries interrupted streams with bounded exponential backoff', () => {
+  assert.match(player, /function scheduleReconnect\(\)/);
+  assert.match(player, /Math\.min\(60000,1000\*2\*\*Math\.min\(reconnectAttempts,6\)\)/);
+  assert.match(player, /wantsPlayback/);
+  assert.match(player, /streamReconnecting/);
+});
+
+test('manual pause and station changes cancel pending reconnect attempts', () => {
+  assert.match(player, /function pauseRadio\(\)\{\s*wantsPlayback=false;clearReconnect\(\)/);
+  assert.match(player, /function setStation\(s\)\{\s*clearReconnect\(\);wantsPlayback=false/);
+  assert.match(player, /function clearStation\(\)\{clearReconnect\(\);wantsPlayback=false/);
+});
+
+test('managed streams resume after the station returns online when the listener requested playback', () => {
+  assert.match(player, /if\(managed&&current\.is_live===true&&!wasManagedLive\)[\s\S]*?if\(wantsPlayback\)audio\.play\(\)\.catch\(\(\)=>scheduleReconnect\(\)\)/);
+});
