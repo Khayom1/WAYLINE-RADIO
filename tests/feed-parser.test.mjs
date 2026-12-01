@@ -59,3 +59,8 @@ test('items without GUID, ID or link use a stable content fingerprint', () => {
   assert.equal(parseFeed(first)[0].id, firstId);
   assert.notEqual(parseFeed(changed)[0].id, firstId);
 });
+
+test('RSS content:encoded is used when description is absent', () => {
+  const xml = '<rss><item><guid>encoded-1</guid><title>Road report</title><content:encoded><![CDATA[<p>Bridge <strong>closed</strong></p>]]></content:encoded></item></rss>';
+  assert.equal(parseFeed(xml)[0].description, 'Bridge closed');
+});
