@@ -23,8 +23,18 @@
   }
   function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stationCountLabel(stations.length);}
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function syncMediaSession(){
+    if(!('mediaSession' in navigator))return;
+    const session=navigator.mediaSession,audio=$('radioAudio');
+    try{
+      session.metadata=selected&&typeof MediaMetadata==='function'
+        ?new MediaMetadata({title:selected.name||'WAYLINE RADIO',artist:selected.companyName||selected.company_name||'WAYLINE RADIO',album:'WAYLINE RADIO'})
+        :null;
+      session.playbackState=!selected||audio.error?'none':audio.paused?'paused':'playing';
+    }catch{}
+  }
   function updatePlayerState(){
-    if(!selected)return;
+    if(!selected){syncMediaSession();return;}
     const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
     const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
     const playing=!audio.paused&&!audio.error,ready=external||managedLive;
@@ -35,6 +45,7 @@
     $('playerMessage').textContent=audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
     $('liveChip').classList.toggle('live',!audio.error&&(playing||managedLive));
     $('liveChip').querySelector('span').textContent=chipStatus;
+    syncMediaSession();
   }
   function setStation(s){
     selected=s;
@@ -61,7 +72,7 @@
     }
     renderCards();
   }
-  function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
+  function clearStation(){selected=null;syncMediaSession();const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;
@@ -79,17 +90,29 @@
     }
   }
   $('stationCards').addEventListener('click',e=>{const b=e.target.closest('[data-slug]');if(!b)return;const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);});
-  $('playButton').addEventListener('click',async()=>{
+  async function playRadio(){
     const audio=$('radioAudio');
     if(!selected||!audio.src)return;
     try{
-      if(audio.paused)await audio.play();
-      else audio.pause();
+      await audio.play();
       updatePlayerState();
     }catch{
       $('playerMessage').textContent=tx('playbackError');
       $('liveChip').classList.remove('live');
+      syncMediaSession();
     }
+  }
+  function pauseRadio(){
+    $('radioAudio').pause();
+    updatePlayerState();
+  }
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.setActionHandler('play',()=>{void playRadio();});}catch{}
+    try{navigator.mediaSession.setActionHandler('pause',pauseRadio);}catch{}
+  }
+  $('playButton').addEventListener('click',()=>{
+    if($('radioAudio').paused)void playRadio();
+    else pauseRadio();
   });
   $('radioAudio').addEventListener('error',()=>{
     updatePlayerState();

@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+
+test('listener publishes the selected station through the Media Session API', () => {
+  const sync = source.slice(source.indexOf('function syncMediaSession()'), source.indexOf('function updatePlayerState()'));
+  assert.match(sync, /new MediaMetadata\(/);
+  assert.match(sync, /session\.metadata=/);
+  assert.match(sync, /session\.playbackState=/);
+});
+
+test('lock-screen play and pause actions use the same listener controls', () => {
+  assert.match(source, /setActionHandler\('play',\(\)=>\{void playRadio\(\);\}\)/);
+  assert.match(source, /setActionHandler\('pause',pauseRadio\)/);
+  assert.match(source, /async function playRadio\(\)/);
+  assert.match(source, /function pauseRadio\(\)/);
+});
+
+test('station and audio lifecycle changes keep Media Session state synchronized', () => {
+  assert.match(source, /function clearStation\(\)\{selected=null;syncMediaSession\(\)/);
+  assert.match(source, /syncMediaSession\(\);\s*\}/);
+  assert.match(source, /addEventListener\('playing',updatePlayerState\)/);
+  assert.match(source, /addEventListener\('pause',updatePlayerState\)/);
+  assert.match(source, /addEventListener\('error',\(\)=>\{\s*updatePlayerState\(\)/);
+});
