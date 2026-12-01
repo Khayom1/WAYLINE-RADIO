@@ -118,17 +118,24 @@ async function refreshStations(){
   renderStations();renderOverview();
  }catch{}finally{stationStatusRequestInFlight=false;}
 }
-let analyticsRequestInFlight=false;
+let analyticsRequestInFlight=false,analyticsRequestKey='',analyticsRefreshPending=false;
 async function refreshAnalytics(){
- if(!remote||analyticsRequestInFlight)return;
- const connection=remote;
- analyticsRequestInFlight=true;
+ if(!remote)return;
+ const connection=remote,company=selectedCompany(),days=analyticsDays,key=company+':'+days;
+ if(analyticsRequestInFlight){if(analyticsRequestKey!==key)analyticsRefreshPending=true;return;}
+ analyticsRequestInFlight=true;analyticsRequestKey=key;
  try{
-  const result=await api('/api/v1/admin/analytics?days='+analyticsDays);
-  if(remote!==connection)return;
+  const result=await api('/api/v1/admin/analytics?days='+days);
+  if(remote!==connection||selectedCompany()!==company||analyticsDays!==days)return;
   state.analytics=result;
   renderAnalytics();
- }catch{}finally{analyticsRequestInFlight=false;}
+ }catch{}finally{
+  analyticsRequestInFlight=false;analyticsRequestKey='';
+  if(analyticsRefreshPending){
+   analyticsRefreshPending=false;
+   if(remote&&activePage==='analytics'&&!document.hidden)void refreshAnalytics();
+  }
+ }
 }
 function exportAnalyticsCsv(){
  const stations=filteredAnalyticsStations();

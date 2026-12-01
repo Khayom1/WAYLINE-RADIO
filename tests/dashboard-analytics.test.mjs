@@ -58,3 +58,11 @@ test('analytics renders and exports a station-filtered daily listening trend', (
   assert.match(dashboard, /item\.station_id===selectedStation/);
   assert.match(dashboard, /\['Daily trend'\]/);
 });
+
+
+test('analytics discards stale responses and queues a refresh when company or range changes', () => {
+  assert.match(dashboard, /const connection=remote,company=selectedCompany\(\),days=analyticsDays/);
+  assert.match(dashboard, /remote!==connection\|\|selectedCompany\(\)!==company\|\|analyticsDays!==days/);
+  assert.match(dashboard, /analyticsRequestKey/);
+  assert.match(dashboard, /analyticsRefreshPending/);
+});
