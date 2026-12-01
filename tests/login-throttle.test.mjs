@@ -69,3 +69,17 @@ test('the login route records malformed body failures before validating credenti
   const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
   assert.match(server, /readLoginBody\(\(\)=>bodyJson\(req\),loginThrottle,ip,now\)/);
 });
+
+
+test('expired-entry pruning is amortized instead of scanning the map on every failure', () => {
+  const limiter = new LoginThrottle({ limit: 3, windowMs: 1000, maxEntries: 10 });
+  limiter.recordFailure('expired', 0);
+  limiter.recordFailure('active', 500);
+  assert.equal(limiter.entries.has('expired'), true);
+  limiter.recordFailure('fresh', 999);
+  assert.equal(limiter.entries.has('expired'), true);
+  limiter.recordFailure('new-window', 1000);
+  assert.equal(limiter.entries.has('expired'), false);
+  assert.equal(limiter.entries.has('active'), true);
+  assert.equal(limiter.entries.has('fresh'), true);
+});

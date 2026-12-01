@@ -3,6 +3,8 @@ export class LoginThrottle {
     this.limit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 10;
     this.windowMs = Number.isFinite(windowMs) ? Math.max(1000, Math.floor(windowMs)) : 15 * 60 * 1000;
     this.maxEntries = Number.isFinite(maxEntries) ? Math.max(1, Math.floor(maxEntries)) : 20000;
+    this.pruneIntervalMs = Math.min(60_000, this.windowMs);
+    this.nextPruneAt = 0;
     this.entries = new Map();
   }
 
@@ -22,7 +24,10 @@ export class LoginThrottle {
   }
 
   recordFailure(key, now = Date.now()) {
-    this.prune(now);
+    if (now >= this.nextPruneAt) {
+      this.prune(now);
+      this.nextPruneAt = now + this.pruneIntervalMs;
+    }
     const id = String(key || 'unknown');
     let entry = this.entries.get(id);
     if (!entry || now - entry.since >= this.windowMs) entry = { count: 0, since: now };
