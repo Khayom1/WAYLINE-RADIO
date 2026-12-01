@@ -26,3 +26,15 @@ test('database migration persists retry counters, timestamps, errors and lookup 
   assert.match(migration, /idx_information_items_tts_retry/);
   assert.match(migration, /idx_announcements_tts_retry/);
 });
+
+
+test('future scheduled announcements are synthesized before their publication time', () => {
+  const queryStart = collector.indexOf('const announcements=await pool.query(');
+  const queryEnd = collector.indexOf(';for(const item', queryStart);
+  assert.notEqual(queryStart, -1);
+  assert.notEqual(queryEnd, -1);
+  const query = collector.slice(queryStart, queryEnd);
+  assert.match(query, /a\.status IN \('approved','scheduled'\)/);
+  assert.match(query, /a\.audio_files='\{\}'::jsonb/);
+  assert.doesNotMatch(query, /a\.scheduled_at IS NULL OR a\.scheduled_at<=NOW\(\)/);
+});
