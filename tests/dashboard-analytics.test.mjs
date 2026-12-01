@@ -13,7 +13,7 @@ test('admin navigation exposes an audience analytics page and accessible metric 
 });
 
 test('dashboard loads company-scoped analytics from the API and renders translated metrics', () => {
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+analyticsDays\)/);
+  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+days\)/);
   assert.match(dashboard, /state\.analytics=result/);
   assert.match(dashboard, /function renderAnalytics\(\)/);
   assert.match(dashboard, /active_listeners/);
@@ -39,7 +39,7 @@ test('analytics range selector requests bounded 7, 14 and 30 day windows and lab
   assert.match(html, /id="analyticsRange"/);
   for (const value of ['7','14','30']) assert.match(html, new RegExp('option value="'+value+'"'));
   assert.match(dashboard, /analyticsDays=\[7,14,30\]\.includes\(value\)\?value:7/);
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+analyticsDays\)/);
+  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+requestedDays\)/);
   assert.match(dashboard, /wayline-audience-analytics-'\+analyticsDays\+'-days-/);
 });
 

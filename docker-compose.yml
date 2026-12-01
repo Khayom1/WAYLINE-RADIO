@@ -64,6 +64,9 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 40s
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     command: ["npm", "run", "broadcaster"]
     env_file: .env
     environment:
@@ -84,6 +87,9 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 40s
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     command: ["npm", "run", "worker"]
     env_file: .env
     environment:
