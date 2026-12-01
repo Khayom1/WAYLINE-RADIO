@@ -26,6 +26,18 @@ function tag(item, name) {
   return unescapeXml(item.match(expression)?.[1] || '');
 }
 
+function feedLink(item) {
+  const links = [...String(item || '').matchAll(/<link\\b([^>]*)\\/?>(?:\\s*<\\/link>)?/gi)].map(match => {
+    const attributes = match[1] || '';
+    const href = attributes.match(/\\bhref\\s*=\\s*(["'])(.*?)\\1/i)?.[2] || '';
+    const rel = attributes.match(/\\brel\\s*=\\s*(["'])(.*?)\\1/i)?.[2]?.toLowerCase() || '';
+    return { href: unescapeXml(href), rel };
+  }).filter(link => link.href);
+  const selected = links.find(link => !link.rel || link.rel === 'alternate') ||
+    links.find(link => !['self', 'enclosure'].includes(link.rel));
+  return selected?.href || tag(item, 'link');
+}
+
 export function parseFeed(xml, maxItems = 25, baseUrl = '') {
   const limit = Number.isFinite(maxItems) ? Math.min(50, Math.max(1, Math.floor(maxItems))) : 25;
   const blocks = [...String(xml || '').matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)].slice(0, limit);
