@@ -133,3 +133,13 @@ test('invalid or absent publication timestamps remain null', () => {
   assert.equal(parseFeed(xml)[0].published_at, null);
   assert.equal(parseFeed(xml)[1].published_at, null);
 });
+
+
+test('literal and entity-encoded CDATA marker lookalikes remain ordinary feed text', () => {
+  const marker = '\uE000WAYLINECDATA0\uE001';
+  const xml = '<rss><item><guid>marker-collision</guid><title>' + marker +
+    '</title><description>&#57344;WAYLINECDATA0&#57345; <![CDATA[real cdata]]></description></item></rss>';
+  const item = parseFeed(xml)[0];
+  assert.equal(item.title, marker);
+  assert.equal(item.description, marker + ' real cdata');
+});

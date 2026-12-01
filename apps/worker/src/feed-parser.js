@@ -14,11 +14,14 @@ function decodeCodePoint(value, radix) {
 
 function unescapeXml(value) {
   const cdata = [];
-  const marker = '\uE000WAYLINECDATA';
+  // NUL and SOH are invalid XML 1.0 characters and are replaced in source
+  // text before this marker is introduced, so feed content cannot forge it.
+  const marker = '\u0000WAYLINECDATA';
+  const markerEnd = '\u0001';
   const invalidXmlCharacters = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
   const protectedValue = String(value || '').replace(invalidXmlCharacters, '\uFFFD').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, content) => {
     const index = cdata.push(content) - 1;
-    return marker + index + '\uE001';
+    return marker + index + markerEnd;
   });
   const decoded = protectedValue
     .replace(/&#(\d+);/g, (_, digits) => decodeCodePoint(digits, 10))
@@ -28,11 +31,10 @@ function unescapeXml(value) {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(invalidXmlCharacters, '\uFFFD')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const markerPattern = /\uE000WAYLINECDATA(\d+)\uE001/g;
+  const markerPattern = /\u0000WAYLINECDATA(\d+)\u0001/g;
   return decoded.replace(markerPattern, (_, index) => String(cdata[Number(index)] || '')
     .replace(invalidXmlCharacters, '\uFFFD')
     .replace(/<[^>]*>/g, ' ')
