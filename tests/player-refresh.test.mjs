@@ -30,3 +30,9 @@ test('background tabs skip periodic station status requests and refresh on retur
   assert.match(source, /setInterval\(\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\},15000\)/);
   assert.match(source, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)refreshStationStatus\(\);\}\)/);
 });
+
+test('public announcement requests have a bounded network timeout', () => {
+  const start = source.indexOf('async function loadAnnouncements()');
+  const end = source.indexOf("if('serviceWorker'in navigator)", start);
+  assert.match(source.slice(start, end), /AbortSignal\.timeout\(10000\)/);
+});
