@@ -51,7 +51,12 @@ function normalizeAudio(input, output, command = 'ffmpeg') {
     const child = spawn(command, normalizationArgs(input, output), { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     let settled = false;
-    const timer = setTimeout(() => child.kill('SIGKILL'), 180_000);
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill('SIGKILL');
+      reject(Object.assign(new Error('Audio processing timed out.'), { status: 503 }));
+    }, 180_000);
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-2000); });
     child.once('error', error => {

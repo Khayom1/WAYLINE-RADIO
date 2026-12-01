@@ -150,3 +150,16 @@ test('duration probing discards unneeded stderr so malformed files cannot block 
   assert.match(mediaSource, /-show_entries', 'format=duration'/);
   assert.match(mediaSource, /stdio: \['ignore', 'pipe', 'ignore'\]/);
 });
+
+
+test('audio processing timeouts are reported as service failures rather than invalid media', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wayline-audio-timeout-'));
+  try {
+    await assert.rejects(storeAudio(request(mp3), directory, {
+      probeDuration: async () => 30,
+      normalize: async () => { throw Object.assign(new Error('Audio processing timed out.'), { status: 503 }); }
+    }), error => error.status === 503 && error.message === 'Audio processing timed out.');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
