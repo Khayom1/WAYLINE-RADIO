@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody } from '../apps/worker/src/tts-policy.js';
+import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody, ttsRetryDelayMs } from '../apps/worker/src/tts-policy.js';
 
 test('TTS endpoint accepts credential-free HTTPS provider URLs', () => {
   assert.equal(validateTtsEndpoint('https://api.example.org/v1/audio'), 'https://api.example.org/v1/audio');
@@ -36,4 +36,19 @@ test('TTS response cancellation releases rejected and oversized response bodies'
   await cancelTtsResponseBody({ body: { cancel: async () => { throw new Error('already closed'); } } });
   await cancelTtsResponseBody(null);
   assert.equal(cancellations, 1);
+});
+
+test('TTS retry delay grows exponentially and caps at one hour', () => {
+  assert.equal(ttsRetryDelayMs(0), 60_000);
+  assert.equal(ttsRetryDelayMs(1), 120_000);
+  assert.equal(ttsRetryDelayMs(2), 240_000);
+  assert.equal(ttsRetryDelayMs(5), 1_920_000);
+  assert.equal(ttsRetryDelayMs(6), 3_600_000);
+  assert.equal(ttsRetryDelayMs(99), 3_600_000);
+});
+
+test('invalid TTS attempt counts use the first retry interval', () => {
+  assert.equal(ttsRetryDelayMs(-10), 60_000);
+  assert.equal(ttsRetryDelayMs(NaN), 60_000);
+  assert.equal(ttsRetryDelayMs('invalid'), 60_000);
 });

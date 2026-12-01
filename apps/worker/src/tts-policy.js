@@ -28,3 +28,8 @@ export async function cancelTtsResponseBody(response) {
   try { await response?.body?.cancel(); }
   catch { /* Preserve the primary provider or size-limit error. */ }
 }
+
+export function ttsRetryDelayMs(attempts) {
+  const count = Number.isFinite(Number(attempts)) ? Math.max(0, Math.floor(Number(attempts))) : 0;
+  return Math.min(60, 2 ** Math.min(count, 6)) * 60_000;
+}

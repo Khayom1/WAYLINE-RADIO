@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
+const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../database/migrations/004_tts_retry_backoff.sql', import.meta.url), 'utf8');
+
+test('collector retries failed information and due announcements with persistent backoff', () => {
+  assert.match(collector, /i\\.tts_retry_at IS NULL OR i\\.tts_retry_at<=NOW\\(\\)/);
+  assert.match(collector, /a\\.status IN \\('approved','scheduled'\\)/);
+  assert.match(collector, /a\\.audio_files='\\{\\}'::jsonb/);
+  assert.match(collector, /tts_attempts=tts_attempts\\+1,tts_retry_at=\\$1,tts_last_error=\\$2/);
+});
+
+test('admin reapproval clears stale audio and retry state', () => {
+  assert.match(server, /audio_files=CASE WHEN \\$1='approved' THEN '\\{\\}'::jsonb ELSE audio_files END/);
+  assert.match(server, /tts_retry_at=CASE WHEN \\$1 IN \\('approved','scheduled'\\) THEN NULL ELSE tts_retry_at END/);
+});
+
+test('database migration persists retry counters, timestamps, errors and lookup indexes', () => {
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_attempts INTEGER NOT NULL DEFAULT 0/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_retry_at TIMESTAMPTZ/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_last_error TEXT/);
+  assert.match(migration, /idx_information_items_tts_retry/);
+  assert.match(migration, /idx_announcements_tts_retry/);
+});
