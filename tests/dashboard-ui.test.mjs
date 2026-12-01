@@ -19,3 +19,9 @@ test('local information approval requires complete Tajik, Russian and English ve
   assert.match(action, /if\(status==='approved'\)\{for\(const l of \['tg','ru','en'\]\)/);
   assert.match(action, /\['tg','ru','en'\]\.every\(l=>\(i\['title_'\+l\]\|\|'\)\.trim\(\)&&\(i\['body_'\+l\]\|\|'\)\.trim\(\)\)/);
 });
+
+test('local track rights reject impossible expiry dates instead of accepting normalized dates', () => {
+  assert.match(source, /function validDateOnly\(value\)/);
+  assert.match(source, /date\.getUTCFullYear\(\)===year&&date\.getUTCMonth\(\)===month-1&&date\.getUTCDate\(\)===day/);
+  assert.match(source, /if\(expiry&&\(!validDateOnly\(expiry\)\|\|expiry<new Date\(\)\.toISOString\(\)\.slice\(0,10\)\)\)/);
+});
