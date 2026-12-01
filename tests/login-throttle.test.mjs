@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LoginThrottle, clientAddress } from '../apps/api/src/login-throttle.js';
+import { LoginThrottle, clientAddress, retryAfterSeconds } from '../apps/api/src/login-throttle.js';
 
 test('login attempts are limited within a fixed window and reset after expiry', () => {
   const limiter = new LoginThrottle({ limit: 3, windowMs: 1000 });
@@ -44,4 +44,13 @@ test('forwarded addresses are ignored unless a trusted proxy hop is configured',
   assert.equal(clientAddress(request, 1), '198.51.100.12');
   assert.equal(clientAddress(request, 2), '203.0.113.99');
   assert.equal(clientAddress(request, 3), '172.20.0.4');
+});
+
+test('Retry-After values are rounded up to whole seconds and never zero', () => {
+  assert.equal(retryAfterSeconds(0), 1);
+  assert.equal(retryAfterSeconds(1), 1);
+  assert.equal(retryAfterSeconds(1000), 1);
+  assert.equal(retryAfterSeconds(1001), 2);
+  assert.equal(retryAfterSeconds(2500), 3);
+  assert.equal(retryAfterSeconds(Number.NaN), 1);
 });

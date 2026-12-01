@@ -8,7 +8,7 @@ import { Pool } from 'pg';
 import { canBroadcastTrack, isValidDateOnly, validateFeedUrl } from './policy.js';
 import { storeAudio } from './media.js';
 import { migrateDatabase } from './migrations.js';
-import { LoginThrottle, clientAddress } from './login-throttle.js';
+import { LoginThrottle, clientAddress, retryAfterSeconds } from './login-throttle.js';
 import { verifyPassword } from './password.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 
@@ -38,7 +38,7 @@ async function handle(req,res){
  const url=new URL(req.url,'http://localhost'),path=url.pathname;
  if(req.method==='GET'&&path==='/api/v1/health'){await pool.query('SELECT 1');let icecast='unavailable';try{const response=await fetch(ICECAST_URL+'/',{signal:AbortSignal.timeout(2500)});if(response.ok)icecast='connected';}catch{}return json(res,icecast==='connected'?200:503,{ok:icecast==='connected',service:'wayline-radio-api',database:'connected',streaming_engine:icecast});}
  if(req.method==='POST'&&path==='/api/v1/auth/login'){
-  const ip=clientAddress(req,Number(process.env.TRUST_PROXY_HOPS||0)),now=Date.now();if(!loginThrottle.check(ip,now).allowed)return fail(res,429,'Too many login attempts.');
+  const ip=clientAddress(req,Number(process.env.TRUST_PROXY_HOPS||0)),now=Date.now(),limit=loginThrottle.check(ip,now);if(!limit.allowed){res.setHeader('retry-after',String(retryAfterSeconds(limit.retryAfterMs)));return fail(res,429,'Too many login attempts.');}
   const d=await bodyJson(req),email=text(d.email,254).toLowerCase(),password=String(d.password||'');if(!email||password.length<1||password.length>256){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}const r=await pool.query('SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1',[email]),u=r.rows[0];
   if(!u||!u.is_active||!(await verifyPassword(password,u.password_hash))){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}
   loginThrottle.reset(ip);const requestedTtl=Number(process.env.TOKEN_TTL_SECONDS||43200),ttl=Number.isFinite(requestedTtl)?Math.min(86400,Math.max(900,Math.floor(requestedTtl))):43200,token=sign({sub:u.id,exp:Math.floor(Date.now()/1000)+ttl});

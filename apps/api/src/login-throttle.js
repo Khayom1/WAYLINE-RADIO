@@ -68,3 +68,8 @@ export function clientAddress(request, trustedProxyHops = 0) {
   if (chain.length < hops) return remote;
   return chain[chain.length - hops] || remote;
 }
+
+export function retryAfterSeconds(milliseconds) {
+  const value = Number(milliseconds);
+  return Number.isFinite(value) ? Math.max(1, Math.ceil(value / 1000)) : 1;
+}
