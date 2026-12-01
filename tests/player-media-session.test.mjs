@@ -25,3 +25,9 @@ test('station and audio lifecycle changes keep Media Session state synchronized'
   assert.match(source, /addEventListener\('pause',updatePlayerState\)/);
   assert.match(source, /addEventListener\('error',\(\)=>\{\s*updatePlayerState\(\)/);
 });
+
+
+test('player cancels rejected public API response bodies before offline fallback', () => {
+  assert.match(source, /async function cancelResponseBody\(response\)/);
+  assert.equal((source.match(/await cancelResponseBody\(/g) || []).length, 3);
+});

@@ -23,6 +23,7 @@
   }
   function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stationCountLabel(stations.length);}
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function cancelResponseBody(response){try{await response?.body?.cancel();}catch{}}
   function syncMediaSession(){
     if(!('mediaSession' in navigator))return;
     const session=navigator.mediaSession,audio=$('radioAudio');
@@ -81,7 +82,7 @@
       let apiAvailable=false;
       try{
         const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
-        if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}
+        if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}else await cancelResponseBody(r);
       }catch(e){console.info('Public API unavailable; using local demo station settings.');}
       if(!apiAvailable)stations=localStations();
       renderCards();
@@ -152,7 +153,7 @@
     stationRequestInFlight=true;
     try{
       const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
-      if(!response.ok)return;
+      if(!response.ok){await cancelResponseBody(response);return;}
       const data=await response.json();
       if(!Array.isArray(data.stations))return;
       stations=data.stations;
@@ -193,7 +194,7 @@
       if(response.ok){
         const data=await response.json();
         if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}
-      }
+      }else await cancelResponseBody(response);
     }catch{}
     if(!apiAvailable){
       try{
