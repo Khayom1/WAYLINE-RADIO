@@ -3,12 +3,13 @@ import { Readable } from 'node:stream';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
+import { randomBytes, createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { canBroadcastTrack, isValidDateOnly, validateFeedUrl } from './policy.js';
 import { storeAudio } from './media.js';
 import { migrateDatabase } from './migrations.js';
 import { LoginThrottle, clientAddress } from './login-throttle.js';
+import { verifyPassword } from './password.js';
 
 const ROOT=resolve(fileURLToPath(new URL('../../../',import.meta.url)));
 const WEB=resolve(ROOT,'apps/web');
@@ -25,7 +26,7 @@ function fail(res,status,message){json(res,status,{error:message});}
 function slugify(v){return String(v).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||'company';}
 function sign(payload){const body=Buffer.from(JSON.stringify(payload)).toString('base64url');return body+'.'+createHmac('sha256',JWT_SECRET).update(body).digest('base64url');}
 function verify(token){if(JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');const [body,sig]=String(token||'').split('.');if(!body||!sig)throw new Error('Invalid token.');const expected=createHmac('sha256',JWT_SECRET).update(body).digest(),actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!timingSafeEqual(actual,expected))throw new Error('Invalid token.');const payload=JSON.parse(Buffer.from(body,'base64url').toString());if(!payload.exp||payload.exp<Math.floor(Date.now()/1000))throw new Error('Session expired.');return payload;}
-function passwordMatches(password,stored){try{const [salt,hash]=String(stored||'').split(':');if(!salt||!/^[a-f0-9]{128}$/i.test(hash||''))return false;const actual=scryptSync(String(password),salt,64),expected=Buffer.from(hash,'hex');return expected.length===actual.length&&timingSafeEqual(actual,expected);}catch{return false;}}
+
 async function bodyJson(req){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>1_000_000)throw Object.assign(new Error('Request body too large.'),{status:413});chunks.push(chunk);}if(!bytes)return{};try{const value=JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Expected a JSON object.');return value;}catch{throw Object.assign(new Error('Invalid JSON object.'),{status:400});}}
 const text=(v,n=5000)=>String(v??'').trim().slice(0,n);
 async function auth(req){const claims=verify(req.headers.authorization?.replace(/^Bearer\s+/i,''));const r=await pool.query('SELECT id,email,role,is_active FROM users WHERE id=$1',[claims.sub]);if(!r.rowCount||!r.rows[0].is_active)throw new Error('Account is disabled.');return r.rows[0];}
@@ -38,7 +39,7 @@ async function handle(req,res){
  if(req.method==='POST'&&path==='/api/v1/auth/login'){
   const ip=clientAddress(req,Number(process.env.TRUST_PROXY_HOPS||0)),now=Date.now();if(!loginThrottle.check(ip,now).allowed)return fail(res,429,'Too many login attempts.');
   const d=await bodyJson(req),email=text(d.email,254).toLowerCase(),password=String(d.password||'');if(!email||password.length<1||password.length>256){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}const r=await pool.query('SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1',[email]),u=r.rows[0];
-  if(!u||!u.is_active||!passwordMatches(password,u.password_hash)){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}
+  if(!u||!u.is_active||!(await verifyPassword(password,u.password_hash))){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}
   loginThrottle.reset(ip);const requestedTtl=Number(process.env.TOKEN_TTL_SECONDS||43200),ttl=Number.isFinite(requestedTtl)?Math.min(86400,Math.max(900,Math.floor(requestedTtl))):43200,token=sign({sub:u.id,exp:Math.floor(Date.now()/1000)+ttl});
   const companies=u.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language FROM companies WHERE is_active=true ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,m.role FROM company_memberships m JOIN companies c ON c.id=m.company_id WHERE m.user_id=$1 AND c.is_active=true ORDER BY c.name',[u.id]);
   return json(res,200,{token,expires_in:ttl,user:{id:u.id,email:u.email,role:u.role},companies:companies.rows});
