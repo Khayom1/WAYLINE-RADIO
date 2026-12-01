@@ -8,3 +8,8 @@ export function streamStatus(streamUrl, managedLive) {
     is_live: external ? null : live
   };
 }
+
+export async function cancelStreamResponseBody(response) {
+  try { await response?.body?.cancel(); }
+  catch { /* Preserve the original upstream status or stream error. */ }
+}
