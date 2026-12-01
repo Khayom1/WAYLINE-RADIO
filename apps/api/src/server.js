@@ -14,6 +14,7 @@ import { streamStatus, cancelStreamResponseBody, abortOnClientDisconnect } from 
 import { closeHttpServer } from './shutdown.js';
 import { signSession, verifySession } from './session.js';
 import { slugify } from './slug.js';
+import { createLiveMountCache } from './live-mount-cache.js';
 
 const ROOT=resolve(fileURLToPath(new URL('../../../',import.meta.url)));
 const WEB=resolve(ROOT,'apps/web');
@@ -25,7 +26,13 @@ const pool=new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, s
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon'};
 const loginThrottle=new LoginThrottle();
-async function liveMounts(){try{const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});if(!response.ok)return new Set();const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\/+|\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));}catch{return new Set();}}
+async function loadLiveMounts(){
+ const response=await fetch(ICECAST_URL+'/status-json.xsl',{signal:AbortSignal.timeout(2500)});
+ if(!response.ok)throw new Error('Icecast status endpoint returned HTTP '+response.status);
+ const data=await response.json(),source=data?.icestats?.source,list=Array.isArray(source)?source:(source?[source]:[]);
+ return new Set(list.map(item=>{try{const listenUrl=item.listenurl||item.mount||'';return listenUrl.startsWith('/')?listenUrl.slice(1).toLowerCase():new URL(listenUrl).pathname.replace(/^\\/+|\\/+$/g,'').toLowerCase();}catch{return'';}}).filter(Boolean));
+}
+const liveMounts=createLiveMountCache(loadLiveMounts,{ttlMs:3000});
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
 function fail(res,status,message){json(res,status,{error:message});}
 function sign(payload){return signSession(payload,JWT_SECRET);}
