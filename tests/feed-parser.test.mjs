@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseFeed } from '../apps/worker/src/feed-parser.js';
+
+test('RSS parsing decodes CDATA, escaped markup and standard entities', () => {
+  const xml = `<?xml version="1.0"?><rss><channel><item><guid>story-1</guid><title><![CDATA[Road &amp; weather]]></title><description>&lt;p&gt;Heavy rain &amp; snow&lt;/p&gt;</description><link>https://news.example/story-1</link></item></channel></rss>`;
+  assert.deepEqual(parseFeed(xml), [{
+    id: 'story-1',
+    title: 'Road & weather',
+    description: 'Heavy rain & snow',
+    link: 'https://news.example/story-1'
+  }]);
+});
+
+test('Atom entries read href links and summary text', () => {
+  const xml = `<feed><entry><id>tag:news.example,2026:2</id><title>Traffic update</title><link rel="alternate" href="https://news.example/traffic"/><summary>Road closed</summary></entry></feed>`;
+  assert.deepEqual(parseFeed(xml), [{
+    id: 'tag:news.example,2026:2',
+    title: 'Traffic update',
+    description: 'Road closed',
+    link: 'https://news.example/traffic'
+  }]);
+});
+
+test('invalid numeric entities are replaced instead of aborting a feed', () => {
+  const xml = '<rss><item><guid>bad-entity</guid><title>Update &#99999999; today</title><description>Value &#xD800; received</description></item></rss>';
+  const items = parseFeed(xml);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, 'Update � today');
+  assert.equal(items[0].description, 'Value � received');
+});
+
+test('feed parsing enforces the requested item limit and field bounds', () => {
+  const xml = '<rss><item><guid>1</guid><title>' + 'A'.repeat(700) + '</title><description>' + 'B'.repeat(6000) + '</description></item><item><guid>2</guid><title>Second</title></item></rss>';
+  const items = parseFeed(xml, 1);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title.length, 500);
+  assert.equal(items[0].description.length, 5000);
+});
