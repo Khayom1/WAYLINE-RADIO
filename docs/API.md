@@ -19,7 +19,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /admin/tracks`; `POST /admin/tracks`; `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`
 - `GET /admin/sources`; `POST /admin/sources`; `PATCH /admin/sources/:id`
 - `GET /admin/information`; `PATCH /admin/information/:id`
-- `GET /admin/announcements`; `POST /admin/announcements`; `PATCH /admin/announcements/:id`
+- `GET /admin/announcements`; `POST /admin/announcements`; `PATCH /admin/announcements/:id` (edit draft/cancelled translations, approve, schedule or cancel)
 
 ## Managed audio upload
 Create the track metadata first, then send the audio file as the raw request body to `POST /admin/tracks/:id/audio`. Set the media `Content-Type` and `X-Audio-Filename` headers. Uploads are limited to 30 MiB, checked against supported audio signatures and normalized to MP3 by FFmpeg. The broadcaster uses managed uploads; an external `audio_url` alone is not broadcast by the integrated engine.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeStationName } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeAnnouncementTranslations, normalizeStationName } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -114,4 +114,23 @@ test('station name updates reject blank and non-text values while preserving omi
 
 test('station name updates are bounded to the database column length', () => {
   assert.equal(normalizeStationName('R'.repeat(150)).value.length, 120);
+});
+
+test('announcement translation updates validate text and respect storage limits', () => {
+  const result = normalizeAnnouncementTranslations({
+    title_tg: '  ' + 'T'.repeat(400) + '  ',
+    body_ru: ' ' + 'B'.repeat(6000) + ' ',
+    title_en: ' English title '
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.values.title_tg.length, 300);
+  assert.equal(result.values.body_ru.length, 5000);
+  assert.equal(result.values.title_en, 'English title');
+  assert.equal(Object.hasOwn(result.values, 'body_tg'), false);
+});
+
+test('announcement translation updates reject non-text values', () => {
+  for (const value of [42, {}, ['text'], true, null]) {
+    assert.equal(normalizeAnnouncementTranslations({ title_tg: value }).valid, false);
+  }
 });

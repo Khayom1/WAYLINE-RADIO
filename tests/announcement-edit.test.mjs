@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
+const dashboard = await readFile(new URL('../apps/web/js/dashboard.js', import.meta.url), 'utf8');
+
+test('announcement content edits are restricted to draft or cancelled records', () => {
+  assert.match(server, /Only draft or cancelled announcements can be edited/);
+  assert.match(server, /hasTranslations&&!\['draft','cancelled'\]\.includes\(old\.rows\[0\]\.status\)/);
+  assert.match(server, /audio_files=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN '\{\}'::jsonb/);
+});
+
+test('announcement translations are updated through the company-scoped PATCH route', () => {
+  assert.match(server, /title_tg=COALESCE\(\$2,title_tg\),body_tg=COALESCE\(\$3,body_tg\)/);
+  assert.match(server, /WHERE id=\$11 AND company_id=\$12 RETURNING \*/);
+});
+
+test('the administration panel exposes editing only for draft and cancelled announcements', () => {
+  assert.match(dashboard, /\['draft','cancelled'\]\.includes\(a\.status\)\?/);
+  assert.match(dashboard, /data-action="edit-announcement"/);
+  assert.match(dashboard, /async function editAnnouncement\(id\)/);
+  assert.match(dashboard, /if\(a==='edit-announcement'\)return editAnnouncement\(id\)/);
+});

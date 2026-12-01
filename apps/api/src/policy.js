@@ -107,6 +107,22 @@ export function normalizeInformationTranslations(input) {
   return { valid: true, values };
 }
 
+export function normalizeAnnouncementTranslations(input) {
+  const values = {};
+  for (const language of ['tg', 'ru', 'en']) {
+    for (const [field, limit] of [['title', 300], ['body', 5000]]) {
+      const key = field + '_' + language;
+      if (!Object.prototype.hasOwnProperty.call(input || {}, key)) continue;
+      const value = input[key];
+      if (typeof value !== 'string') {
+        return { valid: false, reason: 'Announcement translation fields must be text.' };
+      }
+      values[key] = value.trim().slice(0, limit);
+    }
+  }
+  return { valid: true, values };
+}
+
 export function normalizeStationName(value) {
   if (value === undefined || value === null) return { valid: true, value: null };
   if (typeof value !== 'string') return { valid: false, reason: 'Station name must be text.' };
