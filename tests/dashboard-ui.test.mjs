@@ -84,3 +84,12 @@ test('admin station live state refreshes while overview or station management is
   assert.match(dashboard, /activePage==='overview'\|\|activePage==='stations'/);
   assert.match(dashboard, /stationStatusRequestInFlight/);
 });
+
+test('overview reports API/database and Icecast readiness independently', () => {
+  assert.match(dashboard, /api\('\/api\/v1\/health'\)/);
+  assert.match(dashboard, /health\?\.ok\?tr\('ready'\):tr\('unavailable'\)/);
+  assert.match(dashboard, /health\?\.streaming_ready\?tr\('ready'\):tr\('unavailable'\)/);
+  assert.match(dashboard, /apiDatabase/);
+  assert.match(dashboard, /streamingEngine/);
+  assert.match(dashboard, /activePage==='overview'\)refreshHealth\(\)/);
+});
