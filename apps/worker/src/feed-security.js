@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import https from 'node:https';
 import net from 'node:net';
+import { combineAbortSignals } from './abort-policy.js';
 
 function privateIPv4(ip) {
   const parts = ip.split('.').map(Number);
@@ -58,20 +59,28 @@ export async function downloadPinnedHttps(value, options = {}) {
   const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(1000, options.timeoutMs) : 12_000;
   const lookupFunction = options.lookup || lookup;
   const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  const pinnedLookup = await createPinnedLookup(hostname, lookupFunction);
+  const timeoutController = new AbortController();
+  const timeout = setTimeout(() => timeoutController.abort(new Error('Feed request timed out.')), timeoutMs);
+  const requestAbort = combineAbortSignals([timeoutController.signal, options.signal]);
+  try {
+    if (requestAbort.signal.aborted) throw requestAbort.signal.reason || new Error('Feed request aborted.');
+    const pinnedLookup = await createPinnedLookup(hostname, lookupFunction);
+    if (requestAbort.signal.aborted) throw requestAbort.signal.reason || new Error('Feed request aborted.');
 
-  return new Promise((resolveResponse, rejectResponse) => {
+    return await new Promise((resolveResponse, rejectResponse) => {
     let settled = false;
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timeout);
+      requestAbort.dispose();
       if (error) rejectResponse(error);
       else resolveResponse(value);
     };
 
     const request = https.get(url, {
       lookup: pinnedLookup,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: requestAbort.signal,
       headers: {
         'user-agent': 'WAYLINE-RADIO-Collector/1.0',
         'accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
@@ -116,5 +125,10 @@ export async function downloadPinnedHttps(value, options = {}) {
 
     request.setTimeout(timeoutMs, () => request.destroy(new Error('Feed request timed out.')));
     request.once('error', error => finish(error));
-  });
+    });
+  } catch (error) {
+    clearTimeout(timeout);
+    requestAbort.dispose();
+    throw error;
+  }
 }
