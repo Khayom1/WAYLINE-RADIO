@@ -36,6 +36,7 @@ services:
       MEDIA_DIR: /var/wayline-media
       ICECAST_INTERNAL_URL: http://icecast:8000
       AUTO_MIGRATE: "true"
+      TRUST_PROXY_HOPS: "1"
     depends_on:
       db:
         condition: service_healthy
