@@ -106,3 +106,11 @@ export function normalizeInformationTranslations(input) {
   }
   return { valid: true, values };
 }
+
+export function normalizeStationName(value) {
+  if (value === undefined || value === null) return { valid: true, value: null };
+  if (typeof value !== 'string') return { valid: false, reason: 'Station name must be text.' };
+  const name = value.trim().slice(0, 120);
+  if (!name) return { valid: false, reason: 'Station name is required.' };
+  return { valid: true, value: name };
+}

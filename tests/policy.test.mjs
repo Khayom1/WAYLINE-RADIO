@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations, normalizeStationName } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -102,4 +102,16 @@ test('information translation updates reject non-text values', () => {
   for (const value of [42, {}, ['text'], true]) {
     assert.equal(normalizeInformationTranslations({ title_tg: value }).valid, false);
   }
+});
+
+test('station name updates reject blank and non-text values while preserving omitted names', () => {
+  assert.deepEqual(normalizeStationName(undefined), { valid: true, value: null });
+  assert.deepEqual(normalizeStationName(null), { valid: true, value: null });
+  assert.deepEqual(normalizeStationName('  Radio  '), { valid: true, value: 'Radio' });
+  assert.equal(normalizeStationName('   ').valid, false);
+  assert.equal(normalizeStationName(123).valid, false);
+});
+
+test('station name updates are bounded to the database column length', () => {
+  assert.equal(normalizeStationName('R'.repeat(150)).value.length, 120);
 });
