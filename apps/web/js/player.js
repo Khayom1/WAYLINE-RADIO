@@ -99,7 +99,9 @@
     const audio=$('radioAudio');
     if(!wantsPlayback||!selected||!audio.src||reconnectTimer!==null)return;
     if(!navigator.onLine){$('playerMessage').textContent=tx('deviceOffline');return;}
-    const delay=Math.min(60000,1000*2**Math.min(reconnectAttempts,6));
+    const baseDelay=Math.min(60000,1000*2**Math.min(reconnectAttempts,6));
+    // Spread listeners across the retry window to avoid synchronized reconnect bursts.
+    const delay=Math.floor(baseDelay*(0.5+Math.random()*0.5));
     reconnectAttempts+=1;
     $('playerMessage').textContent=tx('streamReconnecting');
     reconnectTimer=window.setTimeout(async()=>{

@@ -33,3 +33,9 @@ test('player pauses retry timers while offline and resumes reconnecting when net
   assert.match(player, /addEventListener\('online',\(\)=>\{if\(wantsPlayback\)\{reconnectAttempts=0;scheduleReconnect\(\);\}/);
   assert.match(player, /deviceOffline/);
 });
+
+
+test('listener reconnect backoff adds equal jitter to avoid synchronized retry bursts', () => {
+  assert.match(player, /const baseDelay=Math\.min\(60000,1000\*2\*\*Math\.min\(reconnectAttempts,6\)\)/);
+  assert.match(player, /const delay=Math\.floor\(baseDelay\*\(0\.5\+Math\.random\(\)\*0\.5\)\)/);
+});
