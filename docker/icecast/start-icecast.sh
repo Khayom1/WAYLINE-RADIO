@@ -16,4 +16,8 @@ sed \
   -e "s/__ICECAST_ADMIN_PASSWORD__/${ICECAST_ADMIN_PASSWORD}/g" \
   /etc/icecast2/icecast.xml.template > /run/icecast.xml
 
+mkdir -p /var/log/icecast2
+touch /var/log/icecast2/access.log /var/log/icecast2/error.log
+chown -R icecast2:icecast /var/log/icecast2
+tail -F /var/log/icecast2/error.log >&2 &
 exec icecast2 -c /run/icecast.xml
