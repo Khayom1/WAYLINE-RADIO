@@ -130,8 +130,10 @@ if (!SOURCE_PASSWORD) {
   console.error('ICECAST_SOURCE_PASSWORD is required for the broadcaster.');
   process.exit(1);
 }
-await tick();
-timer = setInterval(tick, POLL_MS);
+// Register shutdown handlers before the first asynchronous poll. Docker may
+// send SIGTERM while the initial database/FFmpeg reconciliation is still running.
 process.on('SIGTERM', handleShutdown);
 process.on('SIGINT', handleShutdown);
+await tick();
+timer = setInterval(tick, POLL_MS);
 console.log('WAYLINE broadcaster active; poll interval', POLL_MS, 'ms');
