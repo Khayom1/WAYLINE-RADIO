@@ -7,7 +7,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /public/stations` — active public stations, stream type and live status.
 - `GET /public/stations/:slug` — one active station.
 - `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived, including available TTS languages.
-- `GET|HEAD /public/announcements/:id/audio/:language` — streams a generated announcement MP3 for `tg`, `ru` or `en` when the announcement is public and due.
+- `GET|HEAD /public/announcements/:id/audio/:language` — streams a generated announcement MP3 for `tg`, `ru` or `en` when the announcement is public and due. Supports one byte range (`Range: bytes=start-end`, `bytes=start-` or `bytes=-suffix`): valid ranges return `206 Partial Content` with `Content-Range` and `Accept-Ranges`; unsatisfiable or multi-range requests return `416`; `HEAD` returns the corresponding headers without a body.
 - `GET /stream/:slug` — proxied live audio from the private Icecast mount.
 
 ## Authentication

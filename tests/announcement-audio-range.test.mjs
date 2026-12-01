@@ -37,3 +37,13 @@ test('public announcement audio advertises and serves single byte ranges', () =>
   assert.match(server, /writeHead\(range\?206:200,headers\)/);
   assert.match(server, /createReadStream\(file,\{start,end\}\)/);
 });
+
+const apiDocs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
+
+test('API documentation describes byte-range playback responses', () => {
+  assert.match(apiDocs, /Range: bytes=start-end/);
+  assert.match(apiDocs, /206 Partial Content/);
+  assert.match(apiDocs, /Content-Range/);
+  assert.match(apiDocs, /416/);
+  assert.match(apiDocs, /HEAD/);
+});
