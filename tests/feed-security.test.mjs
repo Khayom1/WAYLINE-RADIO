@@ -114,3 +114,35 @@ test('non-success feed responses are destroyed instead of drained without a boun
     https.get = originalGet;
   }
 });
+
+test('truncated feed responses fail immediately when the response closes before completion', async () => {
+  const https = (await import('node:https')).default;
+  const originalGet = https.get;
+  const { EventEmitter } = await import('node:events');
+  const response = new EventEmitter();
+  response.statusCode = 200;
+  response.headers = {};
+  response.complete = false;
+  response.destroy = () => response;
+  const request = new EventEmitter();
+  request.setTimeout = () => {};
+  request.destroy = () => {};
+  https.get = (_url, _options, callback) => {
+    queueMicrotask(() => {
+      callback(response);
+      response.emit('close');
+    });
+    return request;
+  };
+  try {
+    await assert.rejects(
+      downloadPinnedHttps('https://feeds.example.org/rss', {
+        timeoutMs: 5000,
+        lookup: async () => [{ address: '8.8.8.8', family: 4 }]
+      }),
+      /Feed response ended before completion/
+    );
+  } finally {
+    https.get = originalGet;
+  }
+});

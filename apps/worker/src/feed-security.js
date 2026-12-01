@@ -133,6 +133,10 @@ export async function downloadPinnedHttps(value, options = {}) {
         chunks.push(chunk);
       });
       response.once('end', () => finish(null, Buffer.concat(chunks, total)));
+      response.once('aborted', () => finish(new Error('Feed response was aborted.')));
+      response.once('close', () => {
+        if (!response.complete) finish(new Error('Feed response ended before completion.'));
+      });
       response.once('error', error => finish(error));
     });
 
