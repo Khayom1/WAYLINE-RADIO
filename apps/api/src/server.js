@@ -37,7 +37,7 @@ async function tenant(req,user){const url=new URL(req.url,'http://local'),id=Str
 async function audit(user,companyId,action,type,id=null){await pool.query('INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,$3,$4,$5)',[user.id,companyId,action,type,id]);}
 async function staticFile(req,res,path){
  if(!['GET','HEAD'].includes(req.method)){res.setHeader('allow','GET, HEAD');return fail(res,405,'Method not allowed.');}
- const rel=path==='/'?'index.html':path==='/admin'||path==='/admin/'?'admin.html':path.replace(/^[/]+/,'')),target=resolve(WEB,rel);
+ const rel=path==='/'?'index.html':path==='/admin'||path==='/admin/'?'admin.html':path.replace(/^[/]+/,''),target=resolve(WEB,rel);
  if(target!==WEB&&!target.startsWith(WEB+sep))return fail(res,403,'Forbidden');
  try{
   if(!(await stat(target)).isFile())return fail(res,404,'Not found');
