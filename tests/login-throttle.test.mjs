@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LoginThrottle, clientAddress } from '../apps/api/src/login-throttle.js';
+
+test('login attempts are limited within a fixed window and reset after expiry', () => {
+  const limiter = new LoginThrottle({ limit: 3, windowMs: 1000 });
+  assert.equal(limiter.check('198.51.100.1', 0).allowed, true);
+  limiter.recordFailure('198.51.100.1', 0);
+  limiter.recordFailure('198.51.100.1', 100);
+  assert.equal(limiter.check('198.51.100.1', 200).remaining, 1);
+  limiter.recordFailure('198.51.100.1', 300);
+  assert.equal(limiter.check('198.51.100.1', 400).allowed, false);
+  assert.equal(limiter.check('198.51.100.1', 1000).allowed, true);
+});
+
+test('the limiter bounds memory and evicts the oldest active key', () => {
+  const limiter = new LoginThrottle({ limit: 2, windowMs: 1000, maxEntries: 2 });
+  limiter.recordFailure('first', 1);
+  limiter.recordFailure('second', 2);
+  limiter.recordFailure('third', 3);
+  assert.equal(limiter.size, 2);
+  assert.equal(limiter.check('first', 3).allowed, true);
+  assert.equal(limiter.check('third', 3).remaining, 1);
+});
+
+test('forwarded addresses are ignored unless a trusted proxy hop is configured', () => {
+  const request = {
+    socket: { remoteAddress: '172.20.0.4' },
+    headers: { 'x-forwarded-for': '203.0.113.99, 198.51.100.12' }
+  };
+  assert.equal(clientAddress(request), '172.20.0.4');
+  assert.equal(clientAddress(request, 1), '198.51.100.12');
+  assert.equal(clientAddress(request, 2), '203.0.113.99');
+  assert.equal(clientAddress(request, 3), '172.20.0.4');
+});
