@@ -69,11 +69,11 @@ test('collector serializes feed retrieval across replicas with a row-level skip 
   assert.match(source, /withLockedRow\(/);
 });
 
-test('collector prunes old listener analytics sessions at most once per day with bounded retention', async () => {
+test('collector prunes only completed listener sessions at most once per day with bounded retention', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
   assert.match(source, /LISTENER_SESSION_RETENTION_DAYS\|\|90/);
   assert.match(source, /Math\.min\(3650,Math\.max\(1,Math\.floor\(listenerRetentionRaw\)\)\)/);
-  assert.match(source, /DELETE FROM station_listen_sessions WHERE started_at < NOW\(\)-\(\$1::int\*INTERVAL '1 day'\)/);
+  assert.match(source, /DELETE FROM station_listen_sessions WHERE ended_at IS NOT NULL AND ended_at < NOW\(\)-\(\$1::int\*INTERVAL '1 day'\)/);
   assert.match(source, /Date\.now\(\)-lastListenerCleanupAt<24\*60\*60\*1000/);
 });
