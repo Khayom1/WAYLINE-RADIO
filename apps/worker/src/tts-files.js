@@ -5,7 +5,7 @@ import { resolve, sep } from 'node:path';
 const LANGUAGES = ['tg', 'ru', 'en'];
 
 function companyDirectory(value) {
-  return String(value || 'company').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'company';
+  return String(value || 'company').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'company';
 }
 
 export async function createTtsAudioFiles({ outputDir, companySlug, recordId, content, kind, synthesize, shouldStop = () => false, renameFile = rename }) {

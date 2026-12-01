@@ -109,3 +109,19 @@ test('failed TTS publication restores previously generated files for every langu
     assert.equal(await countFiles(outputDir), 3, 'temporary and backup files must be removed');
   });
 });
+
+
+test('long company slugs remain distinct in tenant-scoped TTS storage', async () => {
+  await withTempDirectory(async outputDir => {
+    const prefix = 'a'.repeat(60);
+    const companyA = prefix + '-north';
+    const companyB = prefix + '-south';
+    const options = { outputDir, recordId: id, content: translations, kind: 'announcement', synthesize: async () => Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2045)]) };
+    const first = await createTtsAudioFiles({ ...options, companySlug: companyA });
+    const second = await createTtsAudioFiles({ ...options, companySlug: companyB });
+    assert.notEqual(first.tg, second.tg);
+    assert.ok(first.tg.startsWith(companyA + '/tg/'));
+    assert.ok(second.tg.startsWith(companyB + '/tg/'));
+    assert.equal(await countFiles(outputDir), 6);
+  });
+});
