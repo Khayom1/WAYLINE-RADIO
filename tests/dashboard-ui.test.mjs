@@ -25,3 +25,11 @@ test('local track rights reject impossible expiry dates instead of accepting nor
   assert.match(source, /date\.getUTCFullYear\(\)===year&&date\.getUTCMonth\(\)===month-1&&date\.getUTCDate\(\)===day/);
   assert.match(source, /if\(expiry&&\(!validDateOnly\(expiry\)\|\|expiry<new Date\(\)\.toISOString\(\)\.slice\(0,10\)\)\)/);
 });
+
+
+test('category filtering includes custom categories stored for the selected company', () => {
+  assert.match(source, /function updateCategoryFilter\(\)/);
+  assert.match(source, /state\.tracks\.filter\(t=>\(t\.companyId\|\|t\.company_id\)===selectedCompany\(\)\)/);
+  assert.match(source, /map\(t=>t\.category\|\|t\.category_name\)/);
+  assert.match(source, /updateCategoryFilter\(\);const q=\$\('trackSearch'\)/);
+});
