@@ -17,6 +17,7 @@ import { signSession, verifySession } from './session.js';
 import { slugify } from './slug.js';
 import { isUuid, uuidPathSegment } from './identifier-policy.js';
 import { announcementAudioFile } from './announcement-audio.js';
+import { parseSingleByteRange } from './audio-range.js';
 import { createLiveMountCache } from './live-mount-cache.js';
 
 const ROOT=resolve(fileURLToPath(new URL('../../../',import.meta.url)));
@@ -86,7 +87,29 @@ async function handle(req,res){
  }
  if(req.method==='GET'&&path==='/api/v1/public/stations'){const r=await pool.query('SELECT s.name,s.slug,s.description,s.stream_url,c.name AS company_name,c.slug AS company_slug,c.default_language,c.enabled_languages FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.is_active AND c.is_active ORDER BY c.name'),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase())),stream_url:s.stream_url||('/stream/'+encodeURIComponent(s.slug))}))});}
  if(req.method==='GET'&&path==='/api/v1/public/announcements'){const companySlug=text(url.searchParams.get('company_slug'),80),requestedLimit=Number(url.searchParams.get('limit')||10),limit=Number.isFinite(requestedLimit)?Math.min(30,Math.max(1,Math.floor(requestedLimit))):10;const r=await pool.query("SELECT a.id,a.title_tg,a.body_tg,a.title_ru,a.body_ru,a.title_en,a.body_en,a.audio_files,a.created_at,c.name AS company_name,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE c.is_active AND a.status IN ('approved','scheduled','published') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW()) AND ($2::text IS NULL OR c.slug=$2) ORDER BY COALESCE(a.scheduled_at,a.created_at) DESC LIMIT $1",[limit,companySlug||null]);return json(res,200,{announcements:r.rows.map(a=>{const{audio_files,...announcement}=a;return{...announcement,audio_languages:['tg','ru','en'].filter(language=>typeof audio_files?.[language]==='string')};})});}
- if(['GET','HEAD'].includes(req.method)&&publicAnnouncementAudioMatch&&isUuid(publicAnnouncementAudioMatch[1])){const id=publicAnnouncementAudioMatch[1].toLowerCase(),language=publicAnnouncementAudioMatch[2].toLowerCase(),result=await pool.query("SELECT a.id,a.audio_files,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE a.id=$1 AND c.is_active AND a.status IN ('approved','scheduled','published') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW())",[id]);if(!result.rowCount)return fail(res,404,'Announcement audio not found.');const file=announcementAudioFile(result.rows[0],language,TTS_OUTPUT_DIR);if(!file)return fail(res,404,'Announcement audio not found.');let info;try{info=await stat(file);}catch{return fail(res,404,'Announcement audio not found.');}if(!info.isFile()||info.size<4||info.size>15_000_000)return fail(res,404,'Announcement audio not found.');res.writeHead(200,{'content-type':'audio/mpeg','content-length':String(info.size),'content-disposition':'inline; filename="announcement-'+id+'-'+language+'.mp3"','cache-control':'no-store','x-content-type-options':'nosniff'});if(req.method==='HEAD')return res.end();const audioStream=createReadStream(file);res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});audioStream.on('error',()=>res.destroy()).pipe(res);return;}
+ if(['GET','HEAD'].includes(req.method)&&publicAnnouncementAudioMatch&&isUuid(publicAnnouncementAudioMatch[1])){
+  const id=publicAnnouncementAudioMatch[1].toLowerCase(),language=publicAnnouncementAudioMatch[2].toLowerCase();
+  const result=await pool.query("SELECT a.id,a.audio_files,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE a.id=$1 AND c.is_active AND a.status IN ('approved','scheduled','published') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW())",[id]);
+  if(!result.rowCount)return fail(res,404,'Announcement audio not found.');
+  const file=announcementAudioFile(result.rows[0],language,TTS_OUTPUT_DIR);
+  if(!file)return fail(res,404,'Announcement audio not found.');
+  let info;try{info=await stat(file);}catch{return fail(res,404,'Announcement audio not found.');}
+  if(!info.isFile()||info.size<4||info.size>15_000_000)return fail(res,404,'Announcement audio not found.');
+  const range=parseSingleByteRange(req.headers.range,info.size);
+  if(range?.unsatisfiable){
+   res.writeHead(416,{'content-range':'bytes */'+info.size,'accept-ranges':'bytes','cache-control':'no-store','x-content-type-options':'nosniff'});
+   return res.end();
+  }
+  const start=range?.start??0,end=range?.end??info.size-1;
+  const headers={'content-type':'audio/mpeg','content-length':String(end-start+1),'content-disposition':'inline; filename="announcement-'+id+'-'+language+'.mp3"','cache-control':'no-store','accept-ranges':'bytes','x-content-type-options':'nosniff'};
+  if(range)headers['content-range']='bytes '+start+'-'+end+'/'+info.size;
+  res.writeHead(range?206:200,headers);
+  if(req.method==='HEAD')return res.end();
+  const audioStream=createReadStream(file,{start,end});
+  res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});
+  audioStream.on('error',()=>res.destroy()).pipe(res);
+  return;
+ }
  if(req.method==='GET'&&path.startsWith('/api/v1/public/stations/')){const slug=path.split('/').pop(),r=await pool.query('SELECT s.name,s.slug,s.description,s.stream_url,c.name AS company_name,c.default_language,c.enabled_languages FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!r.rowCount)return fail(res,404,'Station not found.');const s=r.rows[0],live=await liveMounts();return json(res,200,{station:{...s,...streamStatus(s.stream_url,live.has(slug.toLowerCase())),stream_url:s.stream_url||('/stream/'+encodeURIComponent(slug))}});}
  const streamMatch=path.match(/^\/stream\/([a-z0-9][a-z0-9-]{0,79})$/i);if(req.method==='GET'&&streamMatch){const slug=streamMatch[1].toLowerCase(),station=await pool.query('SELECT 1 FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!station.rowCount)return fail(res,404,'Station not found.');const controller=new AbortController(),releaseClientAbort=abortOnClientDisconnect(req,res,controller),timer=setTimeout(()=>controller.abort(),7000);let upstream;try{upstream=await fetch(ICECAST_URL+'/'+encodeURIComponent(slug),{signal:controller.signal,headers:{'accept':'audio/mpeg'}});}catch{releaseClientAbort();if(req.aborted||res.destroyed)return;return fail(res,503,'Radio stream is offline. Add licensed tracks and wait for the broadcaster to connect.');}finally{clearTimeout(timer);}if(res.destroyed){releaseClientAbort();await cancelStreamResponseBody(upstream);return;}if(!upstream.ok||!upstream.body){releaseClientAbort();await cancelStreamResponseBody(upstream);return fail(res,503,'Radio stream is not broadcasting yet.');}res.writeHead(200,{'content-type':upstream.headers.get('content-type')||'audio/mpeg','cache-control':'no-store','icy-name':'WAYLINE RADIO','x-content-type-options':'nosniff'});const audioStream=Readable.fromWeb(upstream.body);res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});audioStream.on('error',()=>res.destroy()).pipe(res);return;}
  if(!path.startsWith('/api/v1/admin/'))return staticFile(req,res,path);
