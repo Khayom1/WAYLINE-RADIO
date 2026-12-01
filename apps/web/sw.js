@@ -8,7 +8,17 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
   }
   await self.skipWaiting();
 })()));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('wayline-radio-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter(key => key.startsWith('wayline-radio-shell-') && key !== CACHE)
+      .map(key => caches.delete(key)));
+  } catch {
+    // Cache cleanup is optional; storage failures must not block activation.
+  }
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin ||

@@ -35,6 +35,7 @@ async function dispatchInstall(cacheOpen) {
   const context = {
     self: {
       addEventListener(name, handler) { handlers[name] = handler; },
+      clients: { claim: async () => {} },
       skipWaiting: async () => { skipWaitingCalls += 1; }
     },
     caches: { open: cacheOpen },
@@ -47,12 +48,28 @@ async function dispatchInstall(cacheOpen) {
   return skipWaitingCalls;
 }
 
+async function dispatchActivate({ keys, deleteCache }) {
+  const handlers = {};
+  let claimCalls = 0;
+  const context = {
+    self: {
+      addEventListener(name, handler) { handlers[name] = handler; },
+      clients: { claim: async () => { claimCalls += 1; } }
+    },
+    caches: { keys, delete: deleteCache },
+    Promise
+  };
+  vm.runInNewContext(source, context);
+  let activationPromise;
+  handlers.activate({ waitUntil(value) { activationPromise = value; } });
+  await activationPromise;
+  return claimCalls;
+}
+
 test('a cache quota failure never replaces a successful network response', async () => {
   const response = await dispatchFetch({
     networkFetch: async () => new Response('fresh network asset', { status: 200 }),
-    cacheOpen: async () => ({
-      put: async () => { throw new Error('QuotaExceededError'); }
-    })
+    cacheOpen: async () => ({ put: async () => { throw new Error('QuotaExceededError'); } })
   });
   assert.equal(response.status, 200);
   assert.equal(await response.text(), 'fresh network asset');
@@ -70,9 +87,7 @@ test('a cache-open failure never replaces a successful network response', async 
 test('offline requests use a cached asset when available', async () => {
   const response = await dispatchFetch({
     networkFetch: async () => { throw new Error('offline'); },
-    cacheOpen: async () => ({
-      match: async () => new Response('cached asset', { status: 200 })
-    })
+    cacheOpen: async () => ({ match: async () => new Response('cached asset', { status: 200 }) })
   });
   assert.equal(response.status, 200);
   assert.equal(await response.text(), 'cached asset');
@@ -93,8 +108,22 @@ test('service worker activates when Cache Storage cannot be opened during instal
 });
 
 test('service worker activates when precaching fails after opening the cache', async () => {
-  const calls = await dispatchInstall(async () => ({
-    addAll: async () => { throw new Error('QuotaExceededError'); }
-  }));
+  const calls = await dispatchInstall(async () => ({ addAll: async () => { throw new Error('QuotaExceededError'); } }));
+  assert.equal(calls, 1);
+});
+
+test('activation claims clients when Cache Storage is unavailable', async () => {
+  const calls = await dispatchActivate({
+    keys: async () => { throw new Error('Storage is unavailable'); },
+    deleteCache: async () => true
+  });
+  assert.equal(calls, 1);
+});
+
+test('activation still claims clients when obsolete-cache deletion fails', async () => {
+  const calls = await dispatchActivate({
+    keys: async () => ['wayline-radio-shell-v2', 'wayline-radio-shell-v3'],
+    deleteCache: async () => { throw new Error('Storage is unavailable'); }
+  });
   assert.equal(calls, 1);
 });
