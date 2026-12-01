@@ -52,7 +52,7 @@
       updatePlayerState();
     }
   }
-  function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();}
+  function clearStation(){selected=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;

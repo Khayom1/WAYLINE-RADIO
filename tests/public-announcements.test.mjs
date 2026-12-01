@@ -18,3 +18,8 @@ test('listener requests announcements for the selected station and filters local
   const setStation = player.slice(player.indexOf('function setStation('), player.indexOf('function applyLang('));
   assert.match(setStation, /loadAnnouncements\(\)/);
 });
+
+test('clearing a missing station also clears its company announcements', () => {
+  const clearStation = player.slice(player.indexOf('function clearStation('), player.indexOf('function updatePlayerState('));
+  assert.match(clearStation, /loadAnnouncements\(\)/);
+});
