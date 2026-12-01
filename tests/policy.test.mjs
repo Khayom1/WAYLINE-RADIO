@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl } from '../apps/api/src/policy.js';
+import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl, normalizeInformationTranslations } from '../apps/api/src/policy.js';
 
 const eligible={is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'CC BY 4.0',audio_file_path:'uploads/4d1f4d12-03d6-4c5f-9d4f-5d9c2c9b11a1.mp3',license_proof_url:'https://licenses.example.org/proof',rights_holder:'Test Label'};
 test('track is eligible only when every rights condition is explicit',()=>{assert.equal(canBroadcastTrack(eligible).allowed,true);});
@@ -82,5 +82,24 @@ test('track URL metadata accepts safe HTTP(S) references and rejects unsafe sche
   assert.equal(isSafeHttpUrl('https://audio.example.org/reference'), true);
   for (const value of ['javascript:alert(1)', 'file:///etc/passwd', 'https://user:secret@audio.example.org/song.mp3', 'not a URL']) {
     assert.equal(isSafeHttpUrl(value), false, value);
+  }
+});
+
+test('information translation updates are trimmed and bounded to feed field limits', () => {
+  const result = normalizeInformationTranslations({
+    title_tg: '  ' + 'T'.repeat(600) + '  ',
+    body_ru: ' ' + 'B'.repeat(6000) + ' ',
+    title_en: ' English title '
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.values.title_tg.length, 500);
+  assert.equal(result.values.body_ru.length, 5000);
+  assert.equal(result.values.title_en, 'English title');
+  assert.equal(result.values.body_tg, null);
+});
+
+test('information translation updates reject non-text values', () => {
+  for (const value of [42, {}, ['text'], true]) {
+    assert.equal(normalizeInformationTranslations({ title_tg: value }).valid, false);
   }
 });

@@ -87,3 +87,22 @@ export function validateFeedUrl(value) {
   url.password = '';
   return { valid: true, url: url.toString() };
 }
+
+export function normalizeInformationTranslations(input) {
+  const values = {};
+  for (const language of ['tg', 'ru', 'en']) {
+    for (const [field, limit] of [['title', 500], ['body', 5000]]) {
+      const key = field + '_' + language;
+      const value = input?.[key];
+      if (value === undefined || value === null) {
+        values[key] = null;
+        continue;
+      }
+      if (typeof value !== 'string') {
+        return { valid: false, reason: 'Translation fields must be text.' };
+      }
+      values[key] = value.trim().slice(0, limit);
+    }
+  }
+  return { valid: true, values };
+}
