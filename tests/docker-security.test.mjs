@@ -39,3 +39,10 @@ test('production image dependency installation disables package lifecycle script
   const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
   assert.match(dockerfile, /npm install --omit=dev --ignore-scripts/);
 });
+
+
+test('deployment instructions use the direct Node admin bootstrap in the hardened read-only container', async () => {
+  const deployment = await readFile(new URL('../docs/DEPLOYMENT.md', import.meta.url), 'utf8');
+  assert.match(deployment, /docker compose exec api node scripts\/create-admin\.mjs/);
+  assert.match(deployment, /read-only root filesystems/);
+});

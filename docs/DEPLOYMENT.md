@@ -18,7 +18,7 @@ The built-in broadcaster currently plays music tracks only. It does not yet inse
 2. Copy `.env.example` to `.env`. Set a real `PUBLIC_DOMAIN`, unique strong PostgreSQL and Icecast passwords, and a random `JWT_SECRET` of at least 32 characters. Use long random hexadecimal passwords for Icecast; the bundled entrypoint deliberately restricts password characters.
 3. Keep `.env` private and outside Git. Restrict SSH and firewall access; do not expose PostgreSQL or the Icecast source/admin interface directly to the public internet.
 4. Start the stack with `docker compose up -d --build`, then check `docker compose ps` and `docker compose logs --tail=100 api icecast broadcaster collector caddy`.
-5. Create the first platform administrator with `docker compose exec api npm run create-admin`. Use a unique email and a strong password. The interactive password prompt is masked. For non-interactive provisioning, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the protected environment.
+5. Create the first platform administrator with `docker compose exec api node scripts/create-admin.mjs`. Use a unique email and a strong password. The interactive password prompt is masked. For non-interactive provisioning, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the protected environment.
 6. Sign in at `https://YOUR_DOMAIN/admin`. Select a company, create a track record, upload an audio file, and complete the rights metadata. The broadcaster accepts only normalized managed MP3 uploads whose rights flags, proof URL and expiry pass the policy checks.
 7. Open the listener at `https://YOUR_DOMAIN/`. Confirm the station reports live, then play it from a separate device/network. Check the stream again after restarting the stack.
 
@@ -38,6 +38,7 @@ TTS is optional. Configure `TTS_API_URL`, `TTS_API_KEY`, `TTS_MODEL` and the thr
 
 ## Operations
 
+- The API, broadcaster and collector run with read-only root filesystems, all Linux capabilities dropped and `no-new-privileges`; their writable paths are limited to the required media/TTS volumes and declared tmpfs mounts. The API reads `wayline_tts` and the broadcaster reads `wayline_media` through read-only mounts.
 - Back up PostgreSQL and the `wayline_media` and `wayline_tts` volumes. Test restore procedures, not only backup creation.
 - Monitor API, collector, broadcaster, Icecast and Caddy logs. The API, collector and broadcaster have explicit Docker shutdown grace periods so long-lived streams, in-flight feed/TTS work and FFmpeg child processes can close cleanly.
 - Check disk space, CPU, memory, TLS certificate renewal and stream availability.
