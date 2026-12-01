@@ -196,7 +196,7 @@ async function editStation(id){
  if(!name.trim()){toast('Station name is required.');return;}
  const isActive=activeText==='YES';
  try{
-  if(remote)await api('/api/v1/admin/stations/'+id,'PATCH',{name,description,is_active:isActive});
+  if(remote)await api('/api/v1/admin/stations/'+id,'PATCH',{row_version:station.row_version,name,description,is_active:isActive});
   else Object.assign(station,{name:name.trim(),description:description.trim(),isActive});
   if(remote)await refreshRemote();else save();
   toast('Station details updated');

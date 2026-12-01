@@ -172,8 +172,26 @@ async function handle(req,res){
  return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:activeListeners.count(station.id)})),daily:daily.rows});
 }
 if(req.method==='GET'&&path==='/api/v1/admin/dashboard'){const q=await Promise.all([pool.query('SELECT count(*)::int n FROM tracks WHERE company_id=$1 AND is_active',[companyId]),pool.query('SELECT count(*)::int n FROM information_sources WHERE company_id=$1 AND is_enabled',[companyId]),pool.query("SELECT count(*)::int n FROM information_items WHERE company_id=$1 AND status='pending'",[companyId]),pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId])]);return json(res,200,{tracks:q[0].rows[0].n,sources:q[1].rows[0].n,pending_information:q[2].rows[0].n,station:q[3].rows[0]||null});}
- if(req.method==='GET'&&path==='/api/v1/admin/stations'){const r=await pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId]),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase()))}))});}
- if(req.method==='PATCH'&&pathStationId){const id=pathStationId,d=await bodyJson(req),stationName=normalizeStationName(d.name),description=normalizeStationDescription(d.description);if(!stationName.valid)return fail(res,400,stationName.reason);if(!description.valid)return fail(res,400,description.reason);if(d.stream_url!==undefined&&d.stream_url!==null&&d.stream_url!==''){const stream=validateFeedUrl(d.stream_url);if(!stream.valid)return fail(res,400,'External stream must use a public HTTPS URL without credentials.');d.stream_url=stream.url;}if(d.is_active!==undefined&&typeof d.is_active!=='boolean')return fail(res,400,'is_active must be a boolean.');const r=await pool.query('UPDATE stations SET name=COALESCE($1,name),description=COALESCE($2,description),stream_url=CASE WHEN $3 THEN $4 ELSE stream_url END,is_active=COALESCE($5,is_active) WHERE id=$6 AND company_id=$7 RETURNING *',[stationName.value,description.value,d.stream_url!==undefined,d.stream_url===''?null:(d.stream_url?text(d.stream_url,1000):null),d.is_active??null,id,companyId]);if(!r.rowCount)return fail(res,404,'Station not found.');await audit(user,companyId,'station.updated','station',id);return json(res,200,{station:r.rows[0]});}
+ if(req.method==='GET'&&path==='/api/v1/admin/stations'){const r=await pool.query('SELECT *,xmin::text AS row_version FROM stations WHERE company_id=$1',[companyId]),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase()))}))});}
+ if(req.method==='PATCH'&&pathStationId){
+ const id=pathStationId,d=await bodyJson(req),stationName=normalizeStationName(d.name),description=normalizeStationDescription(d.description);
+ if(!stationName.valid)return fail(res,400,stationName.reason);
+ if(!description.valid)return fail(res,400,description.reason);
+ if(d.stream_url!==undefined&&d.stream_url!==null&&d.stream_url!==''){
+  const stream=validateFeedUrl(d.stream_url);
+  if(!stream.valid)return fail(res,400,'External stream must use a public HTTPS URL without credentials.');
+  d.stream_url=stream.url;
+ }
+ if(d.is_active!==undefined&&typeof d.is_active!=='boolean')return fail(res,400,'is_active must be a boolean.');
+ const existing=await pool.query('SELECT xmin::text AS row_version FROM stations WHERE id=$1 AND company_id=$2',[id,companyId]);
+ if(!existing.rowCount)return fail(res,404,'Station not found.');
+ const expectedVersion=String(existing.rows[0].row_version);
+ if(d.row_version!==undefined&&String(d.row_version)!==expectedVersion)return fail(res,409,'Station changed since it was loaded. Reload and try again.');
+ const updated=await pool.query('UPDATE stations SET name=COALESCE($1,name),description=COALESCE($2,description),stream_url=CASE WHEN $3 THEN $4 ELSE stream_url END,is_active=COALESCE($5,is_active) WHERE id=$6 AND company_id=$7 AND xmin::text=$8 RETURNING *,xmin::text AS row_version',[stationName.value,description.value,d.stream_url!==undefined,d.stream_url===''?null:(d.stream_url?text(d.stream_url,1000):null),d.is_active??null,id,companyId,expectedVersion]);
+ if(!updated.rowCount)return fail(res,409,'Station changed while this edit was being saved. Reload and try again.');
+ await audit(user,companyId,'station.updated','station',id);
+ return json(res,200,{station:updated.rows[0]});
+}
  if(req.method==='GET'&&path==='/api/v1/admin/tracks'){
  const r=await pool.query('SELECT t.*,t.xmin::text AS row_version,c.name AS category_name,(t.license_verified AND t.commercial_allowed AND t.streaming_allowed AND (t.license_expires_at IS NULL OR t.license_expires_at>=CURRENT_DATE)) AS broadcast_eligible FROM tracks t LEFT JOIN categories c ON c.id=t.category_id WHERE t.company_id=$1 AND t.is_active ORDER BY t.created_at DESC',[companyId]);
  return json(res,200,{tracks:r.rows.map(t=>({...t,broadcast_eligible:canBroadcastTrack(t).allowed,has_audio_file:Boolean(t.audio_file_path)}))});
