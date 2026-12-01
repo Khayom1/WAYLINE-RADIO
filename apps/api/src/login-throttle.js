@@ -43,10 +43,12 @@ export class LoginThrottle {
   }
 
   trim() {
-    if (this.entries.size <= this.maxEntries) return;
-    const oldest = [...this.entries.entries()].sort((a, b) => a[1].since - b[1].since);
-    for (let index = 0; this.entries.size > this.maxEntries && index < oldest.length; index += 1) {
-      this.entries.delete(oldest[index][0]);
+    // Map iteration order is insertion order. prune() removes expired entries,
+    // and a new window re-inserts its key at the tail, so FIFO eviction is exact.
+    while (this.entries.size > this.maxEntries) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
     }
   }
 

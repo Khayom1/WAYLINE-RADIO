@@ -23,6 +23,18 @@ test('the limiter bounds memory and evicts the oldest active key', () => {
   assert.equal(limiter.check('third', 3).remaining, 1);
 });
 
+test('expired keys are reinserted as newest before FIFO eviction', () => {
+  const limiter = new LoginThrottle({ limit: 3, windowMs: 1000, maxEntries: 2 });
+  limiter.recordFailure('first', 0);
+  limiter.recordFailure('second', 500);
+  limiter.recordFailure('first', 1000);
+  limiter.recordFailure('third', 1001);
+  assert.equal(limiter.size, 2);
+  assert.equal(limiter.check('second', 1001).remaining, 3);
+  assert.equal(limiter.check('first', 1001).remaining, 2);
+  assert.equal(limiter.check('third', 1001).remaining, 2);
+});
+
 test('forwarded addresses are ignored unless a trusted proxy hop is configured', () => {
   const request = {
     socket: { remoteAddress: '172.20.0.4' },
