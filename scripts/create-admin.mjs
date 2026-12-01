@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { hashPassword } from '../apps/api/src/password.js';
+import { readHiddenInput } from './secret-prompt.mjs';
 import { Pool } from 'pg';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
@@ -21,10 +22,8 @@ let client;
 
 try {
   const email = (await ask('ADMIN_EMAIL', 'Admin email: ')).trim().toLowerCase();
-  const password = await ask('ADMIN_PASSWORD', 'Password (minimum 12 characters): ');
   const role = (await ask('ADMIN_ROLE', 'Role [platform_admin/company_admin] (default platform_admin): ', 'platform_admin')).trim() || 'platform_admin';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Invalid email.');
-  if (password.length < 12) throw new Error('Password must contain at least 12 characters.');
   if (!['platform_admin', 'company_admin'].includes(role)) throw new Error('Invalid role.');
 
   let companyId = null;
@@ -34,6 +33,14 @@ try {
     if (!company.rowCount) throw new Error('Company not found. Create it first or use platform_admin.');
     companyId = company.rows[0].id;
   }
+
+  let password;
+  if (process.env.ADMIN_PASSWORD !== undefined) password = process.env.ADMIN_PASSWORD;
+  else {
+    rl?.close();
+    password = await readHiddenInput(input, output, 'Admin password (minimum 12 characters): ');
+  }
+  if (password.length < 12) throw new Error('Password must contain at least 12 characters.');
 
   const hash = hashPassword(password);
   client = await db.connect();
