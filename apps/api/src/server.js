@@ -3,7 +3,6 @@ import { Readable } from 'node:stream';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { canBroadcastTrack, isValidDateOnly, isValidIsoTimestamp, validateFeedUrl } from './policy.js';
 import { storeAudio } from './media.js';
@@ -12,6 +11,7 @@ import { LoginThrottle, clientAddress, retryAfterSeconds } from './login-throttl
 import { verifyPassword } from './password.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 import { streamStatus } from './stream-policy.js';
+import { signSession, verifySession } from './session.js';
 
 const ROOT=resolve(fileURLToPath(new URL('../../../',import.meta.url)));
 const WEB=resolve(ROOT,'apps/web');
@@ -26,8 +26,8 @@ async function liveMounts(){try{const response=await fetch(ICECAST_URL+'/status-
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));}
 function fail(res,status,message){json(res,status,{error:message});}
 function slugify(v){return String(v).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||'company';}
-function sign(payload){const body=Buffer.from(JSON.stringify(payload)).toString('base64url');return body+'.'+createHmac('sha256',JWT_SECRET).update(body).digest('base64url');}
-function verify(token){if(JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');const [body,sig]=String(token||'').split('.');if(!body||!sig)throw new Error('Invalid token.');const expected=createHmac('sha256',JWT_SECRET).update(body).digest(),actual=Buffer.from(sig,'base64url');if(actual.length!==expected.length||!timingSafeEqual(actual,expected))throw new Error('Invalid token.');const payload=JSON.parse(Buffer.from(body,'base64url').toString());if(!payload.exp||payload.exp<Math.floor(Date.now()/1000))throw new Error('Session expired.');return payload;}
+function sign(payload){return signSession(payload,JWT_SECRET);}
+function verify(token){return verifySession(token,JWT_SECRET);}
 
 async function bodyJson(req){const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>1_000_000)throw Object.assign(new Error('Request body too large.'),{status:413});chunks.push(chunk);}if(!bytes)return{};try{const value=JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Expected a JSON object.');return value;}catch{throw Object.assign(new Error('Invalid JSON object.'),{status:400});}}
 const text=(v,n=5000)=>String(v??'').trim().slice(0,n);
