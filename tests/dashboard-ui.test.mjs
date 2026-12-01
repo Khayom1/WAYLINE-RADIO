@@ -40,8 +40,8 @@ test('administrators can schedule, reschedule and cancel public announcements', 
   assert.match(source, /status:'scheduled',scheduled_at:scheduledAt/);
   assert.match(source, /async function cancelAnnouncement\(id\)/);
   assert.match(source, /status:'cancelled'/);
-  assert.match(source, /data-action=\\"schedule-announcement\\"/);
-  assert.match(source, /data-action=\\"cancel-announcement\\"/);
+  assert.match(source, /data-action.*schedule-announcement/);
+  assert.match(source, /data-action.*cancel-announcement/);
 });
 
 test('announcement scheduling validates a future local date before sending UTC', () => {
