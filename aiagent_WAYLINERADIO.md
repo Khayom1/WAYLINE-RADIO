@@ -107,7 +107,7 @@ _Move completed entries here without deleting their technical handoff informatio
 - **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
 - **Run/session ID:** e8cdceca-54c0-8325-bb36-2f1300d35592
 - **Started at (UTC):** 2026-12-02T04:31:55.504607Z
-- **Last updated (UTC):** 2026-12-02T04:59:26Z
+- **Last updated (UTC):** 2026-12-02T05:13:54.489Z
 - **Status:** in_progress — multi-replica ownership and PostgreSQL outage recovery are on main; FFmpeg progress supervision/watchdog is the active hardening pass.
 - **Objective:** prevent duplicate Icecast publishers across broadcaster replicas, recover safely from FFmpeg or PostgreSQL failures, and detect a stalled-but-still-running FFmpeg process before it silently holds a dead live mount.
 - **Completed workstreams:** session advisory-lock manager with one dedicated PostgreSQL session shared across station locks; ownership acquisition before playlist writes and FFmpeg start; lock-session verification and stop-on-session-loss; graceful lock release; two-replica exclusion smoke test; child termination confirmation before lock release; bounded retry while a child remains alive; Docker smoke for PostgreSQL stop/restart and single-owner stream recovery.

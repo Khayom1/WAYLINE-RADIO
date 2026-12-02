@@ -4,7 +4,7 @@ import {
   DEFAULT_FFMPEG_PROGRESS_TIMEOUT_MS,
   createFfmpegProgressMonitor,
   createFfmpegProgressParser
-} from '../apps/worker/src/ffmpeg-progress.js';
+} from './ffmpeg-progress.js';
 
 function fakeClock() {
   let current = 0;
