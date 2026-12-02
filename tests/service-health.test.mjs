@@ -7,7 +7,7 @@ const compose = await readFile(new URL('../docker-compose.yml', import.meta.url)
 const docs = await readFile(new URL('../docs/API.md', import.meta.url), 'utf8');
 
 test('API health remains ready when PostgreSQL is connected even if Icecast is offline', () => {
-  assert.match(server, /await pool\.query\('SELECT 1'\);let icecast='unavailable'/);
+  assert.match(server, /await pool\.query\('SELECT 1'\);\s*let icecast='unavailable'/);
   assert.match(server, /worker_heartbeats WHERE worker_name=ANY\(\$1::text\[\]\)/);
   assert.match(server, /workers_ready=workers\.collector\.status==='healthy'&&workers\.broadcaster\.status==='healthy'/);
   assert.match(server, /streaming_ready:icecast==='connected',workers,workers_ready/);
@@ -25,5 +25,5 @@ test('health endpoint documentation distinguishes API readiness from streaming r
   assert.match(docs, /HTTP 200 when the database is ready/);
   assert.match(docs, /streaming_ready/);
   assert.match(docs, /workers_ready/);
-  assert.match(docs, /90-second heartbeat freshness/);
+  assert.match(docs, /worker freshness is 90 seconds/);
 });

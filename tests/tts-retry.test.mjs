@@ -11,8 +11,8 @@ test('collector retries failed information and due announcements with persistent
   assert.match(collector, /i\.tts_retry_at IS NULL OR i\.tts_retry_at<=NOW\(\)/);
   assert.match(collector, /a\.status IN \('approved','scheduled'\)/);
   assert.match(collector, /a\.audio_files='\{\}'::jsonb/);
-  assert.match(collector, /failTtsRecord\(pool, 'info'/);
-  assert.match(collector, /failTtsRecord\(pool, 'announcement'/);
+  assert.match(collector, /claimTtsRecord\(pool, kind/);
+  assert.match(collector, /failTtsRecord\(pool, kind/);
   assert.match(ttsClaim, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
   assert.match(ttsClaim, /tts_claim_token=NULL,tts_claimed_at=NULL/);
   assert.match(collector, /mapWithConcurrency\(queue, ttsConcurrency, processTtsCandidate\)/);
@@ -36,8 +36,8 @@ test('database migration persists retry counters, timestamps, errors and lookup 
 
 
 test('future scheduled announcements are synthesized before their publication time', () => {
-  const queryStart = collector.indexOf('const announcements = await pool.query(');
-  const queryEnd = collector.indexOf('for (const candidate of announcements.rows)', queryStart);
+  const queryStart = collector.indexOf('const [information, announcements] = await Promise.all([');
+  const queryEnd = collector.indexOf('const queue = [];', queryStart);
   assert.notEqual(queryStart, -1);
   assert.notEqual(queryEnd, -1);
   const query = collector.slice(queryStart, queryEnd);
