@@ -14,7 +14,7 @@ test('information updates compare the selected row version before saving', () =>
 
 test('announcement updates reject stale edits instead of overwriting newer content', () => {
   assert.match(server, /SELECT \*,xmin::text AS row_version FROM announcements WHERE id=\$1 AND company_id=\$2/);
-  assert.match(server, /WHERE id=\$11 AND company_id=\$12 AND xmin::text=\$13 RETURNING \*/);
+  assert.match(server, /WHERE id=\$10 AND company_id=\$11 AND xmin::text=\$12 RETURNING \*/);
   assert.match(server, /Announcement changed while this update was being saved/);
 });
 

@@ -17,7 +17,7 @@ test('announcement expiry is persisted with a database constraint and lookup ind
 test('create and update validate expiry after now and scheduled publication', () => {
   assert.match(api, /expiresAt=d\.expires_at\|\|null/);
   assert.match(api, /expires_at must be an ISO-8601 timestamp with timezone/);
-  assert.match(api, /expires_at=CASE WHEN \$16 THEN \$17::timestamptz ELSE expires_at END/);
+  assert.match(api, /expires_at=CASE WHEN \$15 THEN \$16::timestamptz ELSE expires_at END/);
   assert.match(api, /expires_at must be later than the current time and scheduled publication time/);
 });
 

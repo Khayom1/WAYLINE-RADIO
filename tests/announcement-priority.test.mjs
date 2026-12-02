@@ -17,7 +17,7 @@ test('announcement priority is bounded in PostgreSQL and validated on create and
 
 test('priority changes preserve existing TTS files and retry state', () => {
   assert.match(api, /rebuildTts=hasTranslations/);
-  assert.match(api, /audio_files=CASE WHEN \$15 THEN '\{\}'::jsonb ELSE audio_files END/);
+  assert.match(api, /audio_files=CASE WHEN \$14 THEN '\{\}'::jsonb ELSE audio_files END/);
   assert.match(api, /announcement\.priority_updated/);
 });
 
