@@ -56,16 +56,21 @@ test('a failed row-lock operation rolls back and releases the client', async () 
 test('collector claims TTS work with expiring leases and performs provider calls outside row-lock transactions', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
-  const start = source.indexOf('async function processApprovedAudio()');
-  const end = source.indexOf('let busy=false', start);
+  const start = source.indexOf('async function processTtsCandidate(');
+  const end = source.indexOf('async function processApprovedAudio()', start);
   const process = source.slice(start, end);
-  assert.match(process, /claimTtsRecord\(pool, 'info'/);
-  assert.match(process, /claimTtsRecord\(pool, 'announcement'/);
+  assert.match(process, /claimTtsRecord\(pool, kind, id\)/);
   assert.match(process, /completeTtsRecord/);
   assert.match(process, /failTtsRecord/);
   assert.match(process, /releaseTtsClaim/);
   assert.doesNotMatch(process, /withLockedRow|FOR UPDATE/);
-  assert.match(process, /tts_claimed_at<NOW\(\)-\(\$1::int\*INTERVAL '1 millisecond'\)/);
+  const queueStart = source.indexOf('async function processApprovedAudio()');
+  const queueEnd = source.indexOf('let busy=false', queueStart);
+  const queue = source.slice(queueStart, queueEnd);
+  assert.match(queue, /tts_claimed_at<NOW\(\)-\(\$1::int\*INTERVAL '1 millisecond'\)/);
+  assert.match(queue, /queue\.push\(\{ kind: 'info'/);
+  assert.match(queue, /queue\.push\(\{ kind: 'announcement'/);
+  assert.match(queue, /mapWithConcurrency\(queue, ttsConcurrency, processTtsCandidate\)/);
 });
 
 test('collector serializes feed retrieval across replicas with a row-level skip lock', async () => {
