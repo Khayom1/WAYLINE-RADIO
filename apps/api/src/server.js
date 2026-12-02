@@ -264,6 +264,7 @@ async function handle(req,res){
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   await client.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE',[companyId]);
    const current=await client.query('SELECT role FROM company_memberships WHERE user_id=$1 AND company_id=$2 FOR UPDATE',[pathMemberId,companyId]);
    if(!current.rowCount){await client.query('ROLLBACK');return fail(res,404,'Company member not found.');}
    if(current.rows[0].role==='company_admin'&&role!=='company_admin'){
@@ -282,6 +283,7 @@ async function handle(req,res){
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   await client.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE',[companyId]);
    const current=await client.query('SELECT role FROM company_memberships WHERE user_id=$1 AND company_id=$2 FOR UPDATE',[pathMemberId,companyId]);
    if(!current.rowCount){await client.query('ROLLBACK');return fail(res,404,'Company member not found.');}
    if(current.rows[0].role==='company_admin'){
