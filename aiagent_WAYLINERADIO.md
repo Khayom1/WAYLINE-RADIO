@@ -49,7 +49,24 @@ Copy this template for each new agent/run. Keep one distinct entry per run; do n
 
 ## Active agent runs
 
-_No agent run has registered in this document yet. The first agent must add its entry here before implementation._
+### GPT-6 WAYLINE Deep Builder — 3a455dec-2dcc-8323-958a-72972bf3a67d
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for this scheduled WAYLINE-RADIO run.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main.
+- **Run/session ID:** 3a455dec-2dcc-8323-958a-72972bf3a67d
+- **Started at (UTC):** 2026-12-02T02:34:09Z
+- **Last updated (UTC):** 2026-12-02T02:51:10Z
+- **Status:** in_progress — replacement CI validation required.
+- **Objective:** complete company team/invitation management, operator TTS recovery, and company-scoped audit history.
+- **Workstreams:** 256-bit single-use invitations and member-role controls; multilingual invitation acceptance; bounded/audited manual TTS retry; indexed company audit API and Admin activity page.
+- **Main HEAD at run start:** a1f9b2e04afefc1cf57e62d220f2b4e2763dce65
+- **Commits created by this agent on main (full SHAs):** 492b5c3a1170338b2ad45f33aba3e8bf0bd28600; 937390bb496ca78e4a4b1f8c4a97f2a54a2ee214; 5791ebc629576c90f7c0e7e2490e6355646eb98c; 1046068d10bfcea4f228965a4112cea29f1de8d1; 0b84dabf6287ec25efcafe5215a168df27c80837; 0a1c63aab184951e81e9ffeb73ec41fb4e31967b; 65bb90a358f60378c1ceb6dbada8b7318c346ec0; eb11f972b3fde213dfed0ee19ec368e0d3617e5e; a774eff9d32ede7c73fd363ce4d93191c6c8375f; 3b41c373c86b7d2bc1a73292ab36df3942960163; 5be5c2ffa3edd226b0a7a6148dbae84bcea98e0f; d168e19cf4f71e42f0a77979bf3876a2bc046ce2; 28ff8ea8c33a845cf6f56a807f0b7c5a5e3e3e44; 22f39ca85ed1916764860b026209960b62441007; b4969620cb1f19c0ab3ed83fdb3f566a74258697; 8b5732219acace9df65d592a69180cb8cb37fce8.
+- **Concurrent commit not counted:** a5494131230d9946926a4f6a5f772fbaf3a21562 added the shared agent coordination register; it was authored by a separate run and preserved.
+- **Validation:** Node.js 22/24 each had one failing stale assertion in tests/dashboard-ui.test.mjs (expected 7, actual 8); other unit/policy tests passed. Docker smoke reached invitation, role and last-admin tests successfully, then failed while PATCHing an approved announcement. PostgreSQL reported `inconsistent types deduced for parameter $1` because the query reused the enum status parameter in a text `IN` expression. Follow-up b4969620 separates publication state into parameter $18. Follow-up 8b573221 updates the expected refresh count to 8 and asserts the audit-log fetch. CodeQL for the 22f39ca batch was cancelled by a concurrent main push; a CodeQL run for the concurrent a549 commit was still in progress at last inspection.
+- **Local validation limitation:** no local repository checkout/runtime was available; validation is through GitHub Actions. Do not claim the follow-up passed until replacement Node.js 22, Node.js 24, Docker smoke and CodeQL checks finish.
+- **Next actions:** push the focused follow-up batch after re-fetching main; inspect replacement job logs; fix any additional concrete failure; do not make unrelated changes while validation is running.
+- **Handoff:** retain the 14-commit product batch and both focused CI follow-ups. The invitation and role-boundary smoke checks passed before the Docker announcement PATCH failure. The manual TTS retry and audit-trail smoke checks have not yet been reached because the script stopped at that PATCH failure.
+
 
 ## Completed run handoffs
 
