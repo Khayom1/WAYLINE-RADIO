@@ -139,14 +139,14 @@ _Move completed entries here without deleting their technical handoff informatio
 - **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
 - **Run/session ID:** 73d05c1a-0dc0-8330-969e-26a9b6160e27
 - **Started at (UTC):** 2026-12-02T05:26:18.174259Z
-- **Last updated (UTC):** 2026-12-02T05:26:18Z
-- **Status:** in_progress — registered; implementation not yet started.
-- **Objective:** harden managed audio upload subprocess lifecycle so FFmpeg/ffprobe timeouts do not release upload capacity or remove temporary files before the child process has actually closed.
-- **Active workstream:** bounded child-process lifecycle, timeout/termination confirmation, stdout/stderr limits, cleanup ordering, and regression coverage for managed audio upload.
-- **Files / areas owned for this run:** `apps/api/src/media.js`; `tests/media.test.mjs`; `docs/SECURITY.md` only for the resulting operational/security contract. No ownership of `apps/api/src/server.js`, invitations, TTS retry, audit pagination, listener/PWA files, worker broadcaster files, or existing active agent scopes.
+- **Last updated (UTC):** 2026-12-02T05:30:37Z
+- **Status:** in_progress — scope revised before repository source edits.
+- **Objective:** harden login-attempt throttling so expired buckets are reinserted at the newest FIFO position before bounded-memory eviction, preventing recently active clients from losing their rate-limit state.
+- **Active workstream:** deterministic regression coverage for expiration/prune timing, FIFO ordering, bounded map capacity, proxy-hop parsing and login-body failure accounting; correct the stale Map-order assumption in the limiter.
+- **Files / areas owned for this run:** `apps/api/src/login-throttle.js`; `tests/login-throttle.test.mjs`. No ownership of `apps/api/src/server.js`, invitation/TTS/audit modules, media upload files, listener/PWA files, worker broadcaster files, or other active agent scopes.
 - **Main HEAD at start:** `f94d070db424bc85c82e2231961e7bfd9d564d22`.
-- **Commits created by this agent:** none yet.
-- **Validation:** not run yet. Planned focused media tests, full `npm run check`, full `npm test`, Docker smoke and CodeQL; record exact remote workflow links after execution.
-- **Failures / blockers:** no implementation failure known. No local checkout/runtime has yet been established; will attempt to obtain a read-only source snapshot for local validation. Existing Node.js CI failures and active ownership in the announcement/invitation workstream are outside this run's files and must not be modified.
-- **Next actions:** implement only after this registration is committed; inspect process termination semantics and tests; perform focused and full validation; re-fetch latest main and this file before every coordination update and main ref update.
-- **Handoff / coordination notes:** media upload code was not listed in the active ownership entries inspected at run start. The concrete suspected race is that timeout handlers currently reject immediately after `SIGKILL`, allowing `activeUploads` to decrement and cleanup to run before the child emits `close`. Verify this with deterministic child-process tests before claiming a fix.
+- **Commits created by this agent:** `1d7dd4407c8b2d73031042f8c142cbdb39f6c903` — register this run's initial scope. This commit contains coordination documentation only.
+- **Validation:** initial audit found existing focused tests in `tests/login-throttle.test.mjs`; no implementation tests run yet. Full repository and remote validation will be recorded with exact workflow links.
+- **Failures / blockers:** media-upload lifecycle hardening was explored only in an isolated scratch copy and was not applied to the repository because open PR #1 also changes `apps/api/src/media.js`, `tests/media.test.mjs` and `docs/SECURITY.md`; preserve that overlap. Existing announcement/invitation CI ownership remains with the separately registered agent. Local full-repository checkout is not available; the container has Node.js 22 but outbound DNS/network access is unavailable.
+- **Next actions:** implement the non-overlapping login-throttle fix and regression tests; run focused tests and syntax checks; use actual remote CI for full validation; re-fetch latest main and this file before every coordination update and main ref update.
+- **Handoff / coordination notes:** PR #1's changed-file list does not include the login-throttle module or its test, and no active coordination entry claims those paths. A likely edge case exists when an entry expires just after the last periodic prune: replacing its value with `Map.set` does not move its insertion order, so a subsequent trim can evict that recently active key. Add a deterministic test using a 120-second window and the 60-second prune cadence. The abandoned media experiment was only in `/tmp/wayline-audio-work` and has no repository effect.
