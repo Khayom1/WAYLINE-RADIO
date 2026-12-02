@@ -29,9 +29,10 @@ test('listener can cancel automatic reconnect while a managed station is offline
 
 test('player pauses retry timers while offline and resumes reconnecting when network returns', () => {
   assert.match(player, /if\(!navigator\.onLine\)\{\$\('playerMessage'\)\.textContent=tx\('deviceOffline'\);return;\}/);
-  assert.match(player, /addEventListener\('offline',\(\)=>\{clearReconnect\(\);if\(wantsPlayback\)/);
+  assert.match(player, /addEventListener\('offline',\(\)=>\{clearReconnect\(\);pauseAnnouncementPlayback\(\);if\(wantsPlayback\)/);
   assert.match(player, /addEventListener\('online',\(\)=>\{if\(wantsPlayback\)\{reconnectAttempts=0;scheduleReconnect\(\);\}/);
   assert.match(player, /deviceOffline/);
+  assert.match(player, /addEventListener\('online',\(\)=>\{if\(wantsPlayback\)\{reconnectAttempts=0;scheduleReconnect\(\);\}void refreshStationStatus\(\);void loadAnnouncements\(\);void playNextAnnouncement\(\);\}/);
 });
 
 
