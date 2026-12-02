@@ -75,3 +75,12 @@ Editors can assign announcement priority from 0 (normal) to 5 (highest) in the a
 ## Announcement expiry
 
 Editors may set an optional ISO-8601 expiry time for each announcement. Expiry must be later than both the current time and any scheduled publication time. Expired items are withheld from the public feed and audio endpoint, excluded from TTS generation, and filtered again by the listener queue. Clearing expiry restores normal publication rules. Existing announcements remain non-expiring by default.
+
+
+## Multi-replica broadcaster ownership
+
+Every broadcaster replica acquires a PostgreSQL session-level advisory lock for a station mount before it writes the shared playlist or starts FFmpeg. All mounts owned by one replica share one dedicated PostgreSQL session. A competing replica skips mounts it cannot acquire, so two FFmpeg processes cannot intentionally publish to the same station mount. Playlist changes and bounded FFmpeg restarts retain the existing lock.
+
+The lock session is checked on every broadcaster poll. If PostgreSQL reports a broken or ended lock session, that replica stops all of its FFmpeg children before it attempts to acquire ownership again on a later poll. Normal shutdown stops child processes, releases the station locks and then closes the database pool.
+
+Session advisory locks require a session-affine PostgreSQL connection. Do not route the broadcaster's `DATABASE_URL` through a transaction-pooling proxy such as PgBouncer transaction mode; use direct PostgreSQL access or session pooling. Docker Compose can run more than one broadcaster with `docker compose up --scale broadcaster=2 -d broadcaster`; only the replica that owns a station lock publishes its mount.

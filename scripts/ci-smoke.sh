@@ -230,3 +230,29 @@ if [ "$ANALYTICS_OK" -ne 1 ]; then
 fi
 echo "Listener analytics smoke test passed"
 echo "Live Icecast/FFmpeg stream smoke test passed"
+
+
+# A second broadcaster replica must not publish a duplicate source for an owned station.
+docker compose up --scale broadcaster=2 -d broadcaster
+for attempt in $(seq 1 20); do
+  if docker compose logs --no-color broadcaster 2>&1 | grep -q 'Another broadcaster replica owns live mount /cnu-radio'; then
+    break
+  fi
+  sleep 1
+done
+if ! docker compose logs --no-color broadcaster 2>&1 | grep -q 'Another broadcaster replica owns live mount /cnu-radio'; then
+  docker compose logs --no-color broadcaster
+  echo "A second broadcaster replica did not report the held cnu-radio mount" >&2
+  exit 1
+fi
+BROADCASTER_REPLICAS="$(docker compose ps -q broadcaster | wc -l | tr -d ' ')"
+if [ "$BROADCASTER_REPLICAS" != "2" ]; then
+  echo "Expected two running broadcaster replicas, found $BROADCASTER_REPLICAS" >&2
+  exit 1
+fi
+DUPLICATE_STREAM_CODE="$(curl -sS --max-time 3 -o /tmp/wayline-live-stream-after-scale.mp3 -w '%{http_code}' http://127.0.0.1:8080/stream/cnu-radio 2>/dev/null || true)"
+if [ "$DUPLICATE_STREAM_CODE" != "200" ] || [ ! -s /tmp/wayline-live-stream-after-scale.mp3 ]; then
+  echo "The existing station stream failed after scaling the broadcaster" >&2
+  exit 1
+fi
+echo "Two-replica broadcaster lock smoke test passed"
