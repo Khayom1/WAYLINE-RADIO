@@ -48,7 +48,7 @@ test('multiple station locks share one session and are released independently', 
   assert.equal(await manager.acquire('etl-radio'), true);
   assert.equal(pool.calls, 1);
   assert.deepEqual(manager.heldMounts.sort(), ['cnu-radio', 'etl-radio']);
-  assert.match(client.queries[0].sql, /pg_try_advisory_lock\\(hashtextextended\\(\\$1, 0\\)\\)/);
+  assert.ok(client.queries[0].sql.includes('pg_try_advisory_lock(hashtextextended($1, 0))'));
   assert.deepEqual(client.queries[0].parameters, ['wayline-radio:broadcast:cnu-radio']);
   assert.equal(await manager.release('cnu-radio'), true);
   assert.equal(manager.has('cnu-radio'), false);

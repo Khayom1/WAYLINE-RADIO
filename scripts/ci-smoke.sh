@@ -235,17 +235,17 @@ echo "Live Icecast/FFmpeg stream smoke test passed"
 # A second broadcaster replica must not publish a duplicate source for an owned station.
 docker compose up --scale broadcaster=2 -d broadcaster
 for attempt in $(seq 1 20); do
-  if docker compose logs --no-color broadcaster 2>&1 | grep -q 'Another broadcaster replica owns live mount /cnu-radio'; then
+  if docker compose logs --no-color broadcaster 2>&1 | grep -F 'Another broadcaster replica owns live mount /cnu-radio' >/dev/null; then
     break
   fi
   sleep 1
 done
-if ! docker compose logs --no-color broadcaster 2>&1 | grep -q 'Another broadcaster replica owns live mount /cnu-radio'; then
+if ! docker compose logs --no-color broadcaster 2>&1 | grep -F 'Another broadcaster replica owns live mount /cnu-radio' >/dev/null; then
   docker compose logs --no-color broadcaster
   echo "A second broadcaster replica did not report the held cnu-radio mount" >&2
   exit 1
 fi
-BROADCASTER_REPLICAS="$(docker compose ps -q broadcaster | wc -l | tr -d ' ')"
+BROADCASTER_REPLICAS="$(docker compose ps --status running -q broadcaster | wc -l | tr -d ' ')"
 if [ "$BROADCASTER_REPLICAS" != "2" ]; then
   echo "Expected two running broadcaster replicas, found $BROADCASTER_REPLICAS" >&2
   exit 1

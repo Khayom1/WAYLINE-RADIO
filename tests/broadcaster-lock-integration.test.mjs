@@ -14,15 +14,16 @@ test('broadcaster verifies lock-session health before reconciling existing mount
   assert.ok(verify < databaseRead);
 });
 
-test('broadcaster acquires station ownership before writing a playlist or spawning FFmpeg', () => {
+test('broadcaster acquires station ownership before writing a playlist or starting FFmpeg', () => {
   const acquire = broadcaster.indexOf('await lockManager.acquire(slug)');
   const write = broadcaster.indexOf('await writeFile(temporary, ffconcatFile(list)');
-  const spawn = broadcaster.indexOf("const child = spawn('ffmpeg', args");
+  const start = broadcaster.indexOf('startJob(slug, tracks, playlist, signature, restartAttempt);');
   assert.notEqual(acquire, -1);
   assert.notEqual(write, -1);
-  assert.notEqual(spawn, -1);
+  assert.notEqual(start, -1);
   assert.ok(acquire < write);
-  assert.ok(acquire < spawn);
+  assert.ok(write < start);
+  assert.ok(broadcaster.includes("const child = spawn('ffmpeg', args"));
   assert.match(broadcaster, /Another broadcaster replica owns live mount/);
 });
 
@@ -36,10 +37,11 @@ test('lock-session loss stops all local FFmpeg mounts and shutdown releases advi
 test('Docker smoke scales a second broadcaster and verifies it cannot claim the same mount', () => {
   assert.match(smoke, /docker compose up --scale broadcaster=2 -d broadcaster/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
-  assert.match(smoke, /docker compose ps -q broadcaster/);
+  assert.match(smoke, /docker compose ps --status running -q broadcaster/);
+  assert.doesNotMatch(smoke, /docker compose logs --no-color broadcaster 2>&1 \| grep -q/);
 });
 
 test('runbook documents session-affine PostgreSQL requirements for broadcaster replicas', () => {
-  assert.match(runbook, /session-level advisory locks/);
+  assert.match(runbook, /session-level advisory lock/);
   assert.match(runbook, /transaction-pooling/i);
 });
