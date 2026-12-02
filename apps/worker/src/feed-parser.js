@@ -155,7 +155,7 @@ function collectFeedBlocks(source, limit) {
     const opening = match[0].match(/^<(?:item|entry)(?=\s|>)(?:\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?>/i)?.[0];
     const closing = match[0].match(/<\/(?:item|entry)\s*>$/i)?.[0];
     if (!opening || !closing) continue;
-    const contentStart = match.index + opening[0].length;
+    const contentStart = match.index + opening.length;
     const contentEnd = match.index + match[0].length - closing.length;
     blocks.push(source.slice(contentStart, contentEnd));
   }

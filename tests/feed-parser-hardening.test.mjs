@@ -61,3 +61,22 @@ test('bounded extraction returns at most the requested number from large feeds',
   assert.equal(parsed[24].id, '24');
   assert.equal(parsed[24].description, 'Example 24');
 });
+
+
+test('tag-like text inside CDATA and comments cannot shadow real feed fields', () => {
+  const xml = '<rss><item><description><![CDATA[<title>untrusted</title>]]></description>' +
+    '<!-- <title>commented</title> -->' +
+    '<title data-note="a > b">Actual title</title><guid>real-title</guid></item></rss>';
+  const item = parseFeed(xml)[0];
+  assert.equal(item.title, 'Actual title');
+  assert.equal(item.description, 'untrusted');
+});
+
+test('DTD internal subsets with quoted delimiters and comments do not expose fake entries', () => {
+  const xml = '<!DOCTYPE rss [<!-- ] > in a comment -->' +
+    '<!ENTITY fake "a > b <item><title>fake</title></item>">]' +
+    '<rss><item><guid>real-dtd</guid><title>Real entry</title></item></rss>';
+  const items = parseFeed(xml);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'real-dtd');
+});
