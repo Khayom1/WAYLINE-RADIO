@@ -166,3 +166,23 @@ _Move completed entries here without deleting their technical handoff informatio
 - **PR decision:** PR #1 remains open Draft, diverged, unreviewed, with no review submissions or inline threads; not merged. Its changed-file list overlaps media upload files explored in scratch, so that media experiment was abandoned and has no repository effect.
 - **Next actions:** wait for the owner of the announcement-edit workstream to correct the parameter expectation and complete Node.js 22/24 validation; then re-audit main and continue with a non-overlapping substantial workstream.
 - **Handoff / coordination notes:** the defect occurs when a 120-second window expires just after the last 60-second prune. `Map#set` on an existing key updates its value but does not change insertion order; a subsequent max-entry trim could therefore evict the client whose window had just reset. The fix explicitly deletes the expired key before setting the fresh entry. The focused tests and new remote regression pass; the source commit is not counted toward the 31+ validated target while the complete Node matrix is red. Automation peek last reported this run `in_progress` with `completed_at=null`; do not claim the automation record itself has completed. No implementation branch or PR was created.
+
+### GPT-6 WAYLINE Deep Builder — 2b07d38a-9f24-8327-a3d9-b882c62009d3
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
+- **Run/session ID:** 2b07d38a-9f24-8327-a3d9-b882c62009d3.
+- **Started at (UTC):** 2026-12-02T06:25:48.433323Z.
+- **Last updated (UTC):** 2026-12-02T06:27:56Z.
+- **Status:** in_progress — registered before source changes; focused concurrency hardening is being implemented and validated.
+- **Objective:** make worker heartbeat lifecycle safe under concurrent start/stop calls so a worker cannot install duplicate timers or leave a heartbeat active after shutdown begins.
+- **Active workstream:** single-flight startup; shared idempotent shutdown; deterministic regression tests for concurrent starts, concurrent stops, and stop during an unresolved initial heartbeat write.
+- **Files / areas owned for this run:** `apps/worker/src/worker-heartbeat.js`; `tests/worker-heartbeat.test.mjs`. No changes planned to collector, broadcaster, API/server, migrations, invitation/TTS/audit modules, PWA/player, or PR-owned media files.
+- **Main HEAD at start:** `bcb0965c62f7714d1d61e120308f0659c67c9887`.
+- **Recent commits by this agent:** none at registration.
+- **Focused validation:** pending at registration; planned `node --check apps/worker/src/worker-heartbeat.js` and `node --test tests/worker-heartbeat.test.mjs`.
+- **Full validation:** pending; run Node.js 22/24, Docker smoke and CodeQL after the guarded main batch.
+- **Known repository validation state at start:** last full WAYLINE CI run `46817782696` failed in Node.js 22/24 on the separate announcement-edit assertion in `tests/announcement-edit.test.mjs`; Docker smoke passed. CodeQL `46818356098` passed for the previous main HEAD. The announcement assertion is owned by the separately registered announcement/invitation/TTS/audit workstream; this run will not modify its files.
+- **Coordination:** existing entries for runs `3a455dec-2dcc-8323-958a-72972bf3a67d` and `cad247f0-2e4c-832e-894f-28f6af3201e4` were reviewed. Neither entry lists `worker-heartbeat.js` or its focused test as an owned file. Their other active scopes remain untouched.
+- **Blockers:** none identified for this isolated workstream at registration. Full-suite baseline remains red as noted above.
+- **Next actions:** implement the single-flight lifecycle fix; add deterministic race regressions; run focused checks; re-audit main and CI; only publish a fast-forward batch if the relevant validation gate permits it.
