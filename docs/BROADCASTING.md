@@ -52,3 +52,8 @@ Use the listener page and press Play. Direct mount endpoints are /stream/cnu-rad
 Back up the PostgreSQL volume and the wayline_media volume together. Do not delete either volume during an upgrade. Monitor disk usage: uploaded files persist in the media volume. Archived tracks are removed from the live playlist but their file is retained for recovery and may be removed later using a reviewed retention policy.
 
 The collector generates TTS for approved and future-scheduled announcements ahead of their publication time; the public API still withholds each announcement until its scheduled time. After a listener presses Play, the PWA can automatically play due announcement TTS in the selected language, once per listener session, while ducking the music element. The setting is enabled by default and can be disabled by the listener. This is a browser-side overlay, not an insertion into the Icecast source: direct mount clients and third-party stream apps continue to receive music only. RSS stories are not automatically broadcast. Per-track scheduling, crossfade, live DJ controls and advertising insertion remain separate server-side broadcast features.
+
+
+## TTS worker concurrency
+
+TTS generation uses a ten-minute, UUID-backed database lease for each information item or announcement. The claim is an atomic update, so competing workers cannot synthesize the same row while its lease is current. The transaction ends before the external provider request; completion and retry updates require both the matching claim token and the row version. Expired claims can be recovered after a worker crash, while edits or cancellation invalidate stale worker results.

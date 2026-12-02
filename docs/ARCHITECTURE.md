@@ -6,7 +6,7 @@
 - **API:** Node.js HTTP server, PostgreSQL driver, versioned SQL migrations, managed audio upload/normalization, public station endpoints and same-origin stream proxy.
 - **Database:** PostgreSQL; company-owned stations, tracks, feed sources, information, announcements, listener sessions and audit records are scoped by company membership.
 - **Audience analytics:** company-scoped session aggregates and daily station trends are served by the API and rendered/exported by the admin control center.
-- **Collector:** polls approved HTTPS RSS/Atom sources, pins validated public DNS addresses, limits downloads and inserts new items into a human review queue.
+- **Collector:** polls approved HTTPS RSS/Atom sources, pins validated public DNS addresses, limits downloads and inserts new items into a human review queue. TTS synthesis uses short-lived UUID claim leases; the database claim commits before provider requests, and completion/retry updates require the matching token and row version.
 - **Optional TTS:** when configured, creates one MP3 per language for approved, fully translated information and announcements. The listener PWA can automatically play due announcement audio in the selected language after radio playback starts, ducking the music locally; the Icecast source itself remains music-only.
 - **Broadcast engine:** FFmpeg broadcaster polls active stations, selects rights-cleared managed MP3 uploads and sends a continuous playlist to the private Icecast service.
 - **Edge:** Caddy terminates public HTTPS and proxies traffic to the API. PostgreSQL, Icecast and the API host port are not exposed publicly by the Compose configuration.

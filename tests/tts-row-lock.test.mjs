@@ -15,7 +15,7 @@ function mockPool({ rowCount = 1 } = {}) {
   return { calls, connect: async () => client };
 }
 
-test('locked TTS rows commit after the operation and release their client', async () => {
+test('feed row locks commit after the operation and release their client', async () => {
   const pool = mockPool();
   let processed;
   const result = await withLockedRow(pool, 'SELECT * FROM items WHERE id=$1 FOR UPDATE SKIP LOCKED', ['row-1'], async (client, row) => {
@@ -43,7 +43,7 @@ test('a row locked by another worker is skipped without running the operation', 
   assert.deepEqual(pool.calls.map(call => call.sql), ['BEGIN', 'SELECT * FROM items FOR UPDATE SKIP LOCKED', 'ROLLBACK', 'RELEASE']);
 });
 
-test('a failed TTS operation rolls back and releases the locked row', async () => {
+test('a failed row-lock operation rolls back and releases the client', async () => {
   const pool = mockPool();
   await assert.rejects(
     withLockedRow(pool, 'SELECT * FROM items FOR UPDATE SKIP LOCKED', [], async () => { throw new Error('provider failed'); }),
@@ -53,12 +53,19 @@ test('a failed TTS operation rolls back and releases the locked row', async () =
   assert.equal(pool.calls.at(-1).sql, 'RELEASE');
 });
 
-test('collector claims TTS rows with SKIP LOCKED before calling the provider', async () => {
+test('collector claims TTS work with expiring leases and performs provider calls outside row-lock transactions', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
-  assert.match(source, /FOR UPDATE OF i SKIP LOCKED/);
-  assert.match(source, /FOR UPDATE OF a SKIP LOCKED/);
-  assert.match(source, /withLockedRow\(pool/);
+  const start = source.indexOf('async function processApprovedAudio()');
+  const end = source.indexOf('let busy=false', start);
+  const process = source.slice(start, end);
+  assert.match(process, /claimTtsRecord\(pool, 'info'/);
+  assert.match(process, /claimTtsRecord\(pool, 'announcement'/);
+  assert.match(process, /completeTtsRecord/);
+  assert.match(process, /failTtsRecord/);
+  assert.match(process, /releaseTtsClaim/);
+  assert.doesNotMatch(process, /withLockedRow|FOR UPDATE/);
+  assert.match(process, /tts_claimed_at<NOW\(\)-\(\$1::int\*INTERVAL '1 millisecond'\)/);
 });
 
 test('collector serializes feed retrieval across replicas with a row-level skip lock', async () => {

@@ -5,6 +5,7 @@ import { validateTtsEndpoint, validateTtsAudio, cancelTtsResponseBody, ttsRetryD
 import { parseFeed } from './feed-parser.js';
 import { combineAbortSignals } from './abort-policy.js';
 import { createTtsAudioFiles } from './tts-files.js';
+import { claimTtsRecord, completeTtsRecord, failTtsRecord, releaseTtsClaim, TTS_CLAIM_LEASE_MS } from './tts-claim.js';
 import { withLockedRow } from './tts-row-lock.js';
 
 const pool=new Pool({ max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined});
@@ -37,33 +38,40 @@ async function processApprovedAudio() {
  if (!ttsUrl || !ttsKey) return;
 
  const information = await pool.query(
-  "SELECT i.id FROM information_items i WHERE i.status='approved' AND (i.tts_retry_at IS NULL OR i.tts_retry_at<=NOW()) ORDER BY COALESCE(i.tts_retry_at,i.created_at),i.created_at LIMIT 20"
+  "SELECT i.id FROM information_items i WHERE i.status='approved' AND (i.tts_retry_at IS NULL OR i.tts_retry_at<=NOW()) AND (i.tts_claim_token IS NULL OR i.tts_claimed_at IS NULL OR i.tts_claimed_at<NOW()-($1::int*INTERVAL '1 millisecond')) ORDER BY COALESCE(i.tts_retry_at,i.created_at),i.created_at LIMIT 20",
+  [TTS_CLAIM_LEASE_MS]
  );
  for (const candidate of information.rows) {
   if (stopping) break;
   try {
-   await withLockedRow(pool,
-    "SELECT i.*,c.slug AS company_slug FROM information_items i JOIN companies c ON c.id=i.company_id WHERE i.id=$1 AND i.status='approved' AND (i.tts_retry_at IS NULL OR i.tts_retry_at<=NOW()) FOR UPDATE OF i SKIP LOCKED",
-    [candidate.id],
-    async (client, item) => {
-     try {
-      const files = await createAudio(item.company_slug, item.id, item, 'info');
-      await client.query(
-       "UPDATE information_items SET audio_files=$1,status='queued',tts_attempts=0,tts_retry_at=NULL,tts_last_error=NULL WHERE id=$2 AND status='approved'",
-       [JSON.stringify(files), item.id]
-      );
-      console.log('TTS queued information', item.id);
-     } catch (error) {
-      if (stopping) throw error;
-      const retryAt = new Date(Date.now() + ttsRetryDelayMs(item.tts_attempts));
-      await client.query(
-       "UPDATE information_items SET tts_attempts=tts_attempts+1,tts_retry_at=$1,tts_last_error=$2 WHERE id=$3 AND status='approved'",
-       [retryAt, String(error.message || error).slice(0, 500), item.id]
-      );
-      console.error('Information TTS failed', item.id, error.message, 'retry at', retryAt.toISOString());
-     }
+   const item = await claimTtsRecord(pool, 'info', candidate.id);
+   if (!item) continue;
+   try {
+    const files = await createAudio(item.company_slug, item.id, item, 'info');
+    if (stopping) {
+     await releaseTtsClaim(pool, 'info', { id: item.id, token: item.tts_claim_token });
+     break;
     }
-   );
+    const completed = await completeTtsRecord(pool, 'info', {
+     id: item.id, token: item.tts_claim_token, rowVersion: item.row_version, files
+    });
+    if (completed) console.log('TTS queued information', item.id);
+    else {
+     await releaseTtsClaim(pool, 'info', { id: item.id, token: item.tts_claim_token });
+     console.warn('Discarded stale information TTS result', item.id);
+    }
+   } catch (error) {
+    if (stopping) {
+     await releaseTtsClaim(pool, 'info', { id: item.id, token: item.tts_claim_token }).catch(() => {});
+     throw error;
+    }
+    const retryAt = new Date(Date.now() + ttsRetryDelayMs(item.tts_attempts));
+    const recorded = await failTtsRecord(pool, 'info', {
+     id: item.id, token: item.tts_claim_token, rowVersion: item.row_version, retryAt, error
+    });
+    if (!recorded) await releaseTtsClaim(pool, 'info', { id: item.id, token: item.tts_claim_token });
+    console.error('Information TTS failed', item.id, error.message, 'retry at', retryAt.toISOString());
+   }
   } catch (error) {
    if (!stopping) console.error('Information TTS claim failed', candidate.id, error.message);
   }
@@ -71,33 +79,40 @@ async function processApprovedAudio() {
 
  if (stopping) return;
  const announcements = await pool.query(
-  "SELECT a.id FROM announcements a WHERE a.status IN ('approved','scheduled') AND a.audio_files='{}'::jsonb AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) ORDER BY COALESCE(a.tts_retry_at,a.created_at),a.created_at LIMIT 20"
+  "SELECT a.id FROM announcements a WHERE a.status IN ('approved','scheduled') AND a.audio_files='{}'::jsonb AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) AND (a.tts_claim_token IS NULL OR a.tts_claimed_at IS NULL OR a.tts_claimed_at<NOW()-($1::int*INTERVAL '1 millisecond')) ORDER BY COALESCE(a.tts_retry_at,a.created_at),a.created_at LIMIT 20",
+  [TTS_CLAIM_LEASE_MS]
  );
  for (const candidate of announcements.rows) {
   if (stopping) break;
   try {
-   await withLockedRow(pool,
-    "SELECT a.*,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE a.id=$1 AND a.status IN ('approved','scheduled') AND a.audio_files='{}'::jsonb AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) FOR UPDATE OF a SKIP LOCKED",
-    [candidate.id],
-    async (client, item) => {
-     try {
-      const files = await createAudio(item.company_slug, item.id, item, 'announcement');
-      await client.query(
-       "UPDATE announcements SET audio_files=$1,status='scheduled',tts_attempts=0,tts_retry_at=NULL,tts_last_error=NULL WHERE id=$2 AND status IN ('approved','scheduled') AND audio_files='{}'::jsonb",
-       [JSON.stringify(files), item.id]
-      );
-      console.log('TTS queued announcement', item.id);
-     } catch (error) {
-      if (stopping) throw error;
-      const retryAt = new Date(Date.now() + ttsRetryDelayMs(item.tts_attempts));
-      await client.query(
-       "UPDATE announcements SET tts_attempts=tts_attempts+1,tts_retry_at=$1,tts_last_error=$2 WHERE id=$3 AND status IN ('approved','scheduled') AND audio_files='{}'::jsonb",
-       [retryAt, String(error.message || error).slice(0, 500), item.id]
-      );
-      console.error('Announcement TTS failed', item.id, error.message, 'retry at', retryAt.toISOString());
-     }
+   const item = await claimTtsRecord(pool, 'announcement', candidate.id);
+   if (!item) continue;
+   try {
+    const files = await createAudio(item.company_slug, item.id, item, 'announcement');
+    if (stopping) {
+     await releaseTtsClaim(pool, 'announcement', { id: item.id, token: item.tts_claim_token });
+     break;
     }
-   );
+    const completed = await completeTtsRecord(pool, 'announcement', {
+     id: item.id, token: item.tts_claim_token, rowVersion: item.row_version, files
+    });
+    if (completed) console.log('TTS queued announcement', item.id);
+    else {
+     await releaseTtsClaim(pool, 'announcement', { id: item.id, token: item.tts_claim_token });
+     console.warn('Discarded stale announcement TTS result', item.id);
+    }
+   } catch (error) {
+    if (stopping) {
+     await releaseTtsClaim(pool, 'announcement', { id: item.id, token: item.tts_claim_token }).catch(() => {});
+     throw error;
+    }
+    const retryAt = new Date(Date.now() + ttsRetryDelayMs(item.tts_attempts));
+    const recorded = await failTtsRecord(pool, 'announcement', {
+     id: item.id, token: item.tts_claim_token, rowVersion: item.row_version, retryAt, error
+    });
+    if (!recorded) await releaseTtsClaim(pool, 'announcement', { id: item.id, token: item.tts_claim_token });
+    console.error('Announcement TTS failed', item.id, error.message, 'retry at', retryAt.toISOString());
+   }
   } catch (error) {
    if (!stopping) console.error('Announcement TTS claim failed', candidate.id, error.message);
   }
