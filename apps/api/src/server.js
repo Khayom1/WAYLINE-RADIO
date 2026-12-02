@@ -13,6 +13,7 @@ import { LoginThrottle, clientAddress, retryAfterSeconds, readLoginBody } from '
 import { hashPassword, verifyLoginPassword, verifyPassword } from './password.js';
 import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole, MAX_PENDING_INVITATIONS } from './invitation-policy.js';
 import { retryTtsRecord } from './tts-retry.js';
+import { parseAuditPagination } from './audit-pagination.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CORS_EXPOSED_HEADERS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 import { streamStatus, cancelStreamResponseBody, abortOnClientDisconnect } from './stream-policy.js';
 import { closeHttpServer } from './shutdown.js';
@@ -220,7 +221,15 @@ async function handle(req,res){
  let user,companyId,effectiveRole;try{user=await auth(req);const access=await tenant(req,user);companyId=access.id;effectiveRole=access.role;}catch(e){if(e.status)return fail(res,e.status,e.message);throw e;}if(!['GET','HEAD'].includes(req.method)&&!['platform_admin','company_admin','editor'].includes(effectiveRole))return fail(res,403,'Read-only role cannot modify company data.');
  if(req.method==='GET'&&path==='/api/v1/admin/companies'){const r=user.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language,enabled_languages,is_active FROM companies ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,c.enabled_languages,c.is_active FROM companies c JOIN company_memberships m ON m.company_id=c.id WHERE m.user_id=$1 ORDER BY c.name',[user.id]);return json(res,200,{companies:r.rows});}
  if(req.method==='POST'&&path==='/api/v1/admin/companies'){if(user.role!=='platform_admin')return fail(res,403,'Platform administrator role required.');const d=await bodyJson(req),name=text(d.name,120);if(!name)return fail(res,400,'Company name required.');const slug=slugify(d.slug||name),client=await pool.connect();try{await client.query('BEGIN');const r=await client.query('INSERT INTO companies(name,slug,default_language) VALUES($1,$2,$3) RETURNING *',[name,slug,['tg','ru','en'].includes(d.default_language)?d.default_language:'en']);await client.query('INSERT INTO stations(company_id,name,slug) VALUES($1,$2,$3)',[r.rows[0].id,name+' Radio',slug+'-radio']);for(const category of ['Road & Travel','Country','Pop','Rock','Jazz','Classical','Electronic','Relax'])await client.query('INSERT INTO categories(company_id,name) VALUES($1,$2) ON CONFLICT(company_id,name) DO NOTHING',[r.rows[0].id,category]);await client.query('INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,$3,$4,$5)',[user.id,r.rows[0].id,'company.created','company',r.rows[0].id]);await client.query('COMMIT');return json(res,201,{company:r.rows[0]});}catch(error){await client.query('ROLLBACK').catch(()=>{});if(error.code==='23505')return fail(res,409,'A company or station with this slug already exists.');throw error;}finally{client.release();}}
- if(req.method==='GET'&&path==='/api/v1/admin/members'){
+  if(req.method==='GET'&&path==='/api/v1/admin/audit-logs'){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const pagination=parseAuditPagination(url.searchParams);
+  if(!pagination.valid)return fail(res,400,pagination.reason);
+  const r=await pool.query('SELECT a.id,a.action,a.entity_type,a.entity_id,a.details,a.created_at,u.email FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE a.company_id=$1 ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3',[companyId,pagination.limit+1,pagination.offset]);
+  const hasMore=r.rows.length>pagination.limit;
+  return json(res,200,{events:r.rows.slice(0,pagination.limit),limit:pagination.limit,offset:pagination.offset,has_more:hasMore});
+ }
+if(req.method==='GET'&&path==='/api/v1/admin/members'){
   if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
   const r=await pool.query('SELECT u.id,u.email,m.role,u.created_at FROM company_memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=$1 AND u.is_active=true ORDER BY m.role,u.email',[companyId]);
   return json(res,200,{members:r.rows});

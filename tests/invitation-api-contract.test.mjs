@@ -35,3 +35,9 @@ test('database stores only unique token digests and prevents duplicate pending i
 test('manual TTS retry routes are company-authenticated and distinct by record type',()=>{assert.match(server,/pathInformationRetryId/);assert.match(server,/pathAnnouncementRetryId/);assert.match(server,/retryTtsRecord\(pool,'info'/);assert.match(server,/retryTtsRecord\(pool,'announcement'/);});
 
 test('manual TTS retry endpoints are present for both approved record types',()=>{assert.match(server,/pathInformationRetryId/);assert.match(server,/pathAnnouncementRetryId/);assert.match(server,/retryTtsRecord\(pool,'info'/);assert.match(server,/retryTtsRecord\(pool,'announcement'/);});
+
+test('audit-log API is company-scoped and uses bounded pagination',()=>{
+  assert.match(server,/api\/v1\/admin\/audit-logs/);
+  assert.match(server,/WHERE a\.company_id=\$1 ORDER BY a\.created_at DESC,a\.id DESC LIMIT \$2 OFFSET \$3/);
+  assert.match(server,/parseAuditPagination\(url\.searchParams\)/);
+});
