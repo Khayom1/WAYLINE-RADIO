@@ -45,3 +45,17 @@ test('runbook documents session-affine PostgreSQL requirements for broadcaster r
   assert.match(runbook, /session-level advisory lock/);
   assert.match(runbook, /transaction-pooling/i);
 });
+
+
+test('broadcaster retains mount ownership when an FFmpeg child cannot be confirmed stopped', () => {
+  const start = broadcaster.indexOf('async function stopJob');
+  const end = broadcaster.indexOf('function startJob', start);
+  const stopJob = broadcaster.slice(start, end);
+  const stopped = stopJob.lastIndexOf('if (!stopped)');
+  const release = stopJob.indexOf('if (releaseLock) await lockManager.release(slug)', stopped);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(stopJob.includes('await stopChild(job.child)'));
+  assert.ok(stopped >= 0 && release > stopped);
+  assert.match(stopJob, /retaining broadcaster lock/);
+  assert.match(stopJob, /job\.stopPromise = null/);
+});

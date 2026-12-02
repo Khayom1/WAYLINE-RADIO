@@ -84,3 +84,8 @@ Every broadcaster replica acquires a PostgreSQL session-level advisory lock for 
 The lock session is checked on every broadcaster poll. If PostgreSQL reports a broken or ended lock session, that replica stops all of its FFmpeg children before it attempts to acquire ownership again on a later poll. Normal shutdown stops child processes, releases the station locks and then closes the database pool.
 
 Session advisory locks require a session-affine PostgreSQL connection. Do not route the broadcaster's `DATABASE_URL` through a transaction-pooling proxy such as PgBouncer transaction mode; use direct PostgreSQL access or session pooling. Docker Compose can run more than one broadcaster with `docker compose up --scale broadcaster=2 -d broadcaster`; only the replica that owns a station lock publishes its mount.
+
+
+### FFmpeg termination and lock retention
+
+A broadcaster releases a station advisory lock only after the corresponding FFmpeg child has emitted an exit/close event or its exit code/signal is otherwise confirmed. If SIGTERM and the bounded SIGKILL wait do not confirm termination, the worker retains the job and lock, reports the failure, and retries on a later poll instead of starting a replacement child or handing the mount to another local job. During container shutdown, the process exits non-zero if a child cannot be confirmed stopped; the container runtime then terminates the remaining process tree.

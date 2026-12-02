@@ -113,14 +113,16 @@ test('FFmpeg concat paths escape quote and backslash characters', () => {
 import { EventEmitter } from 'node:events';
 import { stopChild } from '../apps/worker/src/broadcast-policy.js';
 
-function fakeChild({ exitOnTerm = false, exitOnKill = true } = {}) {
+function fakeChild({ exitOnTerm = false, exitOnKill = true, throwOnTerm = false, throwOnKill = false, alreadyExited = false } = {}) {
   const child = new EventEmitter();
-  child.exitCode = null;
+  child.exitCode = alreadyExited ? 0 : null;
   child.signalCode = null;
   child.killed = false;
   child.signals = [];
   child.kill = signal => {
     child.signals.push(signal);
+    if (signal === 'SIGTERM' && throwOnTerm) throw new Error('SIGTERM failed');
+    if (signal === 'SIGKILL' && throwOnKill) throw new Error('SIGKILL failed');
     child.killed = true;
     const shouldExit = signal === 'SIGTERM' ? exitOnTerm : exitOnKill;
     if (shouldExit) setImmediate(() => {
@@ -136,7 +138,7 @@ function fakeChild({ exitOnTerm = false, exitOnKill = true } = {}) {
 
 test('broadcaster shutdown waits for graceful process exit before escalating', async () => {
   const child = fakeChild({ exitOnTerm: true });
-  await stopChild(child, { graceMs: 20, forceWaitMs: 20 });
+  assert.equal(await stopChild(child, { graceMs: 20, forceWaitMs: 20 }), true);
   assert.deepEqual(child.signals, ['SIGTERM']);
 });
 
@@ -146,6 +148,21 @@ test('broadcaster shutdown escalates to SIGKILL and always resolves within a bou
   assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
   const stuck = fakeChild({ exitOnTerm: false, exitOnKill: false });
   const started = Date.now();
-  await stopChild(stuck, { graceMs: 20, forceWaitMs: 20 });
+  assert.equal(await stopChild(stuck, { graceMs: 20, forceWaitMs: 20 }), false);
   assert.ok(Date.now() - started < 500);
+});
+
+
+test('broadcaster shutdown keeps escalation active when kill calls throw', async () => {
+  const child = fakeChild({ exitOnTerm: false, exitOnKill: true, throwOnTerm: true });
+  assert.equal(await stopChild(child, { graceMs: 20, forceWaitMs: 20 }), true);
+  assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
+  const stuck = fakeChild({ exitOnTerm: false, exitOnKill: false, throwOnTerm: true, throwOnKill: true });
+  assert.equal(await stopChild(stuck, { graceMs: 20, forceWaitMs: 20 }), false);
+});
+
+test('broadcaster shutdown treats an already exited child as stopped without signalling it', async () => {
+  const child = fakeChild({ alreadyExited: true });
+  assert.equal(await stopChild(child), true);
+  assert.deepEqual(child.signals, []);
 });

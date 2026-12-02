@@ -54,28 +54,42 @@ export function redactSecret(value, secret) {
 }
 
 export function stopChild(child, { graceMs = 3000, forceWaitMs = 1500 } = {}) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  const hasExited = () => !child || child.exitCode !== null || child.signalCode !== null;
+  if (hasExited()) return Promise.resolve(true);
   return new Promise(resolve => {
     let settled = false;
     let forceTimer;
     let fallbackTimer;
-    const finish = () => {
+    const finish = stopped => {
       if (settled) return;
       settled = true;
       clearTimeout(forceTimer);
       clearTimeout(fallbackTimer);
-      child.off?.('exit', finish);
-      child.off?.('close', finish);
-      child.off?.('error', finish);
-      resolve();
+      child.off?.('exit', onExit);
+      child.off?.('close', onClose);
+      child.off?.('error', onError);
+      resolve(Boolean(stopped));
     };
-    child.once('exit', finish);
-    child.once('close', finish);
-    child.once('error', finish);
+    const onExit = () => finish(true);
+    const onClose = () => finish(true);
+    const onError = () => {
+      // Keep escalation timers active; an error does not prove the process exited.
+    };
+    child.once('exit', onExit);
+    child.once('close', onClose);
+    child.once('error', onError);
+    if (hasExited()) {
+      finish(true);
+      return;
+    }
     forceTimer = setTimeout(() => {
+      if (hasExited()) {
+        finish(true);
+        return;
+      }
       try { child.kill('SIGKILL'); } catch {}
-      fallbackTimer = setTimeout(finish, forceWaitMs);
+      fallbackTimer = setTimeout(() => finish(hasExited()), forceWaitMs);
     }, graceMs);
-    try { child.kill('SIGTERM'); } catch { finish(); }
+    try { child.kill('SIGTERM'); } catch {}
   });
 }

@@ -40,23 +40,34 @@ async function stopJob(slug, { releaseLock = true } = {}) {
   const job = jobs.get(slug);
   if (!job) {
     if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
-    return;
+    return true;
   }
   if (job.stopPromise) {
-    await job.stopPromise;
-    if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
-    return;
-  }
-  job.stopPromise = (async () => {
-    if (job.child && job.child.exitCode === null && job.child.signalCode === null) await stopChild(job.child);
-    await rm(job.playlist, { force: true }).catch(() => {});
-  })();
-  try {
-    await job.stopPromise;
-  } finally {
+    const stopped = await job.stopPromise;
+    if (!stopped) {
+      job.stopPromise = null;
+      throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
+    }
     if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
     if (jobs.get(slug) === job) jobs.delete(slug);
+    return true;
   }
+  job.stopPromise = (async () => {
+    const stopped = !job.child || job.child.exitCode !== null || job.child.signalCode !== null
+      ? true
+      : await stopChild(job.child);
+    if (!stopped) return false;
+    await rm(job.playlist, { force: true }).catch(() => {});
+    return true;
+  })();
+  const stopped = await job.stopPromise;
+  if (!stopped) {
+    job.stopPromise = null;
+    throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
+  }
+  if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
+  if (jobs.get(slug) === job) jobs.delete(slug);
+  return true;
 }
 
 function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
