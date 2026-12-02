@@ -16,11 +16,13 @@
     <div class="album-art"><div class="sound-rings">♫</div><span>WAYLINE<br>RADIO</span></div>
     <div class="track-info"><div class="eyebrow" data-i18n="nowPlaying">NOW PLAYING</div><h2 id="trackName" data-i18n="chooseStation">Choose a station</h2><p id="trackArtist" data-i18n="streamStatus">A real stream URL is required for audio playback.</p></div>
     <div class="player-controls"><button id="playButton" class="play-button" aria-label="Play or pause" disabled>▶</button><div class="player-message" id="playerMessage" role="status" aria-live="polite" aria-atomic="true" data-i18n="noStream">No stream URL configured</div></div>
+    <label class="announcement-auto-play" for="announcementAutoPlay"><input id="announcementAutoPlay" type="checkbox" checked><span data-i18n="autoAnnouncements">Auto-play announcements</span></label>
     <audio id="radioAudio" preload="none" playsinline></audio>
+    <audio id="announcementAudio" preload="none" playsinline hidden></audio>
   </section>
   <section class="categories"><div class="eyebrow" data-i18n="explore">EXPLORE MUSIC</div><h2 data-i18n="categories">Music categories</h2><div class="category-grid"><div>↗ <span>Road & Travel</span></div><div>◖ <span>Country</span></div><div>♫ <span>Pop</span></div><div>◉ <span>Rock</span></div><div>⌁ <span>Jazz</span></div><div>♩ <span>Classical</span></div></div></section>
   <section class="announcements hidden" id="publicAnnouncements"><div class="eyebrow" data-i18n="companyUpdates">COMPANY UPDATES</div><h2 data-i18n="latestMessages">Latest messages</h2><div id="messageList"></div></section>
   <footer class="footer-note">WAYLINE RADIO · <span data-i18n="footerNote">Company radio network</span> · <a href="admin.html" data-i18n="adminLink">Administration</a></footer>
 </main>
-<script src="js/player.js"></script>
+<script type="module" src="js/player.js"></script>
 </body></html>

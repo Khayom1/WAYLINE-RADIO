@@ -1,6 +1,6 @@
-const CACHE='wayline-radio-shell-v3';
+const CACHE='wayline-radio-shell-v4';
 const PRECACHE_MARKER='/__wayline-radio-precache-complete__';
-const ASSETS=['/','/index.html','/admin','/admin/','/admin.html','/css/style.css','/css/admin.css','/js/player.js','/js/dashboard.js','/js/config.js','/manifest.webmanifest','/assets/favicon.svg'];
+const ASSETS=['/','/index.html','/admin','/admin/','/admin.html','/css/style.css','/css/admin.css','/js/player.js','/js/announcement-playout.js','/js/dashboard.js','/js/config.js','/manifest.webmanifest','/assets/favicon.svg'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   try {
     const cache=await caches.open(CACHE);

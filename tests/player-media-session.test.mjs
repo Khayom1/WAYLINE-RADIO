@@ -19,11 +19,11 @@ test('lock-screen play and pause actions use the same listener controls', () => 
 });
 
 test('station and audio lifecycle changes keep Media Session state synchronized', () => {
-  assert.match(source, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false;reconnectAttempts=0;selected=null;syncMediaSession\(\)/);
+  assert.match(source, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState\(\);selected=null;syncMediaSession\(\)/);
   assert.match(source, /syncMediaSession\(\);\s*\}/);
   assert.match(source, /addEventListener\('playing',\(\)=>\{\s*clearReconnect\(\);reconnectAttempts=0;updatePlayerState\(\);/);
-  assert.match(source, /addEventListener\('pause',updatePlayerState\)/);
-  assert.match(source, /addEventListener\('error',\(\)=>\{\s*updatePlayerState\(\)/);
+  assert.match(source, /addEventListener\('pause',\(\)=>\{pauseAnnouncementPlayback\(\);updatePlayerState\(\);\}\)/);
+  assert.match(source, /addEventListener\('error',\(\)=>\{\s*pauseAnnouncementPlayback\(\);\s*updatePlayerState\(\)/);
 });
 
 

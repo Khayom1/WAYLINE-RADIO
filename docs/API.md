@@ -6,7 +6,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 - `GET /health` — API/database readiness; returns HTTP 200 when the database is ready and reports Icecast separately as `streaming_engine` plus the boolean `streaming_ready`.
 - `GET /public/stations` — active public stations, stream type and live status.
 - `GET /public/stations/:slug` — one active station.
-- `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived, including available TTS languages.
+- `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived, including `created_at`, `scheduled_at`, `published_at` and available TTS languages. The listener PWA uses these timestamps to enqueue only announcements published or scheduled during the current listening session.
 - `GET|HEAD /public/announcements/:id/audio/:language` — streams a generated announcement MP3 for `tg`, `ru` or `en` when the announcement is public and due. Supports one byte range (`Range: bytes=start-end`, `bytes=start-` or `bytes=-suffix`): valid ranges return `206 Partial Content` with `Content-Range` and `Accept-Ranges`; unsatisfiable or multi-range requests return `416`; `HEAD` returns the corresponding headers without a body.
 - For configured cross-origin origins, `HEAD` is included in allowed methods and `Accept-Ranges`, `Content-Range` and `Content-Disposition` are exposed to browser clients.
 - `GET /stream/:slug` — proxied live audio from the private Icecast mount.
@@ -30,6 +30,6 @@ Create the track metadata first, then send the audio file as the raw request bod
 ## Rights and publication rules
 A track is broadcast-eligible only when its rights metadata is complete and explicitly verified, its license is in date, its proof URL is safe HTTPS, and a normalized managed MP3 upload exists. The API stores declarations and proof references; it does not independently certify legal rights.
 
-Information items and announcements must have complete Tajik, Russian and English title/body fields before approval. RSS items enter a pending review queue and are never automatically broadcast. Optional TTS output is stored separately; generated announcement audio can be played from the listener app, but is not automatically inserted into the live music stream.
+Information items and announcements must have complete Tajik, Russian and English title/body fields before approval. RSS items enter a pending review queue and are never automatically broadcast. Optional TTS output is stored separately. The listener PWA can automatically play due announcement audio after the listener starts the radio, with a per-browser opt-out and local music ducking; direct Icecast clients still receive music only.
 
 All company-owned reads and writes are scoped to the authenticated company membership.

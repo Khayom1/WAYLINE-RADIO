@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../apps/web/sw.js', import.meta.url), 'utf8');
-const CACHE = 'wayline-radio-shell-v3';
+const CACHE = 'wayline-radio-shell-v4';
 
 async function dispatchFetch({ networkFetch, cacheOpen, cacheKeys = async () => [], oldCacheOpen = async () => ({ match: async () => undefined }) }) {
   const handlers = {};

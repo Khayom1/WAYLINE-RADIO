@@ -11,7 +11,7 @@ A multilingual multi-company internet radio platform for trucking and logistics 
 - A track is not broadcast-eligible until every rights condition and a managed audio upload are present.
 - RSS/Atom feeds can be collected automatically; items enter a human review queue.
 - Company announcements and information require all three language versions before approval.
-- Optional TTS can generate one audio file per language after approval when a provider is configured.
+- Optional TTS can generate one audio file per language after approval when a provider is configured; the listener PWA can automatically play due announcement audio in the selected language after the listener starts playback, with music ducking and an opt-out setting.
 - The integrated Icecast/FFmpeg engine broadcasts managed, rights-cleared MP3 tracks through a same-origin HTTPS stream endpoint.
 
 ## Implemented in this repository
@@ -40,5 +40,5 @@ A multilingual multi-company internet radio platform for trucking and logistics 
 - No music catalogue, third-party rights, server, domain or voice-vendor credentials are supplied.
 - The platform does not verify legal documents automatically.
 - AI translation is not bundled; operators provide and review all three language versions.
-- TTS files are generated separately and are not yet automatically inserted into the integrated live music playlist.
-- Crossfade, per-track scheduling, live DJ controls and advertising insertion are not implemented. Active-listener counts are process-local and are not aggregated across multiple API replicas.
+- TTS announcement audio is played as a browser-side PWA overlay with local music ducking; it is not mixed into the Icecast source, so direct Icecast clients and third-party stream apps still receive music only.
+- Crossfade, per-track scheduling, live DJ controls and advertising insertion are not implemented. Active-listener counts are aggregated from database heartbeat rows across API replicas with a 15-minute freshness window; a local count is only a fallback when a listener session cannot be recorded.
