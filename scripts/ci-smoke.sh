@@ -113,6 +113,36 @@ REVOKED_STATUS="$(curl -sS -o /tmp/wayline-revoked-invitation.json -w '%{http_co
 if [ "$REVOKED_STATUS" != "410" ]; then echo "A revoked invitation remained usable (HTTP $REVOKED_STATUS)" >&2; exit 1; fi
 echo "Invitation expiry, single-use, revocation and role isolation smoke tests passed"
 
+# Verify company-admin delegation, least privilege, last-admin safety and member lifecycle.
+COMPANY_ADMIN_INVITATION="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-company-admin@example.test","role":"company_admin"}')"
+COMPANY_ADMIN_INVITATION_TOKEN="$(INVITE_JSON="$COMPANY_ADMIN_INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITE_JSON).invitation.token)")"
+curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/accept-invitation -H 'content-type: application/json' --data "{\"token\":\"$COMPANY_ADMIN_INVITATION_TOKEN\",\"password\":\"WaylineCITestCompanyAdminPassword123!\"}" >/dev/null
+COMPANY_ADMIN_LOGIN="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/login -H 'content-type: application/json' --data '{"email":"ci-company-admin@example.test","password":"WaylineCITestCompanyAdminPassword123!"}')"
+COMPANY_ADMIN_TOKEN="$(COMPANY_ADMIN_LOGIN_JSON="$COMPANY_ADMIN_LOGIN" node -e "process.stdout.write(JSON.parse(process.env.COMPANY_ADMIN_LOGIN_JSON).token)")"
+MEMBERS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/members -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+COMPANY_ADMIN_ID="$(MEMBERS_JSON="$MEMBERS" node -e "const d=JSON.parse(process.env.MEMBERS_JSON);const m=d.members.find(x=>x.email==='ci-company-admin@example.test');if(!m||m.role!=='company_admin')process.exit(1);process.stdout.write(m.id)")"
+VIEWER_ID="$(MEMBERS_JSON="$MEMBERS" node -e "const d=JSON.parse(process.env.MEMBERS_JSON);const m=d.members.find(x=>x.email==='ci-viewer@example.test');if(!m)process.exit(1);process.stdout.write(m.id)")"
+ESCALATION_STATUS="$(curl -sS -o /tmp/wayline-role-escalation.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-escalation@example.test","role":"company_admin"}')"
+if [ "$ESCALATION_STATUS" != "400" ]; then echo "Company administrator could grant company_admin (HTTP $ESCALATION_STATUS)" >&2; exit 1; fi
+SELF_DEMOTE_STATUS="$(curl -sS -o /tmp/wayline-self-demote.json -w '%{http_code}' -X PATCH "http://127.0.0.1:8080/api/v1/admin/members/$COMPANY_ADMIN_ID" -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"role":"viewer"}')"
+if [ "$SELF_DEMOTE_STATUS" != "409" ]; then echo "Company administrator could demote itself (HTTP $SELF_DEMOTE_STATUS)" >&2; exit 1; fi
+SELF_REMOVE_STATUS="$(curl -sS -o /tmp/wayline-self-remove.json -w '%{http_code}' -X DELETE "http://127.0.0.1:8080/api/v1/admin/members/$COMPANY_ADMIN_ID" -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+if [ "$SELF_REMOVE_STATUS" != "409" ]; then echo "Company administrator could remove itself (HTTP $SELF_REMOVE_STATUS)" >&2; exit 1; fi
+LAST_ADMIN_DEMOTE_STATUS="$(curl -sS -o /tmp/wayline-last-admin-demote.json -w '%{http_code}' -X PATCH "http://127.0.0.1:8080/api/v1/admin/members/$COMPANY_ADMIN_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"role":"viewer"}')"
+if [ "$LAST_ADMIN_DEMOTE_STATUS" != "409" ]; then echo "The last company administrator could be demoted (HTTP $LAST_ADMIN_DEMOTE_STATUS)" >&2; exit 1; fi
+LAST_ADMIN_REMOVE_STATUS="$(curl -sS -o /tmp/wayline-last-admin-remove.json -w '%{http_code}' -X DELETE "http://127.0.0.1:8080/api/v1/admin/members/$COMPANY_ADMIN_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+if [ "$LAST_ADMIN_REMOVE_STATUS" != "409" ]; then echo "The last company administrator could be removed (HTTP $LAST_ADMIN_REMOVE_STATUS)" >&2; exit 1; fi
+curl -fsS -X PATCH "http://127.0.0.1:8080/api/v1/admin/members/$VIEWER_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"role":"editor"}' >/dev/null
+EDITOR_MEMBERS_STATUS="$(curl -sS -o /tmp/wayline-editor-members.json -w '%{http_code}' http://127.0.0.1:8080/api/v1/admin/members -H "authorization: Bearer ${VIEWER_TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+if [ "$EDITOR_MEMBERS_STATUS" != "403" ]; then echo "Editor unexpectedly accessed team management (HTTP $EDITOR_MEMBERS_STATUS)" >&2; exit 1; fi
+curl -fsS -X PATCH "http://127.0.0.1:8080/api/v1/admin/members/$VIEWER_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"role":"viewer"}' >/dev/null
+EDITOR_INVITATION="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-editor@example.test","role":"editor"}')"
+EDITOR_INVITATION_ID="$(INVITE_JSON="$EDITOR_INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITE_JSON).invitation.id)")"
+curl -fsS -X DELETE "http://127.0.0.1:8080/api/v1/admin/invitations/$EDITOR_INVITATION_ID" -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/dev/null
+curl -fsS -X DELETE "http://127.0.0.1:8080/api/v1/admin/members/$VIEWER_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/dev/null
+echo "Company-admin delegation, role changes, self-protection and last-admin safety tests passed"
+
+
 # Verify that an operator can recover a failed announcement TTS job.
 ANNOUNCEMENT="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/announcements -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"title_tg":"Санҷиши TTS","body_tg":"Матни санҷишӣ","title_ru":"Проверка TTS","body_ru":"Тестовый текст","title_en":"TTS recovery test","body_en":"Synthetic test announcement"}')"
 ANNOUNCEMENT_ID="$(ANNOUNCEMENT_JSON="$ANNOUNCEMENT" node -e "process.stdout.write(JSON.parse(process.env.ANNOUNCEMENT_JSON).announcement.id)")"

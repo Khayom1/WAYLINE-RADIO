@@ -64,3 +64,14 @@ test('Docker smoke test exercises operator recovery of a failed announcement TTS
   assert.match(script, /synthetic CI failure/);
   assert.match(script, /Manual TTS retry reset the failed announcement for worker pickup/);
 });
+
+test('Docker smoke test verifies company-admin role boundaries and last-admin protection', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /ci-company-admin@example\.test/);
+  assert.match(script, /ESCALATION_STATUS/);
+  assert.match(script, /SELF_DEMOTE_STATUS/);
+  assert.match(script, /SELF_REMOVE_STATUS/);
+  assert.match(script, /LAST_ADMIN_DEMOTE_STATUS/);
+  assert.match(script, /LAST_ADMIN_REMOVE_STATUS/);
+  assert.match(script, /Company-admin delegation, role changes, self-protection and last-admin safety tests passed/);
+});
