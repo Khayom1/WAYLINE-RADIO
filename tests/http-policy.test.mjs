@@ -17,7 +17,7 @@ test('CORS permits HEAD requests supported by public audio and static routes', (
 
 test('CORS exposes byte-range and inline-audio metadata to configured cross-origin clients', () => {
   assert.deepEqual(CORS_EXPOSED_HEADERS.split(','), ['Accept-Ranges', 'Content-Range', 'Content-Disposition']);
-  assert.match(server, /res\\.setHeader\\('access-control-expose-headers',CORS_EXPOSED_HEADERS\\)/);
+  assert.match(server, /res\.setHeader\('access-control-expose-headers',CORS_EXPOSED_HEADERS\)/);
 });
 
 test('CSP allows the configured Google Fonts stylesheet and font files', () => {
