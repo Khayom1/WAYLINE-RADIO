@@ -1,7 +1,8 @@
 const tokenFromUrl=new URLSearchParams(location.search).get('token')||'';
 let token=tokenFromUrl;
 if(/^[a-f0-9]{64}$/i.test(token)){try{sessionStorage.setItem('wayline-invitation-token',token);}catch{}history.replaceState(null,'',location.pathname);}
-else{try{token=sessionStorage.getItem('wayline-invitation-token')||'';}catch{token='';}}
+else if(!tokenFromUrl){try{token=sessionStorage.getItem('wayline-invitation-token')||'';}catch{token='';}}
+else{try{sessionStorage.removeItem('wayline-invitation-token');}catch{}token='';}
 const form=document.getElementById('inviteForm');
 const status=document.getElementById('inviteStatus');
 const submit=document.getElementById('inviteSubmit');
@@ -62,6 +63,7 @@ form.addEventListener('submit',async event=>{
   const result=await response.json().catch(()=>({}));
   if(!response.ok){
    const key=response.status===401?'wrongPassword':response.status===404?'notFound':response.status===410?'expired':response.status===409?'used':response.status===403?'disabled':'generic';
+   if([404,410].includes(response.status)||(response.status===409&&/already been used/i.test(result.error||''))){try{sessionStorage.removeItem('wayline-invitation-token');}catch{}}
    throw new Error(result.error||t(key));
   }
   try{sessionStorage.removeItem('wayline-invitation-token');}catch{}

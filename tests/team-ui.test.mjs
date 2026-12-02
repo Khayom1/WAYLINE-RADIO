@@ -20,6 +20,7 @@ test('invitation links are copied and acceptance page removes token from the add
   assert.match(invite,/history\.replaceState\(null,'',location\.pathname\)/);
   assert.match(invite,/sessionStorage\.setItem\('wayline-invitation-token'/);
   assert.match(invite,/sessionStorage\.removeItem\('wayline-invitation-token'/);
+  assert.match(invite,/else if\(!tokenFromUrl\)/);
   assert.match(invite,/api\/v1\/auth\/accept-invitation/);
   for(const key of ['tg:{title:','ru:{title:','en:{title:'])assert.ok(invite.includes(key),key);
 });
