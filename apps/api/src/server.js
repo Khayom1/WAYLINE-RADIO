@@ -11,7 +11,7 @@ import { storeAudio } from './media.js';
 import { migrateDatabase } from './migrations.js';
 import { LoginThrottle, clientAddress, retryAfterSeconds, readLoginBody } from './login-throttle.js';
 import { hashPassword, verifyLoginPassword, verifyPassword } from './password.js';
-import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole } from './invitation-policy.js';
+import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole, MAX_PENDING_INVITATIONS } from './invitation-policy.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CORS_EXPOSED_HEADERS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 import { streamStatus, cancelStreamResponseBody, abortOnClientDisconnect } from './stream-policy.js';
 import { closeHttpServer } from './shutdown.js';
@@ -234,6 +234,8 @@ async function handle(req,res){
   if(!role)return fail(res,400,'This administrator cannot assign the requested role.');
   const existing=await pool.query('SELECT 1 FROM users u JOIN company_memberships m ON m.user_id=u.id WHERE m.company_id=$1 AND lower(u.email)=$2',[companyId,email]);
   if(existing.rowCount)return fail(res,409,'This user already belongs to the selected company.');
+  const pending=await pool.query("SELECT COUNT(*)::int AS count FROM company_invitations WHERE company_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()",[companyId]);
+  if(Number(pending.rows[0].count)>=MAX_PENDING_INVITATIONS)return fail(res,429,'This company has reached the pending invitation limit. Revoke or accept an invitation before creating another.');
   const token=createInvitationToken(),tokenHash=hashInvitationToken(token),expiresAt=new Date(Date.now()+7*24*60*60*1000);
   const client=await pool.connect();
   try{

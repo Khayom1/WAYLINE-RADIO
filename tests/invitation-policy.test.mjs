@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole } from '../apps/api/src/invitation-policy.js';
+import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole, MAX_PENDING_INVITATIONS } from '../apps/api/src/invitation-policy.js';
 
 test('invitation email is trimmed, lowercased and bounded',()=>{
   assert.equal(normalizeInvitationEmail('  Driver@Example.COM  '),'driver@example.com');
@@ -26,3 +26,5 @@ test('invitation tokens have 256 bits of entropy and are stored as SHA-256 diges
   assert.notEqual(hashInvitationToken(first),hashInvitationToken(second));
   for(const value of ['', 'not-a-token', 'a'.repeat(63), 'g'.repeat(64), null]) assert.equal(hashInvitationToken(value),null);
 });
+
+test('pending invitation storage has a finite per-company bound',()=>{assert.equal(MAX_PENDING_INVITATIONS,50);});

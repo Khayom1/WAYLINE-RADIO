@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOKEN = /^[a-f0-9]{64}$/i;
+export const MAX_PENDING_INVITATIONS = 50;
 
 export function normalizeInvitationEmail(value) {
   if (typeof value !== 'string') return null;

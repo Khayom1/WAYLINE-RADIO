@@ -18,6 +18,8 @@ test('invitation links are copied and acceptance page removes token from the add
   assert.match(dashboard,/navigator\.clipboard\.writeText\(link\)/);
   assert.match(dashboard,/\/invite\?token=/);
   assert.match(invite,/history\.replaceState\(null,'',location\.pathname\)/);
+  assert.match(invite,/sessionStorage\.setItem\('wayline-invitation-token'/);
+  assert.match(invite,/sessionStorage\.removeItem\('wayline-invitation-token'/);
   assert.match(invite,/api\/v1\/auth\/accept-invitation/);
 });
 

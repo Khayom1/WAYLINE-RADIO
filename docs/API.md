@@ -41,7 +41,7 @@ All company-owned reads and writes are scoped to the authenticated company membe
 - `PATCH /api/v1/admin/members/:userId` — change a role. Company administrators may assign `editor` or `viewer`; only platform administrators may assign `company_admin`.
 - `DELETE /api/v1/admin/members/:userId` — remove company access. The last company administrator and the current user's own membership cannot be removed.
 - `GET /api/v1/admin/invitations` — list pending invitations.
-- `POST /api/v1/admin/invitations` — create a seven-day, single-use invitation. The plaintext token is returned once; only its SHA-256 digest is stored.
+- `POST /api/v1/admin/invitations` — create a seven-day, single-use invitation. The plaintext token is returned once; only its SHA-256 digest is stored. Each company may have at most 50 pending invitations.
 - `DELETE /api/v1/admin/invitations/:invitationId` — revoke a pending invitation.
 - `POST /api/v1/auth/accept-invitation` — accept a token with a password. New accounts must use at least 12 characters; existing accounts must verify their current password.
 

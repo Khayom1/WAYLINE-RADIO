@@ -1,4 +1,6 @@
-const token=new URLSearchParams(location.search).get('token')||'';
+let token=new URLSearchParams(location.search).get('token')||'';
+if(/^[a-f0-9]{64}$/i.test(token)){try{sessionStorage.setItem('wayline-invitation-token',token);}catch{}history.replaceState(null,'',location.pathname);}
+else{try{token=sessionStorage.getItem('wayline-invitation-token')||'';}catch{token='';}}
 const form=document.getElementById('inviteForm');
 const status=document.getElementById('inviteStatus');
 const submit=document.getElementById('inviteSubmit');
@@ -30,6 +32,7 @@ form.addEventListener('submit',async event=>{
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(result.error||'Invitation could not be accepted ('+response.status+').');
+    try{sessionStorage.removeItem('wayline-invitation-token');}catch{}
     form.hidden=true;
     show('Access to '+result.company_name+' was added. Sign in with your email and password.','success');
     adminLink.hidden=false;
