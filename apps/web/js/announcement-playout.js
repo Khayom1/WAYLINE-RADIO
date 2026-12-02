@@ -27,6 +27,9 @@ export function selectAnnouncementCandidates(announcements, {
       return Number.isFinite(announcedAt) && announcedAt >= started - 5000 && announcedAt <= current;
     })
     .sort((a, b) => {
+      const aPriority = Number.isInteger(Number(a.priority)) && Number(a.priority) >= 0 && Number(a.priority) <= 5 ? Number(a.priority) : 0;
+      const bPriority = Number.isInteger(Number(b.priority)) && Number(b.priority) >= 0 && Number(b.priority) <= 5 ? Number(b.priority) : 0;
+      if (aPriority !== bPriority) return bPriority - aPriority;
       const aTime = timestamp(a.scheduled_at || a.published_at || a.created_at);
       const bTime = timestamp(b.scheduled_at || b.published_at || b.created_at);
       return aTime - bTime || a.id.localeCompare(b.id);

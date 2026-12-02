@@ -65,3 +65,8 @@ TTS jobs are selected from both information and announcement queues in alternati
 ## Broadcaster restart supervision
 
 Each station's FFmpeg source is restarted with bounded exponential backoff after an unexpected exit: 5, 10, 20, 40, 80, 160 and then 300 seconds. A process that remained healthy for at least five minutes resets the next failure to the initial delay. A playlist-signature change is treated as a configuration update and is applied immediately rather than waiting for the failure backoff. Shutdown-driven exits do not schedule a restart.
+
+
+## Announcement priority
+
+Editors can assign announcement priority from 0 (normal) to 5 (highest) in the admin panel. The public API, listener PWA and TTS worker all order due work by descending priority, then oldest scheduled/publication time. Changing priority does not invalidate generated audio or reset its retry state. Priority is company-scoped and validated by both the API and PostgreSQL constraint.

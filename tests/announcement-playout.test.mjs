@@ -76,5 +76,15 @@ test('announcement publication migration and API expose reliable publication tim
   assert.match(migration, /idx_announcements_public_feed/);
   assert.match(api, /a\.scheduled_at,a\.published_at,c\.name AS company_name/);
   assert.match(api, /published_at=CASE WHEN \$1 IN \('approved','scheduled','published'\) THEN NOW\(\) ELSE NULL END/);
-  assert.match(api, /ORDER BY COALESCE\(a\.scheduled_at,a\.published_at,a\.created_at\) DESC/);
+  assert.match(api, /ORDER BY a\.priority DESC,COALESCE\(a\.scheduled_at,a\.published_at,a\.created_at\) ASC/);
+});
+
+test('higher-priority announcements play before lower-priority items while preserving age order within a priority', () => {
+  const result = selectAnnouncementCandidates([
+    item('normal-old', '2026-12-02T06:01:00Z', { priority: 0 }),
+    item('urgent-later', '2026-12-02T06:08:00Z', { priority: 5 }),
+    item('urgent-first', '2026-12-02T06:02:00Z', { priority: 5 }),
+    item('important', '2026-12-02T06:04:00Z', { priority: 3 })
+  ], { language: 'tg', sessionStartedAt: start, now });
+  assert.deepEqual(result.map(value => value.id), ['urgent-first', 'urgent-later', 'important', 'normal-old']);
 });

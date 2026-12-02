@@ -38,10 +38,12 @@ test('listener renders accessible, lazy audio controls only for the selected lan
 
 
 test('public announcements expose publication and schedule timestamps for fresh listener delivery', () => {
-  assert.match(api, /a\.scheduled_at,a\.published_at,c\.name AS company_name/);
+  assert.match(api, /a\.priority,a\.audio_files,a\.created_at,a\.scheduled_at,a\.published_at,c\.name AS company_name/);
+  assert.match(api, /ORDER BY a\.priority DESC,COALESCE\(a\.scheduled_at,a\.published_at,a\.created_at\) ASC/);
   assert.match(api, /published_at=CASE WHEN \$1 IN \('approved','scheduled','published'\) THEN NOW\(\) ELSE NULL END/);
   assert.match(api, /UPDATE announcements SET status=\$1/);
   assert.match(player, /selectAnnouncementCandidates\(announcements/);
+  assert.match(player, /priority DESC/);
   assert.match(player, /announcementSessionStartedAt/);
   assert.match(player, /announcementQueuedIds/);
   assert.match(player, /announcementAutoPlay/);
