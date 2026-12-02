@@ -18,6 +18,8 @@ export function createWorkerHeartbeat(pool, {
   let timer = null;
   let stopped = false;
   let pending = null;
+  let starting = null;
+  let stopping = null;
 
   async function heartbeat() {
     if (stopped) return false;
@@ -41,33 +43,43 @@ export function createWorkerHeartbeat(pool, {
     }
   }
 
-  async function start() {
-    if (stopped) throw new Error('A stopped worker heartbeat cannot be restarted.');
-    if (timer) return true;
-    const healthy = await heartbeat();
-    if (!stopped) {
-      timer = setInterval(() => { void heartbeat(); }, intervalMs);
-      timer.unref?.();
-    }
-    return healthy;
+  function start() {
+    if (stopped) return Promise.reject(new Error('A stopped worker heartbeat cannot be restarted.'));
+    if (timer) return Promise.resolve(true);
+    if (starting) return starting;
+    starting = (async () => {
+      const healthy = await heartbeat();
+      if (!stopped && !timer) {
+        timer = setInterval(() => { void heartbeat(); }, intervalMs);
+        timer.unref?.();
+      }
+      return healthy;
+    })().finally(() => {
+      starting = null;
+    });
+    return starting;
   }
 
-  async function stop() {
-    if (stopped) return false;
+  function stop() {
+    if (stopping) return stopping;
+    if (stopped) return Promise.resolve(false);
     stopped = true;
     if (timer) clearInterval(timer);
     timer = null;
-    if (pending) await pending;
-    try {
-      const result = await pool.query(
-        'DELETE FROM worker_heartbeats WHERE worker_name=$1 AND instance_id=$2::uuid',
-        [workerName, instanceId]
-      );
-      return result.rowCount === 1;
-    } catch (error) {
-      console.error('Unable to remove worker heartbeat:', workerName, error.message);
-      return false;
-    }
+    stopping = (async () => {
+      if (pending) await pending;
+      try {
+        const result = await pool.query(
+          'DELETE FROM worker_heartbeats WHERE worker_name=$1 AND instance_id=$2::uuid',
+          [workerName, instanceId]
+        );
+        return result.rowCount === 1;
+      } catch (error) {
+        console.error('Unable to remove worker heartbeat:', workerName, error.message);
+        return false;
+      }
+    })();
+    return stopping;
   }
 
   return { workerName, instanceId, heartbeat, start, stop };
