@@ -24,7 +24,7 @@ A multilingual multi-company internet radio platform for trucking and logistics 
 - RSS/Atom collector with DNS-pinned HTTPS retrieval, response limits and review queue.
 - Optional server-side TTS worker that creates language-specific MP3 files.
 - Three-language UI strings and translation fields.
-- Company-scoped listener analytics with completed sessions, average listening duration, daily station trends and current in-process listener counts; the admin UI supports 7/14/30-day views and safe CSV export.
+- Company-scoped listener analytics with completed sessions, average listening duration, daily station trends and active listener counts aggregated from database heartbeats across API replicas with a 15-minute freshness window; the admin UI supports 7/14/30-day views and safe CSV export.
 - Unit/policy tests and a Docker smoke-test workflow intended to exercise an actual synthetic audio broadcast.
 
 ## Requires environment / operator configuration

@@ -16,7 +16,7 @@ Base path: `/api/v1`. JSON is used for API request/response bodies unless an aud
 
 ## Administration
 - `GET /admin/dashboard`
-- `GET /admin/analytics?days=7` — company-scoped completed listener sessions, total and average listening duration, daily listening trends, sessions in the last 24 hours and current in-process listeners (days are clamped to 1–30). Completed sessions are pruned by the collector 90 days after they end by default; active sessions are retained until closed. Set `LISTENER_SESSION_RETENTION_DAYS` (1–3650) to change the retention period.
+- `GET /admin/analytics?days=7` — company-scoped completed listener sessions, total and average listening duration, daily listening trends, sessions in the last 24 hours and active listeners aggregated from database heartbeats across API replicas (15-minute freshness window, with a local fallback when a session insert fails; days are clamped to 1–30). Completed sessions are pruned by the collector 90 days after they end by default; active sessions are retained until closed. Set `LISTENER_SESSION_RETENTION_DAYS` (1–3650) to change the retention period.
 - `GET /admin/companies`; `POST /admin/companies` (platform administrator only)
 - `GET /admin/stations` — company stations with managed Icecast live status and `row_version`; `PATCH /admin/stations/:id` (send the returned `row_version`; stale edits receive HTTP 409)
 - `GET /admin/tracks`; `POST /admin/tracks`; `PATCH /admin/tracks/:id` (metadata and rights updates; send the `row_version` from the track response to reject stale edits with HTTP 409); `POST /admin/tracks/:id/audio`; `DELETE /admin/tracks/:id`

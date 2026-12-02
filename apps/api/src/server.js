@@ -161,7 +161,7 @@ async function handle(req,res){
  const requestedDays=Number(url.searchParams.get('days')||7),days=Number.isFinite(requestedDays)?Math.min(30,Math.max(1,Math.floor(requestedDays))):7;
  const [r,daily]=await Promise.all([
   pool.query(
-   "SELECT s.id,s.name,s.slug,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') WHERE s.company_id=$1 GROUP BY s.id ORDER BY s.name",
+   "WITH active_sessions AS (SELECT station_id,COUNT(*)::int AS active_listeners FROM station_listen_sessions WHERE ended_at IS NULL AND last_seen_at>=NOW()-INTERVAL '15 minutes' GROUP BY station_id) SELECT s.id,s.name,s.slug,COALESCE(active_sessions.active_listeners,0)::int AS active_listeners,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') LEFT JOIN active_sessions ON active_sessions.station_id=s.id WHERE s.company_id=$1 GROUP BY s.id,active_sessions.active_listeners ORDER BY s.name",
    [companyId,days]
   ),
   pool.query(
@@ -169,7 +169,7 @@ async function handle(req,res){
    [companyId,days]
   )
  ]);
- return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:activeListeners.count(station.id)})),daily:daily.rows});
+ return json(res,200,{days,stations:r.rows.map(station=>({...station,active_listeners:Math.max(Number(station.active_listeners||0),activeListeners.count(station.id))})),daily:daily.rows});
 }
 if(req.method==='GET'&&path==='/api/v1/admin/dashboard'){const q=await Promise.all([pool.query('SELECT count(*)::int n FROM tracks WHERE company_id=$1 AND is_active',[companyId]),pool.query('SELECT count(*)::int n FROM information_sources WHERE company_id=$1 AND is_enabled',[companyId]),pool.query("SELECT count(*)::int n FROM information_items WHERE company_id=$1 AND status='pending'",[companyId]),pool.query('SELECT * FROM stations WHERE company_id=$1',[companyId])]);return json(res,200,{tracks:q[0].rows[0].n,sources:q[1].rows[0].n,pending_information:q[2].rows[0].n,station:q[3].rows[0]||null});}
  if(req.method==='GET'&&path==='/api/v1/admin/stations'){const r=await pool.query('SELECT *,xmin::text AS row_version FROM stations WHERE company_id=$1',[companyId]),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase()))}))});}

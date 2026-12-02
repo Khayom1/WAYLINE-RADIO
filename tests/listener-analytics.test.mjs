@@ -11,7 +11,9 @@ test('listener analytics are company-scoped and bound to a 1–30 day window', (
   assert.match(server, /path==='\/api\/v1\/admin\/analytics'/);
   assert.match(server, /Math\.min\(30,Math\.max\(1,Math\.floor\(requestedDays\)\)\)/);
   assert.match(server, /WHERE s\.company_id=\$1 GROUP BY s\.id/);
-  assert.match(server, /active_listeners:activeListeners\.count\(station\.id\)/);
+  assert.match(server, /WITH active_sessions AS \(SELECT station_id,COUNT\(\*\)::int AS active_listeners FROM station_listen_sessions WHERE ended_at IS NULL AND last_seen_at>=NOW\(\)-INTERVAL '15 minutes' GROUP BY station_id\)/);
+  assert.match(server, /LEFT JOIN active_sessions ON active_sessions\.station_id=s\.id/);
+  assert.match(server, /active_listeners:Math\.max\(Number\(station\.active_listeners\|\|0\),activeListeners\.count\(station\.id\)\)/);
 });
 
 test('analytics expose completed sessions, listening duration and recent sessions', () => {
