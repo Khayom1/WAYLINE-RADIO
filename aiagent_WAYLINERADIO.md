@@ -131,3 +131,22 @@ _Move completed entries here without deleting their technical handoff informatio
 - **Failures / blockers:** full Node.js 22/24 CI remains red only on the unrelated announcement-edit placeholder assertion owned by active run `3a455dec-2dcc-8323-958a-72972bf3a67d`; this run has not changed those API/test files. Open PR #1 remains Draft, diverged, unreviewed and overlaps broadcaster files; it was inspected but not merged. No local full-suite or Docker execution was possible.
 - **Next actions:** the run is blocked until the owner of the announcement-edit test resolves the `$15`/`$14` contract mismatch and the Node 22/24 suite becomes green. After that, re-audit main and continue the next substantial workstream (TTS-to-live playout, queue idempotency/recovery or listener lifecycle). Do not edit the active API/test ownership without coordination.
 - **Handoff / coordination notes:** the two-replica Docker test confirms only one publisher owns a station mount; the PostgreSQL stop/restart smoke confirms lock-session loss stops the broadcaster and recovery reacquires ownership. The live Icecast/FFmpeg smoke passed with the new stdout progress pipe. The parser has a bounded 16 KiB partial buffer, 2 KiB line cap, allow-listed fields, 45-second default stall timeout and idempotent timer cleanup. The stop path retries bounded termination and retains the station lock until `exit`/`close` is confirmed; a child `error` alone is no longer treated as proof of process exit. The current Automation peek reports this run ID started at 2026-12-02T04:59:25.467302Z, while the first coordination entry recorded 2026-12-02T04:31:55.504607Z; this correction uses the Automation start time and preserves the earlier timestamp as an unresolved discrepancy. This recorded run started at 04:59:25Z and landed 9 commits on main through 53109c3. The earlier 10 broadcaster-lock/PostgreSQL commits predate this start and are excluded. None of these 9 commits meet the strict 31-commit quality target because full Node 22/24 validation remains red. The 31+ target was not met. No implementation branch or PR was created.
+
+
+### GPT-6 WAYLINE Deep Builder — 73d05c1a-0dc0-8330-969e-26a9b6160e27
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
+- **Run/session ID:** 73d05c1a-0dc0-8330-969e-26a9b6160e27
+- **Started at (UTC):** 2026-12-02T05:26:18.174259Z
+- **Last updated (UTC):** 2026-12-02T05:26:18Z
+- **Status:** in_progress — registered; implementation not yet started.
+- **Objective:** harden managed audio upload subprocess lifecycle so FFmpeg/ffprobe timeouts do not release upload capacity or remove temporary files before the child process has actually closed.
+- **Active workstream:** bounded child-process lifecycle, timeout/termination confirmation, stdout/stderr limits, cleanup ordering, and regression coverage for managed audio upload.
+- **Files / areas owned for this run:** `apps/api/src/media.js`; `tests/media.test.mjs`; `docs/SECURITY.md` only for the resulting operational/security contract. No ownership of `apps/api/src/server.js`, invitations, TTS retry, audit pagination, listener/PWA files, worker broadcaster files, or existing active agent scopes.
+- **Main HEAD at start:** `f94d070db424bc85c82e2231961e7bfd9d564d22`.
+- **Commits created by this agent:** none yet.
+- **Validation:** not run yet. Planned focused media tests, full `npm run check`, full `npm test`, Docker smoke and CodeQL; record exact remote workflow links after execution.
+- **Failures / blockers:** no implementation failure known. No local checkout/runtime has yet been established; will attempt to obtain a read-only source snapshot for local validation. Existing Node.js CI failures and active ownership in the announcement/invitation workstream are outside this run's files and must not be modified.
+- **Next actions:** implement only after this registration is committed; inspect process termination semantics and tests; perform focused and full validation; re-fetch latest main and this file before every coordination update and main ref update.
+- **Handoff / coordination notes:** media upload code was not listed in the active ownership entries inspected at run start. The concrete suspected race is that timeout handlers currently reject immediately after `SIGKILL`, allowing `activeUploads` to decrement and cleanup to run before the child emits `close`. Verify this with deterministic child-process tests before claiming a fix.
