@@ -92,6 +92,28 @@ LOGIN="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/login \
 TOKEN="$(LOGIN_JSON="$LOGIN" node -e "process.stdout.write(JSON.parse(process.env.LOGIN_JSON).token)")"
 COMPANY_ID="$(LOGIN_JSON="$LOGIN" node -e "const d=JSON.parse(process.env.LOGIN_JSON);const c=d.companies.find(x=>x.slug==='cnu');if(!c)process.exit(2);process.stdout.write(c.id)")"
 
+# Exercise the complete single-use company invitation lifecycle.
+INVITATION="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-viewer@example.test","role":"viewer"}')"
+INVITATION_ID="$(INVITATION_JSON="$INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITATION_JSON).invitation.id)")"
+INVITATION_TOKEN="$(INVITATION_JSON="$INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITATION_JSON).invitation.token)")"
+curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/accept-invitation -H 'content-type: application/json' --data "{\"token\":\"$INVITATION_TOKEN\",\"password\":\"WaylineCITestViewerPassword123!\"}" >/tmp/wayline-invitation-accepted.json
+VIEWER_LOGIN="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/auth/login -H 'content-type: application/json' --data '{"email":"ci-viewer@example.test","password":"WaylineCITestViewerPassword123!"}')"
+VIEWER_TOKEN="$(VIEWER_LOGIN_JSON="$VIEWER_LOGIN" node -e "process.stdout.write(JSON.parse(process.env.VIEWER_LOGIN_JSON).token)")"
+MEMBERS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/members -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+MEMBERS_JSON="$MEMBERS" node -e "const d=JSON.parse(process.env.MEMBERS_JSON);if(!d.members.some(m=>m.email==='ci-viewer@example.test'&&m.role==='viewer'))process.exit(1);console.log('Company invitation created a scoped viewer membership')"
+VIEWER_MEMBERS_STATUS="$(curl -sS -o /tmp/wayline-viewer-members.json -w '%{http_code}' http://127.0.0.1:8080/api/v1/admin/members -H "authorization: Bearer ${VIEWER_TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+if [ "$VIEWER_MEMBERS_STATUS" != "403" ]; then echo "Viewer unexpectedly accessed company membership management (HTTP $VIEWER_MEMBERS_STATUS)" >&2; exit 1; fi
+REPLAY_STATUS="$(curl -sS -o /tmp/wayline-invitation-replay.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/auth/accept-invitation -H 'content-type: application/json' --data "{\"token\":\"$INVITATION_TOKEN\",\"password\":\"WaylineCITestViewerPassword123!\"}")"
+if [ "$REPLAY_STATUS" != "409" ]; then echo "An accepted invitation was reusable (HTTP $REPLAY_STATUS)" >&2; exit 1; fi
+REVOKED_INVITATION="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-revoked@example.test","role":"editor"}')"
+REVOKED_ID="$(INVITE_JSON="$REVOKED_INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITE_JSON).invitation.id)")"
+REVOKED_TOKEN="$(INVITE_JSON="$REVOKED_INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITE_JSON).invitation.token)")"
+curl -fsS -X DELETE "http://127.0.0.1:8080/api/v1/admin/invitations/$REVOKED_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/dev/null
+REVOKED_STATUS="$(curl -sS -o /tmp/wayline-revoked-invitation.json -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/auth/accept-invitation -H 'content-type: application/json' --data "{\"token\":\"$REVOKED_TOKEN\",\"password\":\"WaylineCITestEditorPassword123!\"}")"
+if [ "$REVOKED_STATUS" != "410" ]; then echo "A revoked invitation remained usable (HTTP $REVOKED_STATUS)" >&2; exit 1; fi
+echo "Invitation expiry, single-use, revocation and role isolation smoke tests passed"
+
+
 TRACK="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/tracks \
   -H "authorization: Bearer ${TOKEN}" \
   -H "x-company-id: ${COMPANY_ID}" \

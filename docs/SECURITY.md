@@ -18,3 +18,8 @@
 - Forwarded client addresses are ignored by default. Set `TRUST_PROXY_HOPS` only to the exact number of trusted reverse proxies; the bundled Caddy deployment uses one hop and the API host port is loopback-only.
 
 - GitHub Actions runs Node.js 22/24 tests and a Docker broadcast smoke test; a separate CodeQL workflow applies the `security-extended` JavaScript/TypeScript query suite on main pushes, pull requests, and weekly scheduled scans.
+
+
+## Company invitations
+
+Invitation tokens contain 256 bits of random entropy. The database stores only a SHA-256 digest; tokens are single-use, expire after seven days, and can be revoked before acceptance. Existing accounts must verify their current password before a membership is added. New accounts must set a password of at least 12 characters. Company administrators can invite editors and viewers; only platform administrators can grant the company-admin role. Membership changes are company-scoped and the last company administrator cannot be demoted or removed. Invitation links are returned once by the API; operators are responsible for delivering them securely because no email provider is configured.

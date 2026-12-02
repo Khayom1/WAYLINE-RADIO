@@ -46,3 +46,14 @@ test('Docker smoke test waits for both worker heartbeats and checks they survive
   assert.match(source, /h\.workers\.broadcaster\.status!=='healthy'/);
   assert.match(source, /h\.streaming_engine!=='unavailable'\|\|!h\.workers_ready/);
 });
+
+test('Docker smoke test exercises invitation acceptance, replay protection and role isolation', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /api\/v1\/admin\/invitations/);
+  assert.match(script, /api\/v1\/auth\/accept-invitation/);
+  assert.match(script, /ci-viewer@example\.test/);
+  assert.match(script, /VIEWER_MEMBERS_STATUS/);
+  assert.match(script, /REPLAY_STATUS/);
+  assert.match(script, /REVOKED_STATUS/);
+  assert.match(script, /Invitation expiry, single-use, revocation and role isolation smoke tests passed/);
+});

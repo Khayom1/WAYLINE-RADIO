@@ -16,6 +16,7 @@ test('invitation management is company-scoped and restricts role escalation',()=
   assert.match(server,/WHERE company_id=\$1 AND accepted_at IS NULL AND revoked_at IS NULL/);
   assert.match(server,/normalizeInvitationRole\(d\.role,\{allowCompanyAdmin:effectiveRole==='platform_admin'\}\)/);
   assert.match(server,/WHERE user_id=\$1 AND company_id=\$2/);
+  assert.match(server,/SELECT id FROM companies WHERE id=\$1 FOR UPDATE/);
   assert.match(server,/The last company administrator cannot be removed/);
   assert.match(server,/You cannot remove your own company access/);
 });

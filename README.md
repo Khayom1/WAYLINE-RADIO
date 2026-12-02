@@ -89,3 +89,8 @@ Android-only contributors can follow [the Termux testing guide](docs/TERMUX-TEST
 ## Project authorship
 
 Maintainer and original project author: **Khayom Abdurahmonov**. The software is MIT-licensed; music, recordings, logos, news feeds and other third-party materials remain subject to their own rights and licenses.
+
+
+### Team access
+
+The control center includes company-scoped member management and seven-day single-use invitation links. Invitation email delivery is manual: copy the generated link and send it through a trusted channel.

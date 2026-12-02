@@ -33,3 +33,16 @@ A track is broadcast-eligible only when its rights metadata is complete and expl
 Information items and announcements must have complete Tajik, Russian and English title/body fields before approval. RSS items enter a pending review queue and are never automatically broadcast. Optional TTS output is stored separately. The listener PWA can automatically play due announcement audio after the listener starts the radio, with a per-browser opt-out and local music ducking; direct Icecast clients still receive music only.
 
 All company-owned reads and writes are scoped to the authenticated company membership.
+
+
+## Company team and invitations
+
+- `GET /api/v1/admin/members` — list members and company-scoped roles.
+- `PATCH /api/v1/admin/members/:userId` — change a role. Company administrators may assign `editor` or `viewer`; only platform administrators may assign `company_admin`.
+- `DELETE /api/v1/admin/members/:userId` — remove company access. The last company administrator and the current user's own membership cannot be removed.
+- `GET /api/v1/admin/invitations` — list pending invitations.
+- `POST /api/v1/admin/invitations` — create a seven-day, single-use invitation. The plaintext token is returned once; only its SHA-256 digest is stored.
+- `DELETE /api/v1/admin/invitations/:invitationId` — revoke a pending invitation.
+- `POST /api/v1/auth/accept-invitation` — accept a token with a password. New accounts must use at least 12 characters; existing accounts must verify their current password.
+
+Invitation email delivery is not configured. Administrators must copy the generated `/invite?token=...` URL and deliver it through a trusted channel.
