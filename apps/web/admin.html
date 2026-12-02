@@ -15,6 +15,7 @@
       <button class="nav-item active" data-page="overview" aria-current="page"><span>▦</span><span data-i18n="overview">Overview</span></button>
       <button class="nav-item" data-page="companies"><span>▣</span><span data-i18n="companies">Companies</span></button>
       <button class="nav-item" id="teamNav" data-page="team" hidden><span>♙</span><span data-i18n="team">Team & access</span></button>
+      <button class="nav-item" id="activityNav" data-page="activity" hidden><span>◷</span><span data-i18n="activity">Activity log</span></button>
       <button class="nav-item" data-page="stations"><span>◉</span><span data-i18n="stations">Stations</span></button>
       <button class="nav-item" data-page="library"><span>♫</span><span data-i18n="library">Music library</span></button>
       <button class="nav-item" data-page="information"><span>⌁</span><span data-i18n="information">Information intake</span></button>
@@ -57,6 +58,11 @@
         <div class="notice"><strong data-i18n="manualInviteDelivery">Invitation delivery is manual</strong><p data-i18n="manualInviteDeliveryDesc">Create a one-time link, copy it and send it to the invited person through your trusted channel. Links expire after seven days.</p></div>
         <div class="panel"><div class="panel-head"><h3 data-i18n="members">Company members</h3></div><div id="teamMembers" class="stack-list"></div></div>
         <div class="panel team-panel-spaced"><div class="panel-head"><h3 data-i18n="invitations">Pending invitations</h3></div><div id="invitationList" class="stack-list"></div></div>
+      </section>
+      <section class="page hidden" id="activity">
+        <div class="welcome"><div><div class="eyebrow">AUDIT TRAIL</div><h1 data-i18n="activity">Activity log</h1><p class="muted" data-i18n="activityDesc">Review company-scoped administrative and worker actions.</p></div></div>
+        <div id="activityList" class="stack-list"></div>
+        <div class="load-more-wrap"><button class="mini-btn" id="loadMoreActivity" data-action="load-more-activity" hidden data-i18n="loadMore">Load more</button></div>
       </section>
       <section class="page hidden" id="stations">
         <div class="welcome"><div><div class="eyebrow">RADIO MANAGEMENT</div><h1 data-i18n="stations">Stations</h1><p class="muted" data-i18n="stationsDesc">Configure each company's public audio stream.</p></div></div>

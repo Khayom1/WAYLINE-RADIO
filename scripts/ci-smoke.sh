@@ -139,6 +139,8 @@ curl -fsS -X PATCH "http://127.0.0.1:8080/api/v1/admin/members/$VIEWER_ID" -H "a
 EDITOR_INVITATION="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/invitations -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"email":"ci-editor@example.test","role":"editor"}')"
 EDITOR_INVITATION_ID="$(INVITE_JSON="$EDITOR_INVITATION" node -e "process.stdout.write(JSON.parse(process.env.INVITE_JSON).invitation.id)")"
 curl -fsS -X DELETE "http://127.0.0.1:8080/api/v1/admin/invitations/$EDITOR_INVITATION_ID" -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/dev/null
+VIEWER_AUDIT_STATUS="$(curl -sS -o /tmp/wayline-viewer-audit.json -w '%{http_code}' 'http://127.0.0.1:8080/api/v1/admin/audit-logs?limit=20' -H "authorization: Bearer ${VIEWER_TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+if [ "$VIEWER_AUDIT_STATUS" != "403" ]; then echo "Viewer unexpectedly accessed company audit logs (HTTP $VIEWER_AUDIT_STATUS)" >&2; exit 1; fi
 curl -fsS -X DELETE "http://127.0.0.1:8080/api/v1/admin/members/$VIEWER_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/dev/null
 echo "Company-admin delegation, role changes, self-protection and last-admin safety tests passed"
 
@@ -153,6 +155,11 @@ docker compose exec -T db psql -U wayline -d wayline -c "UPDATE announcements SE
 curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/announcements/"$ANNOUNCEMENT_ID"/retry-tts -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/tmp/wayline-tts-retry.json
 ANNOUNCEMENTS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/announcements -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
 ANNOUNCEMENTS_JSON="$ANNOUNCEMENTS" ANNOUNCEMENT_ID="$ANNOUNCEMENT_ID" node -e "const d=JSON.parse(process.env.ANNOUNCEMENTS_JSON);const a=d.announcements.find(x=>x.id===process.env.ANNOUNCEMENT_ID);if(!a||a.tts_attempts!==0||a.tts_retry_at!==null||a.tts_last_error!==null||Object.keys(a.audio_files||{}).length)process.exit(1);console.log('Manual TTS retry reset the failed announcement for worker pickup')"
+
+# Verify that company administrators can inspect only their company's audit trail.
+AUDIT_LOGS="$(curl -fsS 'http://127.0.0.1:8080/api/v1/admin/audit-logs?limit=100&offset=0' -H "authorization: Bearer ${COMPANY_ADMIN_TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+AUDIT_JSON="$AUDIT_LOGS" node -e "const d=JSON.parse(process.env.AUDIT_JSON);const actions=d.events.map(e=>e.action);for(const action of ['invitation.created','invitation.accepted','member.role_updated','member.removed','invitation.revoked','tts.retry_requested'])if(!actions.includes(action))process.exit(1);if(d.events.length>100||!Number.isInteger(d.offset))process.exit(1);console.log('Company-scoped audit trail exposes invitation, membership and TTS recovery events')"
+
 
 
 

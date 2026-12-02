@@ -34,3 +34,11 @@ test('the invitation page is served without exposing the token to third-party re
 test('approved TTS failures expose manual retry controls for both record types',()=>{assert.match(dashboard,/retry-info-tts/);assert.match(dashboard,/retry-announcement-tts/);
   assert.match(dashboard,/canEdit\(\)&&i\.status==='approved'/);
   assert.match(dashboard,/canEdit\(\)&&\['approved','scheduled'\]/);assert.match(dashboard,/ttsRetryQueued/);});
+
+test('company audit trail is paginated and hidden from non-admin members',()=>{
+  assert.match(admin,/id="activityNav" data-page="activity"/);
+  assert.match(admin,/id="activityList"/);
+  assert.match(dashboard,/api\/v1\/admin\/audit-logs\?limit=50&offset=0/);
+  assert.match(dashboard,/function renderActivity\(\)/);
+  assert.match(dashboard,/load-more-activity/);
+});

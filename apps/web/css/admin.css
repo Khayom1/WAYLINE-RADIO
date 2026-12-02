@@ -17,3 +17,5 @@
 @media(max-width:430px){.modal-form{padding:19px}.modal-actions button{flex:1}}
 
 .nav-item[hidden]{display:none}.team-panel-spaced{margin-top:16px}
+
+.activity-row{padding:15px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.activity-main>p{margin:6px 0;color:var(--muted);font-size:12px}.activity-main>code{display:block;margin-top:8px;color:var(--muted);font-size:11px;overflow-wrap:anywhere;white-space:pre-wrap}.load-more-wrap{display:flex;justify-content:center;margin:16px 0}

@@ -54,3 +54,8 @@ Invitation email delivery is not configured. Administrators must copy the genera
 - `POST /api/v1/admin/announcements/:id/retry-tts` — reset a failed approved or scheduled announcement's TTS state.
 
 Both operations are company-scoped, refuse records with a live ten-minute TTS claim, reset attempts and retry metadata, clear the audio manifest so the worker can regenerate all three languages, and write an audit event. They return HTTP 202 when queued.
+
+
+## Audit trail
+
+- `GET /api/v1/admin/audit-logs?limit=50&offset=0` — company-scoped, newest-first audit events. Only company administrators and platform administrators can read the trail. `limit` is 1–100 and `offset` is 0–5000; responses include `has_more` for bounded pagination.

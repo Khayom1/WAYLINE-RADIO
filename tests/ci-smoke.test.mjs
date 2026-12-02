@@ -75,3 +75,11 @@ test('Docker smoke test verifies company-admin role boundaries and last-admin pr
   assert.match(script, /LAST_ADMIN_REMOVE_STATUS/);
   assert.match(script, /Company-admin delegation, role changes, self-protection and last-admin safety tests passed/);
 });
+
+test('Docker smoke test verifies company audit events and read-only isolation', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /api\/v1\/admin\/audit-logs/);
+  assert.match(script, /invitation\.created/);
+  assert.match(script, /tts\.retry_requested/);
+  assert.match(script, /VIEWER_AUDIT_STATUS/);
+});
