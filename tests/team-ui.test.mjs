@@ -21,6 +21,7 @@ test('invitation links are copied and acceptance page removes token from the add
   assert.match(invite,/sessionStorage\.setItem\('wayline-invitation-token'/);
   assert.match(invite,/sessionStorage\.removeItem\('wayline-invitation-token'/);
   assert.match(invite,/api\/v1\/auth\/accept-invitation/);
+  for(const key of ['tg:{title:','ru:{title:','en:{title:'])assert.ok(invite.includes(key),key);
 });
 
 test('the invitation page is served without exposing the token to third-party referrers',()=>{

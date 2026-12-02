@@ -20,3 +20,5 @@ button:disabled{opacity:.55;cursor:wait}
 .admin-link{display:inline-block;margin-top:12px;color:#68dec7;font-size:13px}
 .footer{margin:18px 0 0;color:#6f898e;font-size:10px;text-align:center}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.language-label{display:block;margin:0 0 6px;color:#91a7ad;font-size:11px}.invite-card select{width:100%;min-height:38px;margin-bottom:18px;padding:8px 10px;border:1px solid #2a4048;border-radius:8px;background:#0d1a1f;color:#edf6f4;font:inherit}
