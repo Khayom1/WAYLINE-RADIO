@@ -12,6 +12,7 @@ import { migrateDatabase } from './migrations.js';
 import { LoginThrottle, clientAddress, retryAfterSeconds, readLoginBody } from './login-throttle.js';
 import { hashPassword, verifyLoginPassword, verifyPassword } from './password.js';
 import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole, MAX_PENDING_INVITATIONS } from './invitation-policy.js';
+import { retryTtsRecord } from './tts-retry.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CORS_EXPOSED_HEADERS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 import { streamStatus, cancelStreamResponseBody, abortOnClientDisconnect } from './stream-policy.js';
 import { closeHttpServer } from './shutdown.js';
@@ -90,7 +91,9 @@ async function handle(req,res){
  const pathTrackAudioId=uuidPathSegment(path,'/api/v1/admin/tracks/','/audio');
  const pathSourceId=uuidPathSegment(path,'/api/v1/admin/sources/');
  const pathInformationId=uuidPathSegment(path,'/api/v1/admin/information/');
+  const pathInformationRetryId=uuidPathSegment(path,'/api/v1/admin/information/','/retry-tts');
  const pathAnnouncementId=uuidPathSegment(path,'/api/v1/admin/announcements/');
+  const pathAnnouncementRetryId=uuidPathSegment(path,'/api/v1/admin/announcements/','/retry-tts');
  const pathInvitationId=uuidPathSegment(path,'/api/v1/admin/invitations/');
  const pathMemberId=uuidPathSegment(path,'/api/v1/admin/members/');
  const publicAnnouncementAudioMatch=path.match(new RegExp('^/api/v1/public/announcements/([0-9a-f-]{36})/audio/(tg|ru|en)$','i'));

@@ -31,3 +31,5 @@ test('database stores only unique token digests and prevents duplicate pending i
   assert.match(migration,/WHERE accepted_at IS NULL AND revoked_at IS NULL/);
   assert.match(migration,/CHECK \(accepted_at IS NULL OR revoked_at IS NULL\)/);
 });
+
+test('manual TTS retry routes are company-authenticated and distinct by record type',()=>{assert.match(server,/pathInformationRetryId/);assert.match(server,/pathAnnouncementRetryId/);assert.match(server,/retryTtsRecord\(pool,'info'/);assert.match(server,/retryTtsRecord\(pool,'announcement'/);});

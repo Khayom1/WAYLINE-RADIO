@@ -30,3 +30,5 @@ test('the invitation page is served without exposing the token to third-party re
   assert.match(admin,/data-page="team"/);
   assert.match(invite,/cache:'no-store'/);
 });
+
+test('approved TTS failures expose manual retry controls for both record types',()=>{assert.match(dashboard,/retry-info-tts/);assert.match(dashboard,/retry-announcement-tts/);assert.match(dashboard,/ttsRetryQueued/);});

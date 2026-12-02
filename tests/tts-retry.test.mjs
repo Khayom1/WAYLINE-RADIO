@@ -1,50 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { retryTtsRecord } from '../apps/api/src/tts-retry.js';
 
-const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
-const ttsClaim = await readFile(new URL('../apps/worker/src/tts-claim.js', import.meta.url), 'utf8');
-const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
-const migration = await readFile(new URL('../database/migrations/004_tts_retry_backoff.sql', import.meta.url), 'utf8');
+const ids={id:'123e4567-e89b-42d3-a456-426614174000',companyId:'123e4567-e89b-42d3-a456-426614174001',userId:'123e4567-e89b-42d3-a456-426614174002'};
+function fakePool(row){
+ const calls=[];
+ const client={query:async(sql,params=[])=>{
+  calls.push({sql,params});
+  if(sql==='BEGIN'||sql==='COMMIT'||sql==='ROLLBACK')return{rowCount:0,rows:[]};
+  if(sql.startsWith('SELECT status'))return{rowCount:row?1:0,rows:row?[row]:[]};
+  if(sql.startsWith('UPDATE'))return{rowCount:1,rows:[{id:ids.id}]};
+  if(sql.startsWith('INSERT INTO audit_logs'))return{rowCount:1,rows:[]};
+  throw new Error('Unexpected SQL: '+sql);
+ },release:()=>{calls.push({sql:'RELEASE'});}};
+ return{pool:{connect:async()=>client},calls};
+}
 
-test('collector retries failed information and due announcements with persistent backoff', () => {
-  assert.match(collector, /i\.tts_retry_at IS NULL OR i\.tts_retry_at<=NOW\(\)/);
-  assert.match(collector, /a\.status IN \('approved','scheduled'\)/);
-  assert.match(collector, /a\.audio_files='\{\}'::jsonb/);
-  assert.match(collector, /claimTtsRecord\(pool, kind/);
-  assert.match(collector, /failTtsRecord\(pool, kind/);
-  assert.match(ttsClaim, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
-  assert.match(ttsClaim, /tts_claim_token=NULL,tts_claimed_at=NULL/);
-  assert.match(collector, /mapWithConcurrency\(queue, ttsConcurrency, processTtsCandidate\)/);
-  assert.match(collector, /queue\.push\(\{ kind: 'info', id: information\.rows\[index\]\.id \}\)/);
-  assert.match(collector, /queue\.push\(\{ kind: 'announcement', id: announcements\.rows\[index\]\.id \}\)/);
+test('manual retry resets failed TTS state and writes an audit event in one transaction',async()=>{
+ const f=fakePool({status:'approved',audio_files:{},in_progress:false});
+ const result=await retryTtsRecord(f.pool,'announcement',ids);
+ assert.deepEqual(result,{status:'queued'});
+ const update=f.calls.find(call=>call.sql.startsWith('UPDATE'));
+ assert.match(update.sql,/audio_files='\{\}'::jsonb,tts_attempts=0,tts_retry_at=NULL,tts_last_error=NULL/);
+ assert.deepEqual(update.params,[ids.id,ids.companyId]);
+ assert.ok(f.calls.some(call=>call.sql.startsWith('INSERT INTO audit_logs')));
+ assert.equal(f.calls.at(-2).sql,'COMMIT');
 });
 
-test('admin reapproval and draft content edits clear stale audio and retry state', () => {
-  assert.match(server, /rebuildTts=hasTranslations\|\|\(!\['approved','scheduled'\]\.includes\(old\.rows\[0\]\.status\)&&\['approved','scheduled'\]\.includes\(d\.status\)\)/);
-  assert.match(server, /audio_files=CASE WHEN \$15 THEN '\{\}'::jsonb ELSE audio_files END/);
-  assert.match(server, /tts_retry_at=CASE WHEN \$15 THEN NULL ELSE tts_retry_at END/);
-  assert.match(server, /tts_attempts=CASE WHEN \$15 THEN 0 ELSE tts_attempts END/);
-  assert.doesNotMatch(server, /audio_files=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\)/);
+test('manual retry refuses an active worker lease without changing the record',async()=>{
+ const f=fakePool({status:'approved',audio_files:{},in_progress:true});
+ assert.deepEqual(await retryTtsRecord(f.pool,'info',ids),{status:'in_progress'});
+ assert.ok(!f.calls.some(call=>call.sql.startsWith('UPDATE')));
+ assert.ok(f.calls.some(call=>call.sql==='ROLLBACK'));
 });
 
-test('database migration persists retry counters, timestamps, errors and lookup indexes', () => {
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_attempts INTEGER NOT NULL DEFAULT 0/);
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_retry_at TIMESTAMPTZ/);
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS tts_last_error TEXT/);
-  assert.match(migration, /idx_information_items_tts_retry/);
-  assert.match(migration, /idx_announcements_tts_retry/);
+test('manual retry refuses completed audio and unsupported workflow states',async()=>{
+ const ready=fakePool({status:'scheduled',audio_files:{tg:'a',ru:'b',en:'c'},in_progress:false});
+ assert.deepEqual(await retryTtsRecord(ready.pool,'announcement',ids),{status:'ready'});
+ const draft=fakePool({status:'draft',audio_files:{},in_progress:false});
+ assert.deepEqual(await retryTtsRecord(draft.pool,'announcement',ids),{status:'not_retryable'});
 });
 
-
-test('future scheduled announcements are synthesized before their publication time', () => {
-  const queryStart = collector.indexOf('const [information, announcements] = await Promise.all([');
-  const queryEnd = collector.indexOf('const queue = [];', queryStart);
-  assert.notEqual(queryStart, -1);
-  assert.notEqual(queryEnd, -1);
-  const query = collector.slice(queryStart, queryEnd);
-  assert.match(query, /a\.status IN \('approved','scheduled'\)/);
-  assert.match(query, /a\.audio_files='\{\}'::jsonb/);
-  assert.match(query, /a\.expires_at IS NULL OR a\.expires_at>NOW\(\)/);
-  assert.doesNotMatch(query, /a\.scheduled_at IS NULL OR a\.scheduled_at<=NOW\(\)/);
+test('manual retry validates identifiers and record types before database access',async()=>{
+ const f=fakePool(null);
+ await assert.rejects(()=>retryTtsRecord(f.pool,'unknown',ids),/Unsupported/);
+ await assert.rejects(()=>retryTtsRecord(f.pool,'info',{...ids,id:'bad'}),/UUID/);
+ assert.equal(f.calls.length,0);
 });

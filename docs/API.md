@@ -46,3 +46,11 @@ All company-owned reads and writes are scoped to the authenticated company membe
 - `POST /api/v1/auth/accept-invitation` — accept a token with a password. New accounts must use at least 12 characters; existing accounts must verify their current password.
 
 Invitation email delivery is not configured. Administrators must copy the generated `/invite?token=...` URL and deliver it through a trusted channel.
+
+
+## TTS recovery
+
+- `POST /api/v1/admin/information/:id/retry-tts` — reset a failed approved information item's TTS state and enqueue it for the collector.
+- `POST /api/v1/admin/announcements/:id/retry-tts` — reset a failed approved or scheduled announcement's TTS state.
+
+Both operations are company-scoped, refuse records with a live ten-minute TTS claim, reset attempts and retry metadata, clear the audio manifest so the worker can regenerate all three languages, and write an audit event. They return HTTP 202 when queued.
