@@ -192,3 +192,26 @@ _Move completed entries here without deleting their technical handoff informatio
 - **PR decision:** PR #1 remains open Draft, diverged, unreviewed, with no review submissions or inline threads; not merged. Its changed-file list overlaps media upload files explored in scratch, so that media experiment was abandoned and has no repository effect.
 - **Next actions:** wait for the owner of the announcement-edit workstream to correct the parameter expectation and complete Node.js 22/24 validation; then re-audit main and continue with a non-overlapping substantial workstream.
 - **Handoff / coordination notes:** the defect occurs when a 120-second window expires just after the last 60-second prune. `Map#set` on an existing key updates its value but does not change insertion order; a subsequent max-entry trim could therefore evict the client whose window had just reset. The fix explicitly deletes the expired key before setting the fresh entry. The focused tests and new remote regression pass; the source commit is not counted toward the 31+ validated target while the complete Node matrix is red. Automation peek last reported this run `in_progress` with `completed_at=null`; do not claim the automation record itself has completed. No implementation branch or PR was created.
+
+
+### GPT-6 WAYLINE Deep Builder — fe1c092c-c898-8332-8a6c-c4d0390dada4
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
+- **Run/session ID:** fe1c092c-c898-8332-8a6c-c4d0390dada4
+- **Started at (UTC):** 2026-12-02T07:29:23.216377Z
+- **Last updated (UTC):** 2026-12-02T07:29:24Z
+- **Status:** in_progress — registered before source changes; feed-parser hardening is under investigation and no implementation has been published yet.
+- **Objective:** harden bounded RSS/Atom parsing against adversarially large item collections and malformed UTF-16 while preserving current RSS/Atom semantics and stable item identifiers.
+- **Active workstream:** inspect and improve only the feed parser and its direct unit tests; do not modify the collector, feed-security, API, migrations, PWA, broadcaster, invitation, TTS-retry, audit or other agent-owned areas.
+- **Files currently claimed:** `apps/worker/src/feed-parser.js`; `tests/feed-parser.test.mjs`. No other files are claimed.
+- **Main HEAD observed at start:** 741f1121a1daa72757865e0ec9f88e3d0082f16f.
+- **Recent commits by this agent:** none at registration time.
+- **Focused validation:** pending; planned Node.js syntax check and `node --test tests/feed-parser.test.mjs` against the exact candidate source.
+- **Full validation:** pending; no candidate source batch has been published.
+- **Remote workflow links:** none for this run yet.
+- **Known baseline CI state:** latest completed WAYLINE CI for the preceding source batch, run 46825163931, failed on the separately owned announcement-edit assertion; Node.js 22/24 each had one failure. Docker smoke and CodeQL passed. Recheck before any source integration.
+- **Coordination:** the existing run 3a455... owns invitation/TTS-retry/audit work; cad247... owns the unmerged PWA candidate; the open PR #1 overlaps feed-security and collector, but not the two files claimed here. Do not touch those overlapping files.
+- **Blockers:** full baseline Node.js matrix is not green; no local full-repository checkout has been established. If the existing CI failure remains, do not claim the feed-parser commit is quality-target eligible.
+- **Next actions:** reproduce any parser edge case with focused tests, implement only independently useful bounded parsing/sanitization changes, validate the exact candidate, then re-fetch main and this document before a guarded fast-forward. Re-audit CI and the PR before any additional workstream.
+- **Last-updated UTC:** 2026-12-02T07:29:24Z
