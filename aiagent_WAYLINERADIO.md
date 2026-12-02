@@ -89,6 +89,27 @@ Copy this template for each new agent/run. Keep one distinct entry per run; do n
 - **Handoff / coordination notes:** the corrected candidate is a 14-commit linear chain rooted at 0fcb6c000d83f20f9b8f5b6e7fdd69c6e33fca6a. Compared with current main ed5185c9385ca691b51a7e87c60d9105bd4df2e1 it is diverged: 14 commits ahead, 9 behind, merge base 0fcb6c000d83f20f9b8f5b6e7fdd69c6e33fca6a. The nine main-side commits since that base are coordination-document updates; rebuild the chain on current main before any integration. Candidate commits (none are on main): e54402b0c13015bcf2e4ad2e3d7190740ff44d77 (user-controlled service-worker update lifecycle); 21799e729d4cc168fa3309b82c690498ee8c3fd0 (cached offline navigation fallback; introduced the syntax defect fixed later); 987177b96fc2360aa6ea98298ecd1217969c90b4 (install/update UI and 192/512 icons); 17292ec02e3ec60ea6a30d3733b66b68326c48ad (multilingual connectivity and reconnect status); 1241750d99a9fe2ef09bdbf21429182cb6481c13 (PWA deployment documentation); 14f5b41e1dc6c4439e29438b5c17a9ce4805ec59 (coalesced update checks and single reload); 81ca8eb14328a2d57a5c39018aff467cb771a967 (self-contained offline stylesheet); a7a8d46852bfd223e1c491de9ca75cf6589865ba (observe already-installing workers); 0848048b58b362641154f353f8dd2fcf5dd43900 (15-second live-stream stall watchdog); 7fd58bc8b5554b3a1645e6250ebc941dc2fe8706 (preserve stalled state during reconnect reload); 8a7a738b00839d11fc8d258a62a61b96b33b6f81 (cover update checks during network failures); 9d6518d1f5aaf6cb7f44dc043aa8d31486db3b56 (cover watchdog callback/eligibility failures); 9ed501dbba6569186aa4649286fed6ad78594d5d (fix service-worker promise-chain syntax); 79870c3028d7e5ccbbfc6dbf60052eb4944e6fec (keep offline stream state accurate and add regression assertions). No candidate commit is quality-target eligible until full validation and a main update. PR #1 was inspected and not merged: it remains draft, base main/head feat/production-hardening, 132 commits ahead and 341 behind, 44 changed files, no reviews, diverged and its existing Node/Docker checks fail; it overlaps player.js, sw.js and admin UI. Preserve run 3a455's entry and avoid its API/test files. Automation peek still reports this run ID in_progress with no completed_at; its started_at conflicts with the start recorded above, so no end time is claimed.
 
 
+### GPT-6 WAYLINE Deep Builder — 2b07d38a-9f24-8327-a3d9-b882c62009d3
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
+- **Run/session ID:** 2b07d38a-9f24-8327-a3d9-b882c62009d3.
+- **Started at (UTC):** 2026-12-02T06:25:48.433323Z.
+- **Last updated (UTC):** 2026-12-02T06:29:31Z.
+- **Status:** in_progress — implementation and regression tests are prepared as one coherent commit; focused validation passed; remote validation is pending.
+- **Objective:** make worker heartbeat lifecycle safe under concurrent start/stop calls so a worker cannot install duplicate timers or leave a heartbeat active after shutdown begins.
+- **Completed workstream:** single-flight startup shares the initial database write and installs at most one timer; shutdown is idempotent across concurrent callers and waits for an in-flight heartbeat before deleting only this worker instance; stop during startup cannot install a timer after shutdown begins.
+- **Files / areas owned for this run:** `apps/worker/src/worker-heartbeat.js`; `tests/worker-heartbeat.test.mjs`. No changes to collector, broadcaster, API/server, migrations, invitation/TTS/audit modules, PWA/player, or PR-owned media files.
+- **Main HEAD at start:** `bcb0965c62f7714d1d61e120308f0659c67c9887`.
+- **Commits created by this agent:** `51c61a99fe42b689273986b66fcaa9f935d60944` — register this run; `33c2d09491b2740f1ca555ee6eabbb4eb427d4e7` — make worker heartbeat startup/shutdown single-flight and add five race/recovery regression tests. The source commit is parented directly to the registration commit and will be published only through the guarded main update.
+- **Focused local validation:** Node.js 22.16.0 `node --check` passed; `node --test tests/worker-heartbeat.test.mjs` passed 9/9 in an isolated scratch workspace using the exact module logic and regression cases. No complete repository checkout was available.
+- **Full validation:** pending remote Node.js 22/24, Docker smoke/integration and CodeQL checks after the guarded batch update.
+- **Known baseline failure:** previous full CI `46817782696` failed Node.js 22/24 in `tests/announcement-edit.test.mjs`: the second test expects `audio_files` at `$15`, while the current announcement UPDATE uses `$14` for audio files and `$15` for expiry presence. That file is part of the separately registered announcement/TTS/audit workstream; this run has not modified it.
+- **Coordination:** reviewed active entries for runs `3a455dec-2dcc-8323-958a-72972bf3a67d` and `cad247f0-2e4c-832e-894f-28f6af3201e4`. Neither lists the two owned heartbeat files; all other recorded scopes remain untouched.
+- **Blockers:** no blocker for the focused implementation. Full-suite validation is expected to remain blocked if the known announcement-edit assertion is not corrected by its owner.
+- **Next actions:** publish this source/test commit through a non-force fast-forward guarded by the latest main SHA; wait for the full CI, Docker and CodeQL jobs; inspect exact job logs; record the final validation outcome and handoff without changing the other agent's owned files.
+
+
 ## Completed run handoffs
 
 _Move completed entries here without deleting their technical handoff information. Keep recent history concise but retain commit SHAs, validation evidence, and unfinished follow-up items._
@@ -166,23 +187,3 @@ _Move completed entries here without deleting their technical handoff informatio
 - **PR decision:** PR #1 remains open Draft, diverged, unreviewed, with no review submissions or inline threads; not merged. Its changed-file list overlaps media upload files explored in scratch, so that media experiment was abandoned and has no repository effect.
 - **Next actions:** wait for the owner of the announcement-edit workstream to correct the parameter expectation and complete Node.js 22/24 validation; then re-audit main and continue with a non-overlapping substantial workstream.
 - **Handoff / coordination notes:** the defect occurs when a 120-second window expires just after the last 60-second prune. `Map#set` on an existing key updates its value but does not change insertion order; a subsequent max-entry trim could therefore evict the client whose window had just reset. The fix explicitly deletes the expired key before setting the fresh entry. The focused tests and new remote regression pass; the source commit is not counted toward the 31+ validated target while the complete Node matrix is red. Automation peek last reported this run `in_progress` with `completed_at=null`; do not claim the automation record itself has completed. No implementation branch or PR was created.
-
-### GPT-6 WAYLINE Deep Builder — 2b07d38a-9f24-8327-a3d9-b882c62009d3
-
-- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
-- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
-- **Run/session ID:** 2b07d38a-9f24-8327-a3d9-b882c62009d3.
-- **Started at (UTC):** 2026-12-02T06:25:48.433323Z.
-- **Last updated (UTC):** 2026-12-02T06:27:56Z.
-- **Status:** in_progress — registered before source changes; focused concurrency hardening is being implemented and validated.
-- **Objective:** make worker heartbeat lifecycle safe under concurrent start/stop calls so a worker cannot install duplicate timers or leave a heartbeat active after shutdown begins.
-- **Active workstream:** single-flight startup; shared idempotent shutdown; deterministic regression tests for concurrent starts, concurrent stops, and stop during an unresolved initial heartbeat write.
-- **Files / areas owned for this run:** `apps/worker/src/worker-heartbeat.js`; `tests/worker-heartbeat.test.mjs`. No changes planned to collector, broadcaster, API/server, migrations, invitation/TTS/audit modules, PWA/player, or PR-owned media files.
-- **Main HEAD at start:** `bcb0965c62f7714d1d61e120308f0659c67c9887`.
-- **Recent commits by this agent:** none at registration.
-- **Focused validation:** pending at registration; planned `node --check apps/worker/src/worker-heartbeat.js` and `node --test tests/worker-heartbeat.test.mjs`.
-- **Full validation:** pending; run Node.js 22/24, Docker smoke and CodeQL after the guarded main batch.
-- **Known repository validation state at start:** last full WAYLINE CI run `46817782696` failed in Node.js 22/24 on the separate announcement-edit assertion in `tests/announcement-edit.test.mjs`; Docker smoke passed. CodeQL `46818356098` passed for the previous main HEAD. The announcement assertion is owned by the separately registered announcement/invitation/TTS/audit workstream; this run will not modify its files.
-- **Coordination:** existing entries for runs `3a455dec-2dcc-8323-958a-72972bf3a67d` and `cad247f0-2e4c-832e-894f-28f6af3201e4` were reviewed. Neither entry lists `worker-heartbeat.js` or its focused test as an owned file. Their other active scopes remain untouched.
-- **Blockers:** none identified for this isolated workstream at registration. Full-suite baseline remains red as noted above.
-- **Next actions:** implement the single-flight lifecycle fix; add deterministic race regressions; run focused checks; re-audit main and CI; only publish a fast-forward batch if the relevant validation gate permits it.
