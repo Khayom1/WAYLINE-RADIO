@@ -7,6 +7,7 @@ import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, redactSecret,
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 import { createWorkerHeartbeat } from './worker-heartbeat.js';
+import { broadcastRestartDelayMs, nextBroadcastRestartAttempt } from './restart-policy.js';
 
 const pool = new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000, connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
@@ -33,7 +34,7 @@ async function stopJob(slug) {
   await rm(job.playlist, { force: true }).catch(() => {});
 }
 
-function startJob(slug, tracks, playlist, signature) {
+function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   const args = [
     '-nostdin', '-hide_banner', '-loglevel', 'warning',
     '-re', '-stream_loop', '-1', '-f', 'concat', '-safe', '0', '-i', playlist,
@@ -43,18 +44,33 @@ function startJob(slug, tracks, playlist, signature) {
   const childEnv = { ...process.env };
   delete childEnv.ICECAST_SOURCE_PASSWORD;
   const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], env: childEnv });
-  const job = { child, playlist, signature, lastExitAt: 0 };
+  const job = { child, playlist, signature, restartAttempt, startedAt: Date.now(), lastExitAt: 0, nextRestartAt: 0, exitRecorded: false };
   jobs.set(slug, job);
   let errorText = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', chunk => { errorText = (errorText + chunk).slice(-1500); });
+  const recordExit = () => {
+    if (jobs.get(slug) !== job || job.exitRecorded) return;
+    job.exitRecorded = true;
+    const exitedAt = Date.now();
+    job.restartAttempt = nextBroadcastRestartAttempt(job.restartAttempt, exitedAt - job.startedAt);
+    job.lastExitAt = exitedAt;
+    job.nextRestartAt = exitedAt + broadcastRestartDelayMs(job.restartAttempt);
+    job.child = null;
+  };
   child.once('error', error => {
     console.error('Broadcaster process error for', slug, error.message);
-    if (jobs.get(slug) === job) { job.child = null; job.lastExitAt = Date.now(); }
+    recordExit();
   });
   child.once('exit', (code, signal) => {
-    console.warn('Broadcast process stopped for', slug, { code, signal, detail: redactSecret(errorText.trim().slice(-600), SOURCE_PASSWORD) });
-    if (jobs.get(slug) === job) { job.child = null; job.lastExitAt = Date.now(); }
+    recordExit();
+    console.warn('Broadcast process stopped for', slug, {
+      code,
+      signal,
+      restart_attempt: job.restartAttempt,
+      restart_in_ms: Math.max(0, job.nextRestartAt - Date.now()),
+      detail: redactSecret(errorText.trim().slice(-600), SOURCE_PASSWORD)
+    });
   });
   console.log('Starting live mount', '/' + slug, 'with', tracks.length, 'rights-cleared tracks');
 }
@@ -84,12 +100,13 @@ async function tick() {
       const current = jobs.get(slug);
       const alive = current?.child && current.child.exitCode === null && !current.child.killed;
       if (current?.signature === signature && alive) continue;
-      if (current?.signature === signature && !alive && current.lastExitAt && Date.now() - current.lastExitAt < 30000) continue;
+      if (current?.signature === signature && !alive && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
+      const restartAttempt = current?.signature === signature ? current.restartAttempt : 0;
       if (current) await stopJob(slug);
       const temporary = playlist + '.tmp';
       await writeFile(temporary, ffconcatFile(list), { mode: 0o640 });
       await rename(temporary, playlist);
-      startJob(slug, tracks, playlist, signature);
+      startJob(slug, tracks, playlist, signature, restartAttempt);
     }
 
     for (const slug of [...jobs.keys()]) {

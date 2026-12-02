@@ -60,3 +60,8 @@ TTS generation uses a ten-minute, UUID-backed database lease for each informatio
 
 
 TTS jobs are selected from both information and announcement queues in alternating order. Each collector processes a bounded number of jobs concurrently; `TTS_CONCURRENCY` accepts 1–3 and defaults to 2. Database leases prevent two collector replicas from synthesizing the same row concurrently. Provider calls happen outside row-lock transactions, and each job's completion or retry update must still own the lease token and row version. Keep concurrency within the provider's rate and account limits.
+
+
+## Broadcaster restart supervision
+
+Each station's FFmpeg source is restarted with bounded exponential backoff after an unexpected exit: 5, 10, 20, 40, 80, 160 and then 300 seconds. A process that remained healthy for at least five minutes resets the next failure to the initial delay. A playlist-signature change is treated as a configuration update and is applied immediately rather than waiting for the failure backoff. Shutdown-driven exits do not schedule a restart.
