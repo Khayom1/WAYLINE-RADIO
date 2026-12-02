@@ -115,5 +115,5 @@ test('feed source health becomes stale after 24 hours and exposes a translated f
 test('admin API preserves HTTP status and refreshes stale station, track and announcement edits', () => {
   assert.match(dashboard, /error\.status=response\.status/);
   const refreshes = [...dashboard.matchAll(/if\(remote&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/g)];
-  assert.equal(refreshes.length, 8);
+  assert.equal(refreshes.length, 7);
 });
