@@ -30,7 +30,13 @@ export class LoginThrottle {
     }
     const id = String(key || 'unknown');
     let entry = this.entries.get(id);
-    if (!entry || now - entry.since >= this.windowMs) entry = { count: 0, since: now };
+    if (!entry || now - entry.since >= this.windowMs) {
+      // Map#set does not refresh insertion order for an existing key. Delete
+      // an expired bucket first so FIFO eviction treats this new window as
+      // recently active rather than discarding it immediately.
+      this.entries.delete(id);
+      entry = { count: 0, since: now };
+    }
     entry.count += 1;
     this.entries.set(id, entry);
     this.trim();
@@ -48,8 +54,9 @@ export class LoginThrottle {
   }
 
   trim() {
-    // Map iteration order is insertion order. prune() removes expired entries,
-    // and a new window re-inserts its key at the tail, so FIFO eviction is exact.
+    // Map iteration order is insertion order. Expired buckets are explicitly
+    // deleted before re-insertion so FIFO eviction removes the oldest window,
+    // not a client whose window has just reset.
     while (this.entries.size > this.maxEntries) {
       const oldest = this.entries.keys().next().value;
       if (oldest === undefined) break;

@@ -83,3 +83,18 @@ test('expired-entry pruning is amortized instead of scanning the map on every fa
   assert.equal(limiter.entries.has('active'), true);
   assert.equal(limiter.entries.has('fresh'), true);
 });
+
+
+test('a recently expired bucket moves to the newest FIFO position before bounded eviction', () => {
+  const limiter = new LoginThrottle({ limit: 3, windowMs: 120_000, maxEntries: 2 });
+  limiter.recordFailure('recently-active', 0);
+  limiter.recordFailure('older-peer', 60_001);
+  // The 60-second prune ran at 60,001; the first bucket expires at 120,000,
+  // just before the next scheduled prune at 120,001.
+  limiter.recordFailure('recently-active', 120_000);
+  limiter.recordFailure('new-peer', 120_000);
+  assert.equal(limiter.size, 2);
+  assert.equal(limiter.check('recently-active', 120_000).remaining, 2);
+  assert.equal(limiter.check('older-peer', 120_000).remaining, 3);
+  assert.equal(limiter.check('new-peer', 120_000).remaining, 2);
+});
