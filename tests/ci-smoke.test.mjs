@@ -38,3 +38,11 @@ test('Docker smoke test generates synthetic audio in a runner-mounted directory 
   assert.match(script, /rm -f "\$AUDIO_FILE"/);
   assert.doesNotMatch(script, /docker cp .*wayline-ci-tone/);
 });
+
+test('Docker smoke test waits for both worker heartbeats and checks they survive an Icecast outage', async () => {
+  const source = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(source, /workers_ready\?0:1/);
+  assert.match(source, /h\.workers\.collector\.status!=='healthy'/);
+  assert.match(source, /h\.workers\.broadcaster\.status!=='healthy'/);
+  assert.match(source, /h\.streaming_engine!=='unavailable'\|\|!h\.workers_ready/);
+});
