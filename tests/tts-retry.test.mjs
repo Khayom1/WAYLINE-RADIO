@@ -45,5 +45,6 @@ test('future scheduled announcements are synthesized before their publication ti
   const query = collector.slice(queryStart, queryEnd);
   assert.match(query, /a\.status IN \('approved','scheduled'\)/);
   assert.match(query, /a\.audio_files='\{\}'::jsonb/);
+  assert.match(query, /a\.expires_at IS NULL OR a\.expires_at>NOW\(\)/);
   assert.doesNotMatch(query, /a\.scheduled_at IS NULL OR a\.scheduled_at<=NOW\(\)/);
 });

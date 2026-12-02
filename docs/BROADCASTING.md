@@ -70,3 +70,8 @@ Each station's FFmpeg source is restarted with bounded exponential backoff after
 ## Announcement priority
 
 Editors can assign announcement priority from 0 (normal) to 5 (highest) in the admin panel. The public API, listener PWA and TTS worker all order due work by descending priority, then oldest scheduled/publication time. Changing priority does not invalidate generated audio or reset its retry state. Priority is company-scoped and validated by both the API and PostgreSQL constraint.
+
+
+## Announcement expiry
+
+Editors may set an optional ISO-8601 expiry time for each announcement. Expiry must be later than both the current time and any scheduled publication time. Expired items are withheld from the public feed and audio endpoint, excluded from TTS generation, and filtered again by the listener queue. Clearing expiry restores normal publication rules. Existing announcements remain non-expiring by default.

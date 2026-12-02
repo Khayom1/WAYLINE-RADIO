@@ -88,3 +88,13 @@ test('higher-priority announcements play before lower-priority items while prese
   ], { language: 'tg', sessionStartedAt: start, now });
   assert.deepEqual(result.map(value => value.id), ['urgent-first', 'urgent-later', 'important', 'normal-old']);
 });
+
+test('expired or malformed-expiry announcements are never queued for listeners', () => {
+  const result = selectAnnouncementCandidates([
+    item('no-expiry', '2026-12-02T06:01:00Z'),
+    item('future-expiry', '2026-12-02T06:02:00Z', { expires_at: '2026-12-02T06:20:00Z' }),
+    item('expired', '2026-12-02T06:03:00Z', { expires_at: '2026-12-02T06:09:00Z' }),
+    item('invalid-expiry', '2026-12-02T06:04:00Z', { expires_at: 'not-a-date' })
+  ], { language: 'tg', sessionStartedAt: start, now });
+  assert.deepEqual(result.map(value => value.id), ['no-expiry', 'future-expiry']);
+});

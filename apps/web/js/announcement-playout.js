@@ -23,6 +23,7 @@ export function selectAnnouncementCandidates(announcements, {
     .filter(item => {
       if (!item || typeof item.id !== 'string' || !item.id || seenIds.has(item.id)) return false;
       if (!Array.isArray(item.audio_languages) || !item.audio_languages.includes(language)) return false;
+      if (item.expires_at) { const expiresAt = timestamp(item.expires_at); if (!Number.isFinite(expiresAt) || expiresAt <= current) return false; }
       const announcedAt = timestamp(item.scheduled_at || item.published_at || item.created_at);
       return Number.isFinite(announcedAt) && announcedAt >= started - 5000 && announcedAt <= current;
     })

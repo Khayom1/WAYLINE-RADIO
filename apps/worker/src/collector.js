@@ -89,7 +89,7 @@ async function processApprovedAudio() {
    [TTS_CLAIM_LEASE_MS]
   ),
   pool.query(
-   "SELECT a.id FROM announcements a WHERE a.status IN ('approved','scheduled') AND a.audio_files='{}'::jsonb AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) AND (a.tts_claim_token IS NULL OR a.tts_claimed_at IS NULL OR a.tts_claimed_at<NOW()-($1::int*INTERVAL '1 millisecond')) ORDER BY a.priority DESC,COALESCE(a.tts_retry_at,a.created_at),a.created_at LIMIT 20",
+   "SELECT a.id FROM announcements a WHERE a.status IN ('approved','scheduled') AND a.audio_files='{}'::jsonb AND (a.expires_at IS NULL OR a.expires_at>NOW()) AND (a.tts_retry_at IS NULL OR a.tts_retry_at<=NOW()) AND (a.tts_claim_token IS NULL OR a.tts_claimed_at IS NULL OR a.tts_claimed_at<NOW()-($1::int*INTERVAL '1 millisecond')) ORDER BY a.priority DESC,COALESCE(a.tts_retry_at,a.created_at),a.created_at LIMIT 20",
    [TTS_CLAIM_LEASE_MS]
   )
  ]);
