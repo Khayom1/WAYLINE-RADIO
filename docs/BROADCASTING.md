@@ -57,3 +57,6 @@ The collector generates TTS for approved and future-scheduled announcements ahea
 ## TTS worker concurrency
 
 TTS generation uses a ten-minute, UUID-backed database lease for each information item or announcement. The claim is an atomic update, so competing workers cannot synthesize the same row while its lease is current. The transaction ends before the external provider request; completion and retry updates require both the matching claim token and the row version. Expired claims can be recovered after a worker crash, while edits or cancellation invalidate stale worker results.
+
+
+TTS jobs are selected from both information and announcement queues in alternating order. Each collector processes a bounded number of jobs concurrently; `TTS_CONCURRENCY` accepts 1–3 and defaults to 2. Database leases prevent two collector replicas from synthesizing the same row concurrently. Provider calls happen outside row-lock transactions, and each job's completion or retry update must still own the lease token and row version. Keep concurrency within the provider's rate and account limits.

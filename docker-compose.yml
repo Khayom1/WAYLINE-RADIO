@@ -114,6 +114,7 @@ services:
       TTS_API_URL: ${TTS_API_URL:-}
       TTS_API_KEY: ${TTS_API_KEY:-}
       TTS_MODEL: ${TTS_MODEL:-gpt-4o-mini-tts}
+      TTS_CONCURRENCY: ${TTS_CONCURRENCY:-2}
       TTS_VOICE_TG: ${TTS_VOICE_TG:-alloy}
       TTS_VOICE_RU: ${TTS_VOICE_RU:-alloy}
       TTS_VOICE_EN: ${TTS_VOICE_EN:-alloy}

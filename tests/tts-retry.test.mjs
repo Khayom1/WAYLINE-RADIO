@@ -15,6 +15,9 @@ test('collector retries failed information and due announcements with persistent
   assert.match(collector, /failTtsRecord\(pool, 'announcement'/);
   assert.match(ttsClaim, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
   assert.match(ttsClaim, /tts_claim_token=NULL,tts_claimed_at=NULL/);
+  assert.match(collector, /mapWithConcurrency\(queue, ttsConcurrency, processTtsCandidate\)/);
+  assert.match(collector, /queue\.push\(\{ kind: 'info', id: information\.rows\[index\]\.id \}\)/);
+  assert.match(collector, /queue\.push\(\{ kind: 'announcement', id: announcements\.rows\[index\]\.id \}\)/);
 });
 
 test('admin reapproval and draft content edits clear stale audio and retry state', () => {
