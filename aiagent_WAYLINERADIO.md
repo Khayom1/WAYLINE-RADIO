@@ -99,3 +99,23 @@ _Move completed entries here without deleting their technical handoff informatio
 - Before each document update, fetch the latest `main` and re-read this file. Preserve concurrent changes.
 - If the expected main HEAD changes before the update, rebuild the update on top of the new HEAD; never force-push.
 - This document records agent-reported activity. Verify commits and CI independently before relying on claims.
+
+
+### GPT-6 WAYLINE Deep Builder — e8cdceca-54c0-8325-bb36-2f1300d35592
+
+- **Agent identity / role:** OpenAI GPT-6, autonomous senior engineering owner for WAYLINE-RADIO.
+- **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
+- **Run/session ID:** e8cdceca-54c0-8325-bb36-2f1300d35592
+- **Started at (UTC):** 2026-12-02T04:31:55.504607Z
+- **Last updated (UTC):** 2026-12-02T04:32:20Z
+- **Status:** in_progress — registered; implementation and focused validation are pending.
+- **Objective:** prevent multiple broadcaster replicas from simultaneously publishing to the same Icecast station mount by coordinating ownership with PostgreSQL session advisory locks.
+- **Active workstreams:** design and implement per-station lock acquisition/release; retain lock ownership for the lifetime of the FFmpeg source; stop the source if its lock connection is lost; test contention, release, connection failure and shutdown; document safe broadcaster replica scaling.
+- **Files / areas owned for this run:** `apps/worker/src/broadcaster.js`; new `apps/worker/src/broadcast-lock.js`; new `tests/broadcast-lock.test.mjs`; `package.json` (syntax-check registration only); `docs/BROADCASTING.md`. Avoid the concurrent invitation, TTS retry and audit API/test areas owned by run `3a455dec-2dcc-8323-958a-72972bf3a67d`.
+- **Main HEAD at start:** 4986f59b8c7f202a8ff1f06b8e6023dd5261b53f
+- **Commits created by this agent:** none yet.
+- **Validation:** no full local repository checkout is available; `git clone` failed because this runtime could not resolve `github.com`. Node.js v22.16.0 and npm 10.9.2 are available for isolated focused tests. No remote workflow has run for this workstream yet. Current main CodeQL run 46807768338 completed successfully; the latest full WAYLINE CI run 46798999430 failed on an unrelated announcement-edit SQL bind assertion at its older source SHA.
+- **Failures / blockers:** no local full-suite or Docker environment. Open PR #1 is Draft, diverged, unreviewed and modifies broadcaster files; its patch is not being imported. The current active run 3a455 owns invitation/TTS/audit work and its API/test files are out of scope for this run.
+- **Next actions:** implement an injectable advisory-lock helper and integrate it into each station's FFmpeg job lifecycle; add deterministic regression tests; run focused Node tests and syntax checks; update the broadcasting runbook; re-fetch main and wait for the required remote validation before further work.
+- **Handoff / coordination notes:** proposed lock key is namespaced by station slug and held on a dedicated PostgreSQL client connection. Never allow a second replica to spawn FFmpeg when acquisition fails. If the lock session disconnects, stop the associated FFmpeg child before allowing a new owner. This workstream is distinct from the active invitation/TTS/audit areas.
+
