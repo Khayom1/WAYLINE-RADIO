@@ -200,18 +200,21 @@ _Move completed entries here without deleting their technical handoff informatio
 - **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
 - **Run/session ID:** fe1c092c-c898-8332-8a6c-c4d0390dada4
 - **Started at (UTC):** 2026-12-02T07:29:23.216377Z
-- **Last updated (UTC):** 2026-12-02T07:29:24Z
-- **Status:** in_progress — registered before source changes; feed-parser hardening is under investigation and no implementation has been published yet.
+- **Last updated (UTC):** 2026-12-02T07:40:27Z
+- **Status:** blocked — bounded RSS/Atom parser hardening is integrated; all parser tests pass, but the complete Node.js matrix is blocked by the separately owned announcement-edit assertion.
 - **Objective:** harden bounded RSS/Atom parsing against adversarially large item collections and malformed UTF-16 while preserving current RSS/Atom semantics and stable item identifiers.
 - **Active workstream:** inspect and improve only the feed parser and its direct unit tests; do not modify the collector, feed-security, API, migrations, PWA, broadcaster, invitation, TTS-retry, audit or other agent-owned areas.
 - **Files currently claimed:** `apps/worker/src/feed-parser.js`; `tests/feed-parser.test.mjs`. No other files are claimed.
 - **Main HEAD observed at start:** 741f1121a1daa72757865e0ec9f88e3d0082f16f.
-- **Recent commits by this agent:** none at registration time.
-- **Focused validation:** pending; planned Node.js syntax check and `node --test tests/feed-parser.test.mjs` against the exact candidate source.
-- **Full validation:** pending; no candidate source batch has been published.
-- **Remote workflow links:** none for this run yet.
+- **Recent commits by this agent:** 5f98a056bc3119c3ad197ad1c4b0423d5b5f5ba9 — fix the complete feed-item slice boundary and add regressions for tag-like CDATA/comment content and DTD delimiters.
+- **Focused validation:** Node.js 22.16.0 `node --check` passed; scratch `node --test` passed 9/9 new hardening tests and 23/23 parser compatibility tests. A 10,000-entry feed returned the first 25 items in ~258 ms in the initial stress run.
+- **Full validation:** remote CI run 46834271164 completed with failure: Node.js 22 and 24 each passed 424/425; all feed-parser hardening tests passed. Docker smoke passed. The sole failure is the unrelated announcement-edit placeholder assertion.
+- **Remote workflow links:** [WAYLINE CI 46834271164](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/46834271164) — Node 22/24 failed on the announcement-edit assertion; Docker passed. [CodeQL 46834271160](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/46834271160) — passed.
 - **Known baseline CI state:** latest completed WAYLINE CI for the preceding source batch, run 46825163931, failed on the separately owned announcement-edit assertion; Node.js 22/24 each had one failure. Docker smoke and CodeQL passed. Recheck before any source integration.
 - **Coordination:** the existing run 3a455... owns invitation/TTS-retry/audit work; cad247... owns the unmerged PWA candidate; the open PR #1 overlaps feed-security and collector, but not the two files claimed here. Do not touch those overlapping files.
-- **Blockers:** full baseline Node.js matrix is not green; no local full-repository checkout has been established. If the existing CI failure remains, do not claim the feed-parser commit is quality-target eligible.
+- **Blockers:** full baseline Node.js matrix remains red because `tests/announcement-edit.test.mjs:23` expects `$15` for `audio_files` while `apps/api/src/server.js` binds `$14`; this is owned by run `3a455dec-2dcc-8323-958a-72972bf3a67d`. No full local repository checkout or local Docker runtime is available.
 - **Next actions:** reproduce any parser edge case with focused tests, implement only independently useful bounded parsing/sanitization changes, validate the exact candidate, then re-fetch main and this document before a guarded fast-forward. Re-audit CI and the PR before any additional workstream.
 - **Last-updated UTC:** 2026-12-02T07:29:24Z
+
+- **Follow-up hardening:** 5f98a056bc3119c3ad197ad1c4b0423d5b5f5ba9 corrects the extracted content offset and adds regressions for tag-like text inside CDATA/comments and DTD internal subsets. The final CI result for this follow-up is pending after the guarded main update.
+- **Handoff:** parser changes are complete; do not touch announcement/API ownership. Re-run the full Node.js matrix after the announcement-edit owner corrects the bind assertion, then continue with a non-overlapping product workstream.
