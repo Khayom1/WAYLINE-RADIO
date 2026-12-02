@@ -7,6 +7,7 @@ import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, redactSecret,
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 import { createWorkerHeartbeat } from './worker-heartbeat.js';
+import { createBroadcastLockManager } from './broadcast-lock.js';
 import { broadcastRestartDelayMs, nextBroadcastRestartAttempt } from './restart-policy.js';
 
 const pool = new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000, connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
@@ -25,13 +26,37 @@ const jobs = new Map();
 let busy = false;
 let stopping = false;
 let timer;
+let lockLossPromise = null;
+const lockManager = createBroadcastLockManager(pool, {
+  onConnectionLost(error) {
+    console.error('Broadcaster advisory-lock session lost; stopping owned mounts:', error.message);
+    lockLossPromise = Promise.all([...jobs.keys()].map(slug => stopJob(slug, { releaseLock: false })))
+      .catch(stopError => console.error('Unable to stop mounts after lock-session loss:', stopError.message))
+      .finally(() => { lockLossPromise = null; });
+  }
+});
 
-async function stopJob(slug) {
+async function stopJob(slug, { releaseLock = true } = {}) {
   const job = jobs.get(slug);
-  if (!job) return;
-  jobs.delete(slug);
-  if (job.child && job.child.exitCode === null) await stopChild(job.child);
-  await rm(job.playlist, { force: true }).catch(() => {});
+  if (!job) {
+    if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
+    return;
+  }
+  if (job.stopPromise) {
+    await job.stopPromise;
+    if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
+    return;
+  }
+  job.stopPromise = (async () => {
+    if (job.child && job.child.exitCode === null && job.child.signalCode === null) await stopChild(job.child);
+    await rm(job.playlist, { force: true }).catch(() => {});
+  })();
+  try {
+    await job.stopPromise;
+  } finally {
+    if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
+    if (jobs.get(slug) === job) jobs.delete(slug);
+  }
 }
 
 function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
@@ -76,9 +101,15 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
 }
 
 async function tick() {
-  if (busy || stopping) return;
+  if (busy || stopping || lockLossPromise) return;
   busy = true;
   try {
+    // A session advisory lock is only valid while its PostgreSQL session lives.
+    // Verify the session before trusting any previously started FFmpeg source.
+    if (!(await lockManager.verify())) {
+      if (lockLossPromise) await lockLossPromise;
+      return;
+    }
     await mkdir(PLAYLIST_DIR, { recursive: true });
     const result = await pool.query(
       'SELECT s.slug AS station_slug, t.* FROM stations s JOIN companies c ON c.id=s.company_id JOIN tracks t ON t.company_id=s.company_id WHERE s.is_active=true AND c.is_active=true AND t.is_active=true AND t.audio_file_path IS NOT NULL ORDER BY s.slug, t.created_at, t.id'
@@ -94,15 +125,33 @@ async function tick() {
     }
 
     for (const [slug, tracks] of grouped) {
+      if (lockLossPromise || stopping) {
+        if (lockLossPromise) await lockLossPromise;
+        return;
+      }
       const signature = playlistSignature(tracks);
       const list = shuffleTracks(tracks).map(item => item.file);
       const playlist = resolve(PLAYLIST_DIR, slug + '.ffconcat');
       const current = jobs.get(slug);
-      const alive = current?.child && current.child.exitCode === null && !current.child.killed;
-      if (current?.signature === signature && alive) continue;
-      if (current?.signature === signature && !alive && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
+      const ownsLock = lockManager.has(slug);
+      const alive = current?.child && current.child.exitCode === null && current.child.signalCode === null;
+      if (current?.signature === signature && alive && ownsLock) continue;
+      if (current?.signature === signature && !alive && ownsLock && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
       const restartAttempt = current?.signature === signature ? current.restartAttempt : 0;
-      if (current) await stopJob(slug);
+      // Keep ownership while replacing a playlist or restarting its FFmpeg child.
+      if (current) await stopJob(slug, { releaseLock: false });
+      if (lockLossPromise || stopping) {
+        if (lockLossPromise) await lockLossPromise;
+        return;
+      }
+      if (!lockManager.has(slug)) {
+        const acquired = await lockManager.acquire(slug);
+        if (!acquired) {
+          console.info('Another broadcaster replica owns live mount /' + slug + '; skipping');
+          continue;
+        }
+      }
+      if (lockManager.lost || !lockManager.has(slug)) continue;
       const temporary = playlist + '.tmp';
       await writeFile(temporary, ffconcatFile(list), { mode: 0o640 });
       await rename(temporary, playlist);
@@ -112,9 +161,15 @@ async function tick() {
     for (const slug of [...jobs.keys()]) {
       if (!grouped.has(slug)) await stopJob(slug);
     }
+    for (const slug of lockManager.heldMounts) {
+      if (!grouped.has(slug) && !jobs.has(slug)) {
+        await lockManager.release(slug).catch(error => console.error('Unable to release inactive broadcaster lock for', slug, error.message));
+      }
+    }
   } catch (error) {
     console.error('Broadcaster cycle failed:', error);
   } finally {
+    if (lockLossPromise) await lockLossPromise;
     busy = false;
   }
 }
@@ -129,7 +184,9 @@ async function shutdown() {
     // closing the pool. Otherwise a poll can spawn a new FFmpeg process after
     // shutdown has already enumerated the active jobs.
     await waitForIdle(() => busy);
-    await Promise.all([...jobs.keys()].map(stopJob));
+    if (lockLossPromise) await lockLossPromise;
+    await Promise.all([...jobs.keys()].map(slug => stopJob(slug)));
+    await lockManager.close().catch(error => console.error('Broadcaster lock shutdown failed:', error.message));
     await heartbeat.stop();
     await pool.end();
   })();
