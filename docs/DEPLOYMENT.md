@@ -45,7 +45,7 @@ Docker Compose reads `.env` for variable interpolation but does not inject the e
 - The API, broadcaster and collector run with read-only root filesystems, all Linux capabilities dropped and `no-new-privileges`; their writable paths are limited to the required media/TTS volumes and declared tmpfs mounts. The API reads `wayline_tts` and the broadcaster reads `wayline_media` through read-only mounts.
 - Back up PostgreSQL and the `wayline_media` and `wayline_tts` volumes. Test restore procedures, not only backup creation.
 - Monitor API, collector, broadcaster, Icecast and Caddy logs. The API, collector and broadcaster have explicit Docker shutdown grace periods so long-lived streams, in-flight feed/TTS work and FFmpeg child processes can close cleanly.
-- Check disk space, CPU, memory, TLS certificate renewal and stream availability.
+- Check disk space, CPU, memory, TLS certificate renewal and stream availability. `/api/v1/health` exposes collector and broadcaster heartbeats; a worker is healthy only while its database heartbeat is no older than 90 seconds. `workers_ready` is diagnostic and does not make API startup depend on workers.
 - Keep Node.js, PostgreSQL, Icecast, FFmpeg and Docker images patched.
 - Test public streams over mobile data and Wi-Fi after every deployment.
 - Review source-feed terms and music permissions before use.

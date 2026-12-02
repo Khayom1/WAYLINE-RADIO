@@ -7,9 +7,11 @@ import { combineAbortSignals } from './abort-policy.js';
 import { createTtsAudioFiles } from './tts-files.js';
 import { claimTtsRecord, completeTtsRecord, failTtsRecord, releaseTtsClaim, TTS_CLAIM_LEASE_MS } from './tts-claim.js';
 import { withLockedRow } from './tts-row-lock.js';
+import { createWorkerHeartbeat } from './worker-heartbeat.js';
 
 const pool=new Pool({ max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='require'?{rejectUnauthorized:true}:undefined});
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
+const heartbeat = createWorkerHeartbeat(pool, { workerName: 'collector' });
 const intervalRaw=Number(process.env.COLLECTOR_INTERVAL_MS||300_000);
 const interval=Number.isFinite(intervalRaw)?Math.max(60_000,Math.min(3_600_000,intervalRaw)):300_000;
 const maxItemsRaw=Number(process.env.COLLECTOR_MAX_ITEMS_PER_SOURCE||25);
@@ -171,8 +173,9 @@ async function collectFeeds() {
  }
 }
 let timer,stopPromise;
-async function stop(){if(stopPromise)return stopPromise;stopping=true;clearInterval(timer);shutdownController.abort(new Error('Worker is shutting down.'));stopPromise=(async()=>{while(busy)await new Promise(resolve=>setTimeout(resolve,20));await pool.end();process.exit(0);})();return stopPromise;}
+async function stop(){if(stopPromise)return stopPromise;stopping=true;clearInterval(timer);shutdownController.abort(new Error('Worker is shutting down.'));stopPromise=(async()=>{while(busy)await new Promise(resolve=>setTimeout(resolve,20));await heartbeat.stop();await pool.end();process.exit(0);})();return stopPromise;}
 const handleStop=()=>{stop().catch(error=>{console.error('Worker shutdown failed:',error);process.exit(1);});};
 process.on('SIGTERM',handleStop);process.on('SIGINT',handleStop);
+await heartbeat.start();
 await tick();
 if(!stopping){timer=setInterval(tick,interval);console.log('WAYLINE worker running; interval',interval,'ms; TTS '+(ttsUrl&&ttsKey?'enabled':'disabled'));}

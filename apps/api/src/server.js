@@ -91,7 +91,25 @@ async function handle(req,res){
  const pathInformationId=uuidPathSegment(path,'/api/v1/admin/information/');
  const pathAnnouncementId=uuidPathSegment(path,'/api/v1/admin/announcements/');
  const publicAnnouncementAudioMatch=path.match(new RegExp('^/api/v1/public/announcements/([0-9a-f-]{36})/audio/(tg|ru|en)$','i'));
- if(req.method==='GET'&&path==='/api/v1/health'){await pool.query('SELECT 1');let icecast='unavailable';try{const response=await fetch(ICECAST_URL+'/',{signal:AbortSignal.timeout(2500)});if(response.ok)icecast='connected';await cancelStreamResponseBody(response);}catch{}return json(res,200,{ok:true,service:'wayline-radio-api',database:'connected',streaming_engine:icecast,streaming_ready:icecast==='connected'});}
+ if(req.method==='GET'&&path==='/api/v1/health'){
+  await pool.query('SELECT 1');
+  let icecast='unavailable';
+  try{const response=await fetch(ICECAST_URL+'/',{signal:AbortSignal.timeout(2500)});if(response.ok)icecast='connected';await cancelStreamResponseBody(response);}catch{}
+  const workers={collector:{status:'missing',last_seen_at:null,age_seconds:null},broadcaster:{status:'missing',last_seen_at:null,age_seconds:null}};
+  try{
+   const heartbeatRows=await pool.query("SELECT worker_name,last_seen_at,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (NOW()-last_seen_at))))::int AS age_seconds FROM worker_heartbeats WHERE worker_name=ANY($1::text[])",[['collector','broadcaster']]);
+   for(const row of heartbeatRows.rows){
+    if(!Object.hasOwn(workers,row.worker_name))continue;
+    const age=Number(row.age_seconds);
+    workers[row.worker_name]={status:Number.isFinite(age)&&age<=90?'healthy':'stale',last_seen_at:row.last_seen_at,age_seconds:Number.isFinite(age)?age:null};
+   }
+  }catch(error){
+   workers.collector={status:'unknown',last_seen_at:null,age_seconds:null};
+   workers.broadcaster={status:'unknown',last_seen_at:null,age_seconds:null};
+  }
+  const workers_ready=workers.collector.status==='healthy'&&workers.broadcaster.status==='healthy';
+  return json(res,200,{ok:true,service:'wayline-radio-api',database:'connected',streaming_engine:icecast,streaming_ready:icecast==='connected',workers,workers_ready});
+ }
  if(req.method==='POST'&&path==='/api/v1/auth/login'){
   const ip=clientAddress(req,Number(process.env.TRUST_PROXY_HOPS||0)),now=Date.now(),limit=loginThrottle.check(ip,now);if(!limit.allowed){res.setHeader('retry-after',String(retryAfterSeconds(limit.retryAfterMs)));return fail(res,429,'Too many login attempts.');}
   const d=await readLoginBody(()=>bodyJson(req),loginThrottle,ip,now),email=text(d.email,254).toLowerCase(),password=String(d.password||'');if(!email||password.length<1||password.length>256){loginThrottle.recordFailure(ip,now);return fail(res,401,'Invalid email or password.');}const r=await pool.query('SELECT id,email,password_hash,role,is_active FROM users WHERE email=$1',[email]),u=r.rows[0],passwordValid=await verifyLoginPassword(password,u?.password_hash);

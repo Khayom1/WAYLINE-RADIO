@@ -3,7 +3,7 @@
 Base path: `/api/v1`. JSON is used for API request/response bodies unless an audio upload is being sent. Admin calls require `Authorization: Bearer <token>` and an `X-Company-ID: <uuid>` header. Company membership is checked on the server for every admin request.
 
 ## Public
-- `GET /health` — API/database readiness; returns HTTP 200 when the database is ready and reports Icecast separately as `streaming_engine` plus the boolean `streaming_ready`.
+- `GET /health` — API/database readiness; returns HTTP 200 when the database is ready and reports Icecast separately as `streaming_engine` plus the boolean `streaming_ready`. It also reports `collector` and `broadcaster` heartbeat states (`healthy`, `stale`, `missing` or `unknown`) and `workers_ready`; worker freshness is 90 seconds. Worker status is diagnostic and does not make API liveness depend on optional workers.
 - `GET /public/stations` — active public stations, stream type and live status.
 - `GET /public/stations/:slug` — one active station.
 - `GET /public/announcements?limit=10` — approved/scheduled/published announcements whose scheduled time has arrived, including `created_at`, `scheduled_at`, `published_at` and available TTS languages. The listener PWA uses these timestamps to enqueue only announcements published or scheduled during the current listening session.
