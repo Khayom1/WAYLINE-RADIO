@@ -95,21 +95,26 @@ Copy this template for each new agent/run. Keep one distinct entry per run; do n
 - **Repository / branch:** Khayom1/WAYLINE-RADIO / main only.
 - **Run/session ID:** 2b07d38a-9f24-8327-a3d9-b882c62009d3.
 - **Started at (UTC):** 2026-12-02T06:25:48.433323Z.
-- **Last updated (UTC):** 2026-12-02T06:29:31Z.
-- **Status:** in_progress — implementation and regression tests are prepared as one coherent commit; focused validation passed; remote validation is pending.
+- **Last updated (UTC):** 2026-12-02T06:32:53Z.
+- **Status:** blocked — worker heartbeat lifecycle hardening is on main and all five new regression tests pass in both supported Node versions, but the full Node matrix remains red on an unrelated announcement-edit assertion owned by another registered run.
 - **Objective:** make worker heartbeat lifecycle safe under concurrent start/stop calls so a worker cannot install duplicate timers or leave a heartbeat active after shutdown begins.
-- **Completed workstream:** single-flight startup shares the initial database write and installs at most one timer; shutdown is idempotent across concurrent callers and waits for an in-flight heartbeat before deleting only this worker instance; stop during startup cannot install a timer after shutdown begins.
-- **Files / areas owned for this run:** `apps/worker/src/worker-heartbeat.js`; `tests/worker-heartbeat.test.mjs`. No changes to collector, broadcaster, API/server, migrations, invitation/TTS/audit modules, PWA/player, or PR-owned media files.
+- **Completed workstream:** single-flight startup shares the initial database write and installs at most one timer; concurrent shutdown calls share one cleanup operation; stop waits for an in-flight initial heartbeat and prevents timer creation after shutdown; failed initial writes continue retrying on the existing interval; overlapping heartbeat ticks share one database write.
+- **Files changed:** `apps/worker/src/worker-heartbeat.js`; `tests/worker-heartbeat.test.mjs`; this coordination document.
 - **Main HEAD at start:** `bcb0965c62f7714d1d61e120308f0659c67c9887`.
-- **Commits created by this agent:** `51c61a99fe42b689273986b66fcaa9f935d60944` — register this run; `33c2d09491b2740f1ca555ee6eabbb4eb427d4e7` — make worker heartbeat startup/shutdown single-flight and add five race/recovery regression tests. The source commit is parented directly to the registration commit and will be published only through the guarded main update.
-- **Focused local validation:** Node.js 22.16.0 `node --check` passed; `node --test tests/worker-heartbeat.test.mjs` passed 9/9 in an isolated scratch workspace using the exact module logic and regression cases. No complete repository checkout was available.
-- **Full validation:** pending remote Node.js 22/24, Docker smoke/integration and CodeQL checks after the guarded batch update.
-- **Known baseline failure:** previous full CI `46817782696` failed Node.js 22/24 in `tests/announcement-edit.test.mjs`: the second test expects `audio_files` at `$15`, while the current announcement UPDATE uses `$14` for audio files and `$15` for expiry presence. That file is part of the separately registered announcement/TTS/audit workstream; this run has not modified it.
-- **Coordination:** reviewed active entries for runs `3a455dec-2dcc-8323-958a-72972bf3a67d` and `cad247f0-2e4c-832e-894f-28f6af3201e4`. Neither lists the two owned heartbeat files; all other recorded scopes remain untouched.
-- **Blockers:** no blocker for the focused implementation. Full-suite validation is expected to remain blocked if the known announcement-edit assertion is not corrected by its owner.
-- **Next actions:** publish this source/test commit through a non-force fast-forward guarded by the latest main SHA; wait for the full CI, Docker and CodeQL jobs; inspect exact job logs; record the final validation outcome and handoff without changing the other agent's owned files.
-
-
+- **Implementation batch HEAD before this final handoff update:** `2036fbb81bfcfb0835635976fdc8fb6d703248d8`.
+- **Commits created by this agent (full SHAs and purposes):**
+  - `51c61a99fe42b689273986b66fcaa9f935d60944` — register this run before source edits and move its entry into the active-agent section.
+  - `33c2d09491b2740f1ca555ee6eabbb4eb427d4e7` — make worker heartbeat start/stop single-flight and add five concurrency/recovery regression tests.
+  - `2036fbb81bfcfb0835635976fdc8fb6d703248d8` — record the implementation, validation plan and commit SHA in the shared coordination document.
+  - A final coordination-only handoff commit is being created from the latest main head; its SHA will be visible in the main history after the guarded update.
+- **Focused local validation:** Node.js 22.16.0 `node --check` passed; isolated `node --test tests/worker-heartbeat.test.mjs` passed 9/9. No complete repository checkout was available locally.
+- **Remote full validation:** WAYLINE CI [46825163931](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/46825163931) completed with failure. `npm run check`, production dependency audit and Docker smoke/integration passed. Node.js 22: 417/418 passed; Node.js 24 also failed the same single announcement-edit assertion. All five new heartbeat race/retry tests passed on both Node versions (Node 22 tests 411–415; Node 24 corresponding TAP cases passed). Docker broadcaster/collector heartbeat and live broadcast smoke passed. CodeQL [46825163945](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/46825163945) passed.
+- **Exact CI failure:** `tests/announcement-edit.test.mjs:23:10` expects `audio_files=CASE WHEN $15`; current `apps/api/src/server.js` binds `audio_files` to `$14` and uses `$15` for the expiry-present flag. The earlier assertion in the same file already expects `$14`. This is the announcement/invitation/TTS/audit workstream registered as run `3a455dec-2dcc-8323-958a-72972bf3a67d`; this run did not edit that workstream's files.
+- **PR decision:** PR #1 remains Open/Draft, base `main`, head `feat/production-hardening`, 132 commits, 44 changed files, mergeability false, no review submissions or inline review threads. It was not merged because it is stale/diverged, draft and unreviewed, with overlapping API/media/broadcaster files.
+- **Other audit:** no open issues. No implementation branch or PR was created. The shared document was preserved; the run entry remains in Active agent runs with blocked status.
+- **Blockers:** full Node.js 22/24 validation cannot pass until the owner of run `3a455dec-2dcc-8323-958a-72972bf3a67d` corrects the stale `$15` assertion. This run did not change that active ownership. No full local repository test run or local Docker run was possible because the container could not resolve github.com.
+- **Next actions:** the announcement workstream owner should correct the assertion to match the actual SQL bind and rerun Node.js 22/24. After that, re-audit main/coordination/CI before choosing another product workstream. Do not claim this run or its source commit fully validated until the complete matrix is green.
+- **Handoff:** heartbeat source/test commit `33c2d09491b2740f1ca555ee6eabbb4eb427d4e7` is integrated on main; five new tests passed in both Node versions. Full CI is blocked by the separate announcement test. The 31+ validated-commit target was not met: 0 commits qualify under the full validation gate.
 ## Completed run handoffs
 
 _Move completed entries here without deleting their technical handoff information. Keep recent history concise but retain commit SHAs, validation evidence, and unfinished follow-up items._
