@@ -116,5 +116,5 @@ test('admin API preserves HTTP status, refreshes stale edits and loads company a
   assert.match(dashboard, /error\.status=response\.status/);
   const refreshes = [...dashboard.matchAll(/if\(remote&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/g)];
   assert.equal(refreshes.length, 8);
-  assert.match(dashboard, /api\\/v1\\/admin\\/audit-logs\\?limit=50&offset=0/);
+  assert.match(dashboard, /api\/v1\/admin\/audit-logs\?limit=50&offset=0/);
 });

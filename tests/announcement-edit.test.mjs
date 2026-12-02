@@ -32,7 +32,7 @@ test('the administration panel exposes editing only for draft and cancelled anno
 
 test('announcement approval uses a distinct text parameter for publication timestamp state', async () => {
   const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
-  assert.match(server, /published_at=CASE WHEN \$18 IN \('approved','scheduled','published'\)/);
+  assert.match(server, /published_at=CASE WHEN \$17 IN \('approved','scheduled','published'\)/);
   assert.match(server, /requestedPriority,rebuildTts,d\.expires_at!==undefined,finalExpiry,d\.status\]\)/);
   assert.doesNotMatch(server, /published_at=CASE WHEN \$1 IN/);
 });

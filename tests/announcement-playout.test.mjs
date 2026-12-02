@@ -75,7 +75,7 @@ test('announcement publication migration and API expose reliable publication tim
   assert.match(migration, /COALESCE\(scheduled_at, created_at\)/);
   assert.match(migration, /idx_announcements_public_feed/);
   assert.match(api, /a\.scheduled_at,a\.published_at,c\.name AS company_name/);
-  assert.match(api, /published_at=CASE WHEN \$1 IN \('approved','scheduled','published'\) THEN NOW\(\) ELSE NULL END/);
+  assert.match(api, /published_at=CASE WHEN \$17 IN \('approved','scheduled','published'\) THEN NOW\(\) ELSE NULL END/);
   assert.match(api, /ORDER BY a\.priority DESC,COALESCE\(a\.scheduled_at,a\.published_at,a\.created_at\) ASC/);
 });
 
