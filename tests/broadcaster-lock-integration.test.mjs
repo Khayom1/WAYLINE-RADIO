@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 const broadcaster = await readFile(new URL('../apps/worker/src/broadcaster.js', import.meta.url), 'utf8');
 const smoke = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
 const runbook = await readFile(new URL('../docs/BROADCASTING.md', import.meta.url), 'utf8');
+const compose = await readFile(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+const envExample = await readFile(new URL('../.env.example', import.meta.url), 'utf8');
 
 test('broadcaster verifies lock-session health before reconciling existing mounts', () => {
   const verify = broadcaster.indexOf('await lockManager.verify()');
@@ -68,4 +70,33 @@ test('Docker smoke verifies lock-session loss and broadcaster recovery after Pos
   assert.match(smoke, /pg_isready/);
   assert.match(smoke, /Starting live mount \/cnu-radio/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
+});
+
+
+test('broadcaster requests FFmpeg progress and supervises stalled publishers', () => {
+  assert.ok(broadcaster.includes("'-stats_period', String(PROGRESS_STATS_PERIOD_SECONDS)"));
+  assert.ok(broadcaster.includes("'-progress', 'pipe:1', '-nostats'"));
+  assert.ok(broadcaster.includes("stdio: ['ignore', 'pipe', 'pipe']"));
+  assert.match(broadcaster, /createFfmpegProgressMonitor/);
+  assert.match(broadcaster, /progressStalled/);
+  assert.match(broadcaster, /requestStalledChildStop/);
+  assert.match(broadcaster, /BROADCAST_PROGRESS_TIMEOUT_MS/);
+  assert.match(broadcaster, /child\.stdout\.on\('data'/);
+  assert.match(broadcaster, /child\.once\('close'/);
+  assert.match(broadcaster, /job\.progressMonitor\?\.stop\(\)/);
+});
+
+test('a child process error alone does not mark the FFmpeg job exited', () => {
+  const errorStart = broadcaster.indexOf("child.once('error'");
+  const exitStart = broadcaster.indexOf("child.once('exit'", errorStart);
+  assert.ok(errorStart >= 0 && exitStart > errorStart);
+  assert.doesNotMatch(broadcaster.slice(errorStart, exitStart), /recordExit\(\)/);
+  assert.match(broadcaster, /child\.once\('close'/);
+});
+
+test('Compose and the sample environment expose the bounded progress timeout', () => {
+  assert.match(compose, /BROADCAST_PROGRESS_TIMEOUT_MS: \$\{BROADCAST_PROGRESS_TIMEOUT_MS:-45000\}/);
+  assert.match(envExample, /^BROADCAST_PROGRESS_TIMEOUT_MS=45000$/m);
+  assert.match(runbook, /BROADCAST_PROGRESS_TIMEOUT_MS/);
+  assert.match(runbook, /45 seconds/);
 });
