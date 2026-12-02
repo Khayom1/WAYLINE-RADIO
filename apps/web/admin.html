@@ -14,6 +14,7 @@
     <nav class="nav" aria-label="Main navigation">
       <button class="nav-item active" data-page="overview" aria-current="page"><span>▦</span><span data-i18n="overview">Overview</span></button>
       <button class="nav-item" data-page="companies"><span>▣</span><span data-i18n="companies">Companies</span></button>
+      <button class="nav-item" id="teamNav" data-page="team" hidden><span>♙</span><span data-i18n="team">Team & access</span></button>
       <button class="nav-item" data-page="stations"><span>◉</span><span data-i18n="stations">Stations</span></button>
       <button class="nav-item" data-page="library"><span>♫</span><span data-i18n="library">Music library</span></button>
       <button class="nav-item" data-page="information"><span>⌁</span><span data-i18n="information">Information intake</span></button>
@@ -51,6 +52,12 @@
         <div class="company-grid" id="companyList"></div>
       </section>
 
+      <section class="page hidden" id="team">
+        <div class="welcome"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h1 data-i18n="team">Team & access</h1><p class="muted" data-i18n="teamDesc">Manage company members and secure invitations.</p></div><button class="primary" id="inviteMemberButton" data-action="add-invitation"><span data-i18n="inviteMember">Invite member</span></button></div>
+        <div class="notice"><strong data-i18n="manualInviteDelivery">Invitation delivery is manual</strong><p data-i18n="manualInviteDeliveryDesc">Create a one-time link, copy it and send it to the invited person through your trusted channel. Links expire after seven days.</p></div>
+        <div class="panel"><div class="panel-head"><h3 data-i18n="members">Company members</h3></div><div id="teamMembers" class="stack-list"></div></div>
+        <div class="panel" style="margin-top:16px"><div class="panel-head"><h3 data-i18n="invitations">Pending invitations</h3></div><div id="invitationList" class="stack-list"></div></div>
+      </section>
       <section class="page hidden" id="stations">
         <div class="welcome"><div><div class="eyebrow">RADIO MANAGEMENT</div><h1 data-i18n="stations">Stations</h1><p class="muted" data-i18n="stationsDesc">Configure each company's public audio stream.</p></div></div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="company">COMPANY</th><th>STREAM URL</th><th data-i18n="status">STATUS</th><th></th></tr></thead><tbody id="stationRows"></tbody></table></div>
