@@ -234,13 +234,15 @@ async function handle(req,res){
   if(!role)return fail(res,400,'This administrator cannot assign the requested role.');
   const existing=await pool.query('SELECT 1 FROM users u JOIN company_memberships m ON m.user_id=u.id WHERE m.company_id=$1 AND lower(u.email)=$2',[companyId,email]);
   if(existing.rowCount)return fail(res,409,'This user already belongs to the selected company.');
-  const pending=await pool.query("SELECT COUNT(*)::int AS count FROM company_invitations WHERE company_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()",[companyId]);
-  if(Number(pending.rows[0].count)>=MAX_PENDING_INVITATIONS)return fail(res,429,'This company has reached the pending invitation limit. Revoke or accept an invitation before creating another.');
   const token=createInvitationToken(),tokenHash=hashInvitationToken(token),expiresAt=new Date(Date.now()+7*24*60*60*1000);
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   const lockedCompany=await client.query('SELECT id FROM companies WHERE id=$1 AND is_active=true FOR UPDATE',[companyId]);
+   if(!lockedCompany.rowCount){await client.query('ROLLBACK');return fail(res,404,'Company not found.');}
    await client.query("UPDATE company_invitations SET revoked_at=NOW() WHERE company_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=NOW()",[companyId,email]);
+   const pending=await client.query("SELECT COUNT(*)::int AS count FROM company_invitations WHERE company_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()",[companyId]);
+   if(Number(pending.rows[0].count)>=MAX_PENDING_INVITATIONS){await client.query('ROLLBACK');return fail(res,429,'This company has reached the pending invitation limit. Revoke or accept an invitation before creating another.');}
    const created=await client.query('INSERT INTO company_invitations(company_id,email,role,token_hash,invited_by,expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,email,role,expires_at,created_at',[companyId,email,role,tokenHash,user.id,expiresAt]);
    await client.query("INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,'invitation.created','invitation',$3)",[user.id,companyId,created.rows[0].id]);
    await client.query('COMMIT');

@@ -17,6 +17,8 @@ test('invitation management is company-scoped and restricts role escalation',()=
   assert.match(server,/normalizeInvitationRole\(d\.role,\{allowCompanyAdmin:effectiveRole==='platform_admin'\}\)/);
   assert.match(server,/WHERE user_id=\$1 AND company_id=\$2/);
   assert.match(server,/MAX_PENDING_INVITATIONS/);
+  assert.match(server,/SELECT id FROM companies WHERE id=\$1 AND is_active=true FOR UPDATE/);
+  assert.match(server,/const pending=await client\.query/);
   assert.match(server,/reached the pending invitation limit/);
   assert.match(server,/SELECT id FROM companies WHERE id=\$1 FOR UPDATE/);
   assert.match(server,/The last company administrator cannot be removed/);
