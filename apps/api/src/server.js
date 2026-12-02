@@ -10,7 +10,8 @@ import { canBroadcastTrack, isSafeHttpsUrl, isSafeHttpUrl, isValidDateOnly, isVa
 import { storeAudio } from './media.js';
 import { migrateDatabase } from './migrations.js';
 import { LoginThrottle, clientAddress, retryAfterSeconds, readLoginBody } from './login-throttle.js';
-import { verifyLoginPassword } from './password.js';
+import { hashPassword, verifyLoginPassword, verifyPassword } from './password.js';
+import { createInvitationToken, hashInvitationToken, normalizeInvitationEmail, normalizeInvitationRole } from './invitation-policy.js';
 import { CORS_ALLOWED_HEADERS, CORS_ALLOWED_METHODS, CORS_EXPOSED_HEADERS, CONTENT_SECURITY_POLICY } from './http-policy.js';
 import { streamStatus, cancelStreamResponseBody, abortOnClientDisconnect } from './stream-policy.js';
 import { closeHttpServer } from './shutdown.js';
@@ -90,6 +91,8 @@ async function handle(req,res){
  const pathSourceId=uuidPathSegment(path,'/api/v1/admin/sources/');
  const pathInformationId=uuidPathSegment(path,'/api/v1/admin/information/');
  const pathAnnouncementId=uuidPathSegment(path,'/api/v1/admin/announcements/');
+ const pathInvitationId=uuidPathSegment(path,'/api/v1/admin/invitations/');
+ const pathMemberId=uuidPathSegment(path,'/api/v1/admin/members/');
  const publicAnnouncementAudioMatch=path.match(new RegExp('^/api/v1/public/announcements/([0-9a-f-]{36})/audio/(tg|ru|en)$','i'));
  if(req.method==='GET'&&path==='/api/v1/health'){
   await pool.query('SELECT 1');
@@ -117,6 +120,45 @@ async function handle(req,res){
   loginThrottle.reset(ip);const requestedTtl=Number(process.env.TOKEN_TTL_SECONDS||43200),ttl=Number.isFinite(requestedTtl)?Math.min(86400,Math.max(900,Math.floor(requestedTtl))):43200,token=sign({sub:u.id,exp:Math.floor(Date.now()/1000)+ttl});
   const companies=u.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language FROM companies WHERE is_active=true ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,m.role FROM company_memberships m JOIN companies c ON c.id=m.company_id WHERE m.user_id=$1 AND c.is_active=true ORDER BY c.name',[u.id]);
   return json(res,200,{token,expires_in:ttl,user:{id:u.id,email:u.email,role:u.role},companies:companies.rows});
+ }
+ if(req.method==='POST'&&path==='/api/v1/auth/accept-invitation'){
+  const d=await bodyJson(req),tokenHash=hashInvitationToken(d.token),password=String(d.password||'');
+  if(!tokenHash)return fail(res,400,'A valid invitation token is required.');
+  if(password.length>256)return fail(res,400,'Password is too long.');
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const found=await client.query("SELECT i.*,c.name AS company_name,c.is_active AS company_active FROM company_invitations i JOIN companies c ON c.id=i.company_id WHERE i.token_hash=$1 FOR UPDATE OF i",[tokenHash]);
+   if(!found.rowCount){await client.query('ROLLBACK');return fail(res,404,'Invitation not found.');}
+   const invitation=found.rows[0];
+   if(invitation.revoked_at){await client.query('ROLLBACK');return fail(res,410,'This invitation has been revoked.');}
+   if(invitation.accepted_at){await client.query('ROLLBACK');return fail(res,409,'This invitation has already been used.');}
+   if(new Date(invitation.expires_at).getTime()<=Date.now()||!invitation.company_active){await client.query("UPDATE company_invitations SET revoked_at=NOW() WHERE id=$1 AND revoked_at IS NULL",[invitation.id]);await client.query('COMMIT');return fail(res,410,'This invitation has expired or its company is inactive.');}
+   const existing=await client.query('SELECT id,password_hash,is_active FROM users WHERE lower(email)=$1 FOR UPDATE',[invitation.email]);
+   let userId;
+   if(existing.rowCount){
+    const account=existing.rows[0];
+    if(!account.is_active){await client.query('ROLLBACK');return fail(res,403,'This account is disabled.');}
+    if(!password||!await verifyPassword(password,account.password_hash)){await client.query('ROLLBACK');return fail(res,401,'The existing account password is incorrect.');}
+    userId=account.id;
+   }else{
+    if(password.length<12){await client.query('ROLLBACK');return fail(res,400,'New account passwords must contain at least 12 characters.');}
+    const created=await client.query('INSERT INTO users(email,password_hash,role) VALUES($1,$2,$3) RETURNING id',[invitation.email,hashPassword(password),invitation.role]);
+    userId=created.rows[0].id;
+   }
+   const membership=await client.query('SELECT 1 FROM company_memberships WHERE user_id=$1 AND company_id=$2',[userId,invitation.company_id]);
+   if(membership.rowCount){await client.query('ROLLBACK');return fail(res,409,'This account already belongs to the invited company.');}
+   await client.query('INSERT INTO company_memberships(user_id,company_id,role) VALUES($1,$2,$3)',[userId,invitation.company_id,invitation.role]);
+   const accepted=await client.query('UPDATE company_invitations SET accepted_at=NOW() WHERE id=$1 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id',[invitation.id]);
+   if(!accepted.rowCount){await client.query('ROLLBACK');return fail(res,409,'This invitation is no longer available.');}
+   await client.query("INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,'invitation.accepted','invitation',$3)",[userId,invitation.company_id,invitation.id]);
+   await client.query('COMMIT');
+   return json(res,201,{ok:true,company_name:invitation.company_name,role:invitation.role});
+  }catch(error){
+   await client.query('ROLLBACK').catch(()=>{});
+   if(error.code==='23505')return fail(res,409,'An account or membership with this email already exists.');
+   throw error;
+  }finally{client.release();}
  }
  if(req.method==='GET'&&path==='/api/v1/public/stations'){const r=await pool.query('SELECT s.name,s.slug,s.description,s.stream_url,c.name AS company_name,c.slug AS company_slug,c.default_language,c.enabled_languages FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.is_active AND c.is_active ORDER BY c.name'),live=await liveMounts();return json(res,200,{stations:r.rows.map(s=>({...s,...streamStatus(s.stream_url,live.has(s.slug.toLowerCase())),stream_url:s.stream_url||('/stream/'+encodeURIComponent(s.slug))}))});}
  if(req.method==='GET'&&path==='/api/v1/public/announcements'){const companySlug=text(url.searchParams.get('company_slug'),80),requestedLimit=Number(url.searchParams.get('limit')||10),limit=Number.isFinite(requestedLimit)?Math.min(30,Math.max(1,Math.floor(requestedLimit))):10;const r=await pool.query("SELECT a.id,a.title_tg,a.body_tg,a.title_ru,a.body_ru,a.title_en,a.body_en,a.priority,a.expires_at,a.audio_files,a.created_at,a.scheduled_at,a.published_at,c.name AS company_name,c.slug AS company_slug FROM announcements a JOIN companies c ON c.id=a.company_id WHERE c.is_active AND a.status IN ('approved','scheduled','published') AND (a.scheduled_at IS NULL OR a.scheduled_at<=NOW()) AND (a.expires_at IS NULL OR a.expires_at>NOW()) AND ($2::text IS NULL OR c.slug=$2) ORDER BY a.priority DESC,COALESCE(a.scheduled_at,a.published_at,a.created_at) ASC LIMIT $1",[limit,companySlug||null]);return json(res,200,{announcements:r.rows.map(a=>{const{audio_files,...announcement}=a;return{...announcement,audio_languages:['tg','ru','en'].filter(language=>typeof audio_files?.[language]==='string')};})});}
@@ -175,6 +217,82 @@ async function handle(req,res){
  let user,companyId,effectiveRole;try{user=await auth(req);const access=await tenant(req,user);companyId=access.id;effectiveRole=access.role;}catch(e){if(e.status)return fail(res,e.status,e.message);throw e;}if(!['GET','HEAD'].includes(req.method)&&!['platform_admin','company_admin','editor'].includes(effectiveRole))return fail(res,403,'Read-only role cannot modify company data.');
  if(req.method==='GET'&&path==='/api/v1/admin/companies'){const r=user.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language,enabled_languages,is_active FROM companies ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,c.enabled_languages,c.is_active FROM companies c JOIN company_memberships m ON m.company_id=c.id WHERE m.user_id=$1 ORDER BY c.name',[user.id]);return json(res,200,{companies:r.rows});}
  if(req.method==='POST'&&path==='/api/v1/admin/companies'){if(user.role!=='platform_admin')return fail(res,403,'Platform administrator role required.');const d=await bodyJson(req),name=text(d.name,120);if(!name)return fail(res,400,'Company name required.');const slug=slugify(d.slug||name),client=await pool.connect();try{await client.query('BEGIN');const r=await client.query('INSERT INTO companies(name,slug,default_language) VALUES($1,$2,$3) RETURNING *',[name,slug,['tg','ru','en'].includes(d.default_language)?d.default_language:'en']);await client.query('INSERT INTO stations(company_id,name,slug) VALUES($1,$2,$3)',[r.rows[0].id,name+' Radio',slug+'-radio']);for(const category of ['Road & Travel','Country','Pop','Rock','Jazz','Classical','Electronic','Relax'])await client.query('INSERT INTO categories(company_id,name) VALUES($1,$2) ON CONFLICT(company_id,name) DO NOTHING',[r.rows[0].id,category]);await client.query('INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,$3,$4,$5)',[user.id,r.rows[0].id,'company.created','company',r.rows[0].id]);await client.query('COMMIT');return json(res,201,{company:r.rows[0]});}catch(error){await client.query('ROLLBACK').catch(()=>{});if(error.code==='23505')return fail(res,409,'A company or station with this slug already exists.');throw error;}finally{client.release();}}
+ if(req.method==='GET'&&path==='/api/v1/admin/members'){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const r=await pool.query('SELECT u.id,u.email,m.role,u.created_at FROM company_memberships m JOIN users u ON u.id=m.user_id WHERE m.company_id=$1 AND u.is_active=true ORDER BY m.role,u.email',[companyId]);
+  return json(res,200,{members:r.rows});
+ }
+ if(req.method==='GET'&&path==='/api/v1/admin/invitations'){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const r=await pool.query("SELECT id,email,role,expires_at,accepted_at,revoked_at,created_at FROM company_invitations WHERE company_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() ORDER BY created_at DESC LIMIT 100",[companyId]);
+  return json(res,200,{invitations:r.rows});
+ }
+ if(req.method==='POST'&&path==='/api/v1/admin/invitations'){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const d=await bodyJson(req),email=normalizeInvitationEmail(d.email),role=normalizeInvitationRole(d.role,{allowCompanyAdmin:effectiveRole==='platform_admin'});
+  if(!email)return fail(res,400,'Enter a valid email address.');
+  if(!role)return fail(res,400,'This administrator cannot assign the requested role.');
+  const existing=await pool.query('SELECT 1 FROM users u JOIN company_memberships m ON m.user_id=u.id WHERE m.company_id=$1 AND lower(u.email)=$2',[companyId,email]);
+  if(existing.rowCount)return fail(res,409,'This user already belongs to the selected company.');
+  const token=createInvitationToken(),tokenHash=hashInvitationToken(token),expiresAt=new Date(Date.now()+7*24*60*60*1000);
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query("UPDATE company_invitations SET revoked_at=NOW() WHERE company_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=NOW()",[companyId,email]);
+   const created=await client.query('INSERT INTO company_invitations(company_id,email,role,token_hash,invited_by,expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,email,role,expires_at,created_at',[companyId,email,role,tokenHash,user.id,expiresAt]);
+   await client.query("INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,'invitation.created','invitation',$3)",[user.id,companyId,created.rows[0].id]);
+   await client.query('COMMIT');
+   return json(res,201,{invitation:{...created.rows[0],token}});
+  }catch(error){
+   await client.query('ROLLBACK').catch(()=>{});
+   if(error.code==='23505')return fail(res,409,'A pending invitation already exists for this email.');
+   throw error;
+  }finally{client.release();}
+ }
+ if(req.method==='DELETE'&&pathInvitationId){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const r=await pool.query("UPDATE company_invitations SET revoked_at=NOW() WHERE id=$1 AND company_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id",[pathInvitationId,companyId]);
+  if(!r.rowCount)return fail(res,404,'Pending invitation not found.');
+  await audit(user,companyId,'invitation.revoked','invitation',pathInvitationId);
+  return json(res,200,{ok:true});
+ }
+ if(req.method==='PATCH'&&pathMemberId){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  const d=await bodyJson(req),role=normalizeInvitationRole(d.role,{allowCompanyAdmin:effectiveRole==='platform_admin'});
+  if(!role)return fail(res,400,'This administrator cannot assign the requested role.');
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const current=await client.query('SELECT role FROM company_memberships WHERE user_id=$1 AND company_id=$2 FOR UPDATE',[pathMemberId,companyId]);
+   if(!current.rowCount){await client.query('ROLLBACK');return fail(res,404,'Company member not found.');}
+   if(current.rows[0].role==='company_admin'&&role!=='company_admin'){
+    const admins=await client.query("SELECT COUNT(*)::int AS count FROM company_memberships WHERE company_id=$1 AND role='company_admin'",[companyId]);
+    if(Number(admins.rows[0].count)<=1){await client.query('ROLLBACK');return fail(res,409,'The last company administrator cannot be demoted.');}
+   }
+   await client.query('UPDATE company_memberships SET role=$1 WHERE user_id=$2 AND company_id=$3',[role,pathMemberId,companyId]);
+   await client.query("INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id,details) VALUES($1,$2,'member.role_updated','user',$3,$4::jsonb)",[user.id,companyId,pathMemberId,JSON.stringify({role})]);
+   await client.query('COMMIT');
+   return json(res,200,{ok:true,role});
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+ }
+ if(req.method==='DELETE'&&pathMemberId){
+  if(!['platform_admin','company_admin'].includes(effectiveRole))return fail(res,403,'Company administrator role required.');
+  if(pathMemberId===user.id)return fail(res,409,'You cannot remove your own company access.');
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const current=await client.query('SELECT role FROM company_memberships WHERE user_id=$1 AND company_id=$2 FOR UPDATE',[pathMemberId,companyId]);
+   if(!current.rowCount){await client.query('ROLLBACK');return fail(res,404,'Company member not found.');}
+   if(current.rows[0].role==='company_admin'){
+    const admins=await client.query("SELECT COUNT(*)::int AS count FROM company_memberships WHERE company_id=$1 AND role='company_admin'",[companyId]);
+    if(Number(admins.rows[0].count)<=1){await client.query('ROLLBACK');return fail(res,409,'The last company administrator cannot be removed.');}
+   }
+   await client.query('DELETE FROM company_memberships WHERE user_id=$1 AND company_id=$2',[pathMemberId,companyId]);
+   await client.query("INSERT INTO audit_logs(user_id,company_id,action,entity_type,entity_id) VALUES($1,$2,'member.removed','user',$3)",[user.id,companyId,pathMemberId]);
+   await client.query('COMMIT');
+   return json(res,200,{ok:true});
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+ }
  if(req.method==='GET'&&path==='/api/v1/admin/analytics'){
  const requestedDays=Number(url.searchParams.get('days')||7),days=Number.isFinite(requestedDays)?Math.min(30,Math.max(1,Math.floor(requestedDays))):7;
  const [r,daily]=await Promise.all([
