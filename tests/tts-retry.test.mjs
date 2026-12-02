@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const collector = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
+const ttsClaim = await readFile(new URL('../apps/worker/src/tts-claim.js', import.meta.url), 'utf8');
 const server = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../database/migrations/004_tts_retry_backoff.sql', import.meta.url), 'utf8');
 
@@ -10,7 +11,10 @@ test('collector retries failed information and due announcements with persistent
   assert.match(collector, /i\.tts_retry_at IS NULL OR i\.tts_retry_at<=NOW\(\)/);
   assert.match(collector, /a\.status IN \('approved','scheduled'\)/);
   assert.match(collector, /a\.audio_files='\{\}'::jsonb/);
-  assert.match(collector, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
+  assert.match(collector, /failTtsRecord\(pool, 'info'/);
+  assert.match(collector, /failTtsRecord\(pool, 'announcement'/);
+  assert.match(ttsClaim, /tts_attempts=tts_attempts\+1,tts_retry_at=\$1,tts_last_error=\$2/);
+  assert.match(ttsClaim, /tts_claim_token=NULL,tts_claimed_at=NULL/);
 });
 
 test('admin reapproval and draft content edits clear stale audio and retry state', () => {
