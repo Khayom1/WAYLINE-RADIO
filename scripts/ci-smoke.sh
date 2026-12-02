@@ -256,3 +256,60 @@ if [ "$DUPLICATE_STREAM_CODE" != "200" ] || [ ! -s /tmp/wayline-live-stream-afte
   exit 1
 fi
 echo "Two-replica broadcaster lock smoke test passed"
+
+
+# Break the PostgreSQL session and verify that the lock owner stops FFmpeg and recovers.
+docker compose stop db
+for attempt in $(seq 1 20); do
+  if docker compose logs --no-color broadcaster 2>&1 | grep -F 'Broadcaster advisory-lock session lost' >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+if ! docker compose logs --no-color broadcaster 2>&1 | grep -F 'Broadcaster advisory-lock session lost' >/dev/null; then
+  docker compose logs --no-color broadcaster
+  echo "Broadcaster did not detect PostgreSQL advisory-lock session loss" >&2
+  exit 1
+fi
+
+docker compose start db
+for attempt in $(seq 1 30); do
+  if docker compose exec -T db pg_isready >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+if ! docker compose exec -T db pg_isready >/dev/null 2>&1; then
+  echo "PostgreSQL did not become ready after restart" >&2
+  exit 1
+fi
+
+for attempt in $(seq 1 30); do
+  START_COUNT="$(docker compose logs --no-color broadcaster 2>&1 | grep -F 'Starting live mount /cnu-radio' | wc -l | tr -d ' ' || true)"
+  SKIP_COUNT="$(docker compose logs --no-color broadcaster 2>&1 | grep -F 'Another broadcaster replica owns live mount /cnu-radio' | wc -l | tr -d ' ' || true)"
+  if [ "${START_COUNT:-0}" -ge 2 ] && [ "${SKIP_COUNT:-0}" -ge 2 ]; then
+    break
+  fi
+  sleep 1
+done
+if [ "${START_COUNT:-0}" -lt 2 ] || [ "${SKIP_COUNT:-0}" -lt 2 ]; then
+  docker compose logs --no-color broadcaster
+  echo "Broadcaster replicas did not recover single-owner mount playout after PostgreSQL restart" >&2
+  exit 1
+fi
+
+RECOVERED_STREAM_OK=0
+for attempt in $(seq 1 20); do
+  RECOVERED_STREAM_CODE="$(curl -sS --max-time 3 -o /tmp/wayline-live-stream-after-db-restart.mp3 -w '%{http_code}' http://127.0.0.1:8080/stream/cnu-radio 2>/dev/null || true)"
+  if [ "$RECOVERED_STREAM_CODE" = "200" ] && [ -s /tmp/wayline-live-stream-after-db-restart.mp3 ]; then
+    RECOVERED_STREAM_OK=1
+    break
+  fi
+  sleep 1
+done
+if [ "$RECOVERED_STREAM_OK" -ne 1 ]; then
+  docker compose logs --no-color broadcaster
+  echo "The station stream did not recover after PostgreSQL restart" >&2
+  exit 1
+fi
+echo "Broadcaster PostgreSQL-loss recovery smoke test passed"

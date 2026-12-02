@@ -89,3 +89,8 @@ Session advisory locks require a session-affine PostgreSQL connection. Do not ro
 ### FFmpeg termination and lock retention
 
 A broadcaster releases a station advisory lock only after the corresponding FFmpeg child has emitted an exit/close event or its exit code/signal is otherwise confirmed. If SIGTERM and the bounded SIGKILL wait do not confirm termination, the worker retains the job and lock, reports the failure, and retries on a later poll instead of starting a replacement child or handing the mount to another local job. During container shutdown, the process exits non-zero if a child cannot be confirmed stopped; the container runtime then terminates the remaining process tree.
+
+
+### PostgreSQL outage recovery
+
+A lost PostgreSQL lock session invalidates every station lock held by that replica. The worker stops its local FFmpeg children and waits for the next bounded poll to reconnect, reacquire each mount lock and restart playout. With multiple replicas, only one can reacquire a given station lock; the others remain in standby. The Docker smoke suite exercises this path by stopping and restarting PostgreSQL while a live mount is active, then checking that the stream returns without duplicate ownership.

@@ -59,3 +59,13 @@ test('broadcaster retains mount ownership when an FFmpeg child cannot be confirm
   assert.match(stopJob, /retaining broadcaster lock/);
   assert.match(stopJob, /job\.stopPromise = null/);
 });
+
+
+test('Docker smoke verifies lock-session loss and broadcaster recovery after PostgreSQL restart', () => {
+  assert.match(smoke, /docker compose stop db/);
+  assert.match(smoke, /Broadcaster advisory-lock session lost/);
+  assert.match(smoke, /docker compose start db/);
+  assert.match(smoke, /pg_isready/);
+  assert.match(smoke, /Starting live mount \/cnu-radio/);
+  assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
+});

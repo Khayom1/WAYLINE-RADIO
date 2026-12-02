@@ -129,3 +129,20 @@ test('closing an unused manager is safe and repeated close is idempotent', async
   assert.equal(await manager.close(), false);
   await assert.rejects(manager.acquire('cnu-radio'), /manager is closed/);
 });
+
+
+test('a PostgreSQL end event clears ownership and allows a fresh session to reacquire it', async () => {
+  const first = fakeClient();
+  const second = fakeClient();
+  const pool = fakePool(first, second);
+  const losses = [];
+  const manager = createBroadcastLockManager(pool, { onConnectionLost: error => losses.push(error.message) });
+  assert.equal(await manager.acquire('cnu-radio'), true);
+  first.emit('end');
+  assert.equal(manager.has('cnu-radio'), false);
+  assert.equal(manager.connected, false);
+  assert.equal(losses.length, 1);
+  assert.equal(await manager.acquire('cnu-radio'), true);
+  assert.equal(pool.calls, 2);
+  await manager.close();
+});
