@@ -59,8 +59,8 @@ export function createFfmpegProgressParser({ onProgress = () => {}, onError = ()
         continue;
       }
 
-      if (!PROGRESS_FIELDS.has(key) || value.length > MAX_PROGRESS_LINE_CHARS)) continue;
-      if (!hasOwn(fields, key) && Object.keys(fields).length >= MAX_PROGRESS_FIELDS) continue;
+      if (!PROGRESS_FIELDS.has(key) || value.length > MAX_PROGRESS_LINE_CHARS) continue;
+      if (!Object.hasOwn(fields, key) && Object.keys(fields).length >= MAX_PROGRESS_FIELDS) continue;
       fields[key] = value;
     }
     return emitted;
