@@ -94,3 +94,10 @@ A broadcaster releases a station advisory lock only after the corresponding FFmp
 ### PostgreSQL outage recovery
 
 A lost PostgreSQL lock session invalidates every station lock held by that replica. The worker stops its local FFmpeg children and waits for the next bounded poll to reconnect, reacquire each mount lock and restart playout. With multiple replicas, only one can reacquire a given station lock; the others remain in standby. The Docker smoke suite exercises this path by stopping and restarting PostgreSQL while a live mount is active, then checking that the stream returns without duplicate ownership.
+
+
+### FFmpeg progress watchdog
+
+The broadcaster requests machine-readable FFmpeg progress on stdout every five seconds. A bounded parser keeps only known progress fields and caps its partial-line buffer; stderr remains reserved for diagnostic output. If no complete progress record arrives within the configured timeout, the worker stops that FFmpeg child and lets the existing bounded restart backoff recover the mount. The PostgreSQL station lock is retained until the child exit/close is confirmed, so a stalled process cannot be replaced by a second local publisher while it may still be alive.
+
+Set `BROADCAST_PROGRESS_TIMEOUT_MS` to an integer from 15000 to 300000 milliseconds (default 45000 milliseconds, or 45 seconds). Values outside that range are clamped by the worker; non-numeric values fall back to 45000. Keep this comfortably above the five-second progress reporting period. Repeated watchdog restarts should be investigated through the broadcaster and Icecast logs, network health and host resource pressure rather than increasing the timeout without evidence.

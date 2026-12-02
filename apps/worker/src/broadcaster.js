@@ -9,6 +9,7 @@ import { waitForIdle } from './shutdown-policy.js';
 import { createWorkerHeartbeat } from './worker-heartbeat.js';
 import { createBroadcastLockManager } from './broadcast-lock.js';
 import { broadcastRestartDelayMs, nextBroadcastRestartAttempt } from './restart-policy.js';
+import { createFfmpegProgressMonitor, DEFAULT_FFMPEG_PROGRESS_TIMEOUT_MS } from './ffmpeg-progress.js';
 
 const pool = new Pool({ connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 30000, connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined, max: 4 });
 pool.on('error', error => console.error('Unexpected idle PostgreSQL client error:', error));
@@ -22,6 +23,11 @@ const SOURCE_PASSWORD = process.env.ICECAST_SOURCE_PASSWORD || '';
 const BITRATE = /^[0-9]{2,3}k$/.test(process.env.BROADCAST_BITRATE || '') ? process.env.BROADCAST_BITRATE : '128k';
 const POLL_RAW = Number(process.env.BROADCAST_POLL_MS || 15000);
 const POLL_MS = Number.isFinite(POLL_RAW) ? Math.max(5000, Math.min(120000, POLL_RAW)) : 15000;
+const PROGRESS_TIMEOUT_RAW = Number(process.env.BROADCAST_PROGRESS_TIMEOUT_MS || DEFAULT_FFMPEG_PROGRESS_TIMEOUT_MS);
+const PROGRESS_TIMEOUT_MS = Number.isFinite(PROGRESS_TIMEOUT_RAW)
+  ? Math.max(15000, Math.min(300000, Math.floor(PROGRESS_TIMEOUT_RAW)))
+  : DEFAULT_FFMPEG_PROGRESS_TIMEOUT_MS;
+const PROGRESS_STATS_PERIOD_SECONDS = 5;
 const jobs = new Map();
 let busy = false;
 let stopping = false;
@@ -36,6 +42,24 @@ const lockManager = createBroadcastLockManager(pool, {
   }
 });
 
+function requestStalledChildStop(slug, job, recordExit) {
+  if (job.progressStopPromise) return job.progressStopPromise;
+  const child = job.child;
+  if (!child) return Promise.resolve(true);
+  const stoppingPromise = stopChild(child).then(stopped => {
+    if (stopped) recordExit();
+    else console.error('FFmpeg progress watchdog could not confirm termination for /' + slug + '; retaining broadcaster lock.');
+    return stopped;
+  }).catch(error => {
+    console.error('FFmpeg progress watchdog failed to stop /' + slug + ':', error.message);
+    return false;
+  }).finally(() => {
+    if (job.progressStopPromise === stoppingPromise) job.progressStopPromise = null;
+  });
+  job.progressStopPromise = stoppingPromise;
+  return stoppingPromise;
+}
+
 async function stopJob(slug, { releaseLock = true } = {}) {
   const job = jobs.get(slug);
   if (!job) {
@@ -48,15 +72,19 @@ async function stopJob(slug, { releaseLock = true } = {}) {
       job.stopPromise = null;
       throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
     }
+    job.progressMonitor?.stop();
     if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
     if (jobs.get(slug) === job) jobs.delete(slug);
     return true;
   }
   job.stopPromise = (async () => {
-    const stopped = !job.child || job.child.exitCode !== null || job.child.signalCode !== null
-      ? true
-      : await stopChild(job.child);
+    const stopped = job.progressStopPromise
+      ? await job.progressStopPromise
+      : !job.child || job.child.exitCode !== null || job.child.signalCode !== null
+        ? true
+        : await stopChild(job.child);
     if (!stopped) return false;
+    job.progressMonitor?.stop();
     await rm(job.playlist, { force: true }).catch(() => {});
     return true;
   })();
@@ -73,14 +101,15 @@ async function stopJob(slug, { releaseLock = true } = {}) {
 function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   const args = [
     '-nostdin', '-hide_banner', '-loglevel', 'warning',
+    '-stats_period', String(PROGRESS_STATS_PERIOD_SECONDS), '-progress', 'pipe:1', '-nostats',
     '-re', '-stream_loop', '-1', '-f', 'concat', '-safe', '0', '-i', playlist,
     '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', BITRATE, '-ar', '44100',
     ...icecastOutputArgs({ host: ICECAST_HOST, port: ICECAST_PORT, mount: slug, password: SOURCE_PASSWORD })
   ];
   const childEnv = { ...process.env };
   delete childEnv.ICECAST_SOURCE_PASSWORD;
-  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'], env: childEnv });
-  const job = { child, playlist, signature, restartAttempt, startedAt: Date.now(), lastExitAt: 0, nextRestartAt: 0, exitRecorded: false };
+  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'], env: childEnv });
+  const job = { child, playlist, signature, restartAttempt, startedAt: Date.now(), lastExitAt: 0, nextRestartAt: 0, exitRecorded: false, progressMonitor: null, progressStopPromise: null, progressStalled: false, lastProgress: null, recordExit: null };
   jobs.set(slug, job);
   let errorText = '';
   child.stderr.setEncoding('utf8');
@@ -88,17 +117,43 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   const recordExit = () => {
     if (jobs.get(slug) !== job || job.exitRecorded) return;
     job.exitRecorded = true;
+    job.progressMonitor?.stop();
     const exitedAt = Date.now();
     job.restartAttempt = nextBroadcastRestartAttempt(job.restartAttempt, exitedAt - job.startedAt);
     job.lastExitAt = exitedAt;
     job.nextRestartAt = exitedAt + broadcastRestartDelayMs(job.restartAttempt);
     job.child = null;
   };
-  child.once('error', error => {
-    console.error('Broadcaster process error for', slug, error.message);
-    recordExit();
+  job.recordExit = recordExit;
+  job.progressMonitor = createFfmpegProgressMonitor({
+    timeoutMs: PROGRESS_TIMEOUT_MS,
+    onProgress(progress) {
+      if (jobs.get(slug) === job) job.lastProgress = progress;
+    },
+    onStall({ elapsedMs, lastProgress }) {
+      if (jobs.get(slug) !== job || job.exitRecorded) return;
+      job.progressStalled = true;
+      console.error('FFmpeg progress stalled for /' + slug, {
+        timeout_ms: PROGRESS_TIMEOUT_MS,
+        elapsed_ms: elapsedMs,
+        out_time_ms: lastProgress?.out_time_ms ?? null
+      });
+      return requestStalledChildStop(slug, job, recordExit);
+    },
+    onError(error) {
+      console.error('FFmpeg progress monitor failed for /' + slug + ':', error.message);
+    }
   });
-  child.once('exit', (code, signal) => {
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => job.progressMonitor?.write(chunk));
+  child.stdout.on('error', error => {
+    console.error('FFmpeg progress pipe failed for /' + slug + ':', error.message);
+    if (jobs.get(slug) !== job || job.exitRecorded) return;
+    job.progressStalled = true;
+    requestStalledChildStop(slug, job, recordExit);
+  });
+  job.progressMonitor.start();
+  const reportExit = (code, signal) => {
     recordExit();
     console.warn('Broadcast process stopped for', slug, {
       code,
@@ -107,6 +162,13 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
       restart_in_ms: Math.max(0, job.nextRestartAt - Date.now()),
       detail: redactSecret(errorText.trim().slice(-600), SOURCE_PASSWORD)
     });
+  };
+  child.once('error', error => {
+    console.error('Broadcaster process error for', slug, error.message);
+  });
+  child.once('exit', reportExit);
+  child.once('close', (code, signal) => {
+    if (!job.exitRecorded) reportExit(code, signal);
   });
   console.log('Starting live mount', '/' + slug, 'with', tracks.length, 'rights-cleared tracks');
 }
@@ -145,6 +207,10 @@ async function tick() {
       const playlist = resolve(PLAYLIST_DIR, slug + '.ffconcat');
       const current = jobs.get(slug);
       const ownsLock = lockManager.has(slug);
+      if (current?.progressStalled && current.child && current.child.exitCode === null && current.child.signalCode === null) {
+        await requestStalledChildStop(slug, current, current.recordExit);
+        if (current.child && current.child.exitCode === null && current.child.signalCode === null) continue;
+      }
       const alive = current?.child && current.child.exitCode === null && current.child.signalCode === null;
       if (current?.signature === signature && alive && ownsLock) continue;
       if (current?.signature === signature && !alive && ownsLock && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
