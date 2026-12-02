@@ -1,19 +1,26 @@
-const CACHE='wayline-radio-shell-v3';const ASSETS=['/','/index.html','/admin','/admin/','/admin.html','/css/style.css','/css/admin.css','/js/player.js','/js/dashboard.js','/js/config.js','/manifest.webmanifest','/assets/favicon.svg'];
+const CACHE='wayline-radio-shell-v3';
+const PRECACHE_MARKER='/__wayline-radio-precache-complete__';
+const ASSETS=['/','/index.html','/admin','/admin/','/admin.html','/css/style.css','/css/admin.css','/js/player.js','/js/dashboard.js','/js/config.js','/manifest.webmanifest','/assets/favicon.svg'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   try {
     const cache=await caches.open(CACHE);
     await cache.addAll(ASSETS);
+    await cache.put(PRECACHE_MARKER,new Response('complete',{headers:{'content-type':'text/plain'}}));
   } catch {
-    // Offline caching is optional; storage failures must not block activation.
+    // Keep the previous shell cache available when this version cannot be fully precached.
   }
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   try {
-    const keys = await caches.keys();
-    await Promise.all(keys
-      .filter(key => key.startsWith('wayline-radio-shell-') && key !== CACHE)
-      .map(key => caches.delete(key)));
+    const cache = await caches.open(CACHE);
+    const precacheComplete = await cache.match(PRECACHE_MARKER);
+    if (precacheComplete) {
+      const keys = await caches.keys();
+      await Promise.all(keys
+        .filter(key => key.startsWith('wayline-radio-shell-') && key !== CACHE)
+        .map(key => caches.delete(key)));
+    }
   } catch {
     // Cache cleanup is optional; storage failures must not block activation.
   }
@@ -44,7 +51,23 @@ self.addEventListener('fetch', event => {
         const cached = await cache.match(event.request, { ignoreSearch: true });
         if (cached) return cached;
       } catch {
-        // Offline fallback remains available even if Cache Storage is blocked.
+        // Try the last complete shell cache below before returning Offline.
+      }
+      try {
+        const previousCaches = (await caches.keys())
+          .filter(key => key.startsWith('wayline-radio-shell-') && key !== CACHE)
+          .reverse();
+        for (const key of previousCaches) {
+          try {
+            const cache = await caches.open(key);
+            const cached = await cache.match(event.request, { ignoreSearch: true });
+            if (cached) return cached;
+          } catch {
+            // A single obsolete cache must not prevent checking the others.
+          }
+        }
+      } catch {
+        // Cache Storage may be unavailable entirely.
       }
       return new Response('Offline', { status: 503, headers: { 'content-type': 'text/plain' } });
     })
