@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const api = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
 const player = await readFile(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+const playout = await readFile(new URL('../apps/web/js/announcement-playout.js', import.meta.url), 'utf8');
 
 test('public announcements support an optional company slug filter', () => {
   assert.match(api, /companySlug=text\(url\.searchParams\.get\('company_slug'\),80\)/);
@@ -43,7 +44,7 @@ test('public announcements expose publication and schedule timestamps for fresh 
   assert.match(api, /published_at=CASE WHEN \$1 IN \('approved','scheduled','published'\) THEN NOW\(\) ELSE NULL END/);
   assert.match(api, /UPDATE announcements SET status=\$1/);
   assert.match(player, /selectAnnouncementCandidates\(announcements/);
-  assert.match(player, /priority DESC/);
+  assert.match(playout, /return bPriority - aPriority/);
   assert.match(player, /announcementSessionStartedAt/);
   assert.match(player, /announcementQueuedIds/);
   assert.match(player, /announcementAutoPlay/);

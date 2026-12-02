@@ -21,9 +21,11 @@ test('collector retries failed information and due announcements with persistent
 });
 
 test('admin reapproval and draft content edits clear stale audio and retry state', () => {
-  assert.match(server, /audio_files=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN '\{\}'::jsonb ELSE audio_files END/);
-  assert.match(server, /tts_retry_at=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN NULL ELSE tts_retry_at END/);
-  assert.match(server, /tts_attempts=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\) THEN 0 ELSE tts_attempts END/);
+  assert.match(server, /rebuildTts=hasTranslations\|\|\(!\['approved','scheduled'\]\.includes\(old\.rows\[0\]\.status\)&&\['approved','scheduled'\]\.includes\(d\.status\)\)/);
+  assert.match(server, /audio_files=CASE WHEN \$15 THEN '\{\}'::jsonb ELSE audio_files END/);
+  assert.match(server, /tts_retry_at=CASE WHEN \$15 THEN NULL ELSE tts_retry_at END/);
+  assert.match(server, /tts_attempts=CASE WHEN \$15 THEN 0 ELSE tts_attempts END/);
+  assert.doesNotMatch(server, /audio_files=CASE WHEN \$8 OR \$1 IN \('approved','scheduled'\)/);
 });
 
 test('database migration persists retry counters, timestamps, errors and lookup indexes', () => {
