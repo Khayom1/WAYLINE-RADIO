@@ -91,7 +91,7 @@ function renderAnnouncements(){
   const attempts=Number(a.tts_attempts||0);
   const ttsStatus=languages.length===3?tr('ttsAudioReady'):a.tts_last_error?tr('ttsAudioError'):a.tts_retry_at?tr('ttsAudioRetry')+' '+new Date(a.tts_retry_at).toLocaleString():['approved','scheduled'].includes(a.status)?tr('ttsAudioPending'):tr('ttsAudioMissing');
   const ttsTone=languages.length===3?'good':a.tts_last_error?'bad':'warn';
-  const ttsLine='<p class="status '+ttsTone+'">'+escape(ttsStatus)+(languages.length?' · '+escape(tr('ttsLanguages'))+': '+escape(languages.map(language=>language.toUpperCase()).join(', ')):'')+(attempts?' · '+escape(tr('ttsAttempts'))+': '+attempts:'')+'</p>';
+  const retry=['approved','scheduled'].includes(a.status)&&(a.tts_last_error||a.tts_retry_at)?'<button class="mini-btn" data-action="retry-announcement-tts" data-id="'+escape(a.id)+'">'+escape(tr('retryTts'))+'</button>':'';const ttsLine='<p class="status '+ttsTone+'">'+escape(ttsStatus)+(languages.length?' · '+escape(tr('ttsLanguages'))+': '+escape(languages.map(language=>language.toUpperCase()).join(', ')):'')+(attempts?' · '+escape(tr('ttsAttempts'))+': '+attempts:'')+'</p>';
   const edit=['draft','cancelled'].includes(a.status)?'<button class="mini-btn" data-action="edit-announcement" data-id="'+escape(a.id)+'">Edit</button>':'';
   const approve=a.status==='draft'?'<button class="mini-btn approve" data-action="approve-announcement" data-id="'+escape(a.id)+'">Approve</button>':'';
   const schedule=['draft','approved','scheduled'].includes(a.status)?'<button class="mini-btn" data-action="schedule-announcement" data-id="'+escape(a.id)+'">'+(a.status==='scheduled'?'Reschedule':'Schedule')+'</button>':'';

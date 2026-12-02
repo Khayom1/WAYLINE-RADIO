@@ -113,6 +113,18 @@ REVOKED_STATUS="$(curl -sS -o /tmp/wayline-revoked-invitation.json -w '%{http_co
 if [ "$REVOKED_STATUS" != "410" ]; then echo "A revoked invitation remained usable (HTTP $REVOKED_STATUS)" >&2; exit 1; fi
 echo "Invitation expiry, single-use, revocation and role isolation smoke tests passed"
 
+# Verify that an operator can recover a failed announcement TTS job.
+ANNOUNCEMENT="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/announcements -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data '{"title_tg":"Санҷиши TTS","body_tg":"Матни санҷишӣ","title_ru":"Проверка TTS","body_ru":"Тестовый текст","title_en":"TTS recovery test","body_en":"Synthetic test announcement"}')"
+ANNOUNCEMENT_ID="$(ANNOUNCEMENT_JSON="$ANNOUNCEMENT" node -e "process.stdout.write(JSON.parse(process.env.ANNOUNCEMENT_JSON).announcement.id)")"
+ANNOUNCEMENTS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/announcements -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+ANNOUNCEMENT_ROW_VERSION="$(ANNOUNCEMENTS_JSON="$ANNOUNCEMENTS" ANNOUNCEMENT_ID="$ANNOUNCEMENT_ID" node -e "const d=JSON.parse(process.env.ANNOUNCEMENTS_JSON);const a=d.announcements.find(x=>x.id===process.env.ANNOUNCEMENT_ID);if(!a)process.exit(1);process.stdout.write(a.row_version)")"
+curl -fsS -X PATCH http://127.0.0.1:8080/api/v1/admin/announcements/"$ANNOUNCEMENT_ID" -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" -H 'content-type: application/json' --data "{\"status\":\"approved\",\"row_version\":\"$ANNOUNCEMENT_ROW_VERSION\"}" >/dev/null
+docker compose exec -T db psql -U wayline -d wayline -c "UPDATE announcements SET tts_attempts=4,tts_retry_at=NOW()+INTERVAL '1 hour',tts_last_error='synthetic CI failure' WHERE id='$ANNOUNCEMENT_ID';" >/dev/null
+curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/announcements/"$ANNOUNCEMENT_ID"/retry-tts -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}" >/tmp/wayline-tts-retry.json
+ANNOUNCEMENTS="$(curl -fsS http://127.0.0.1:8080/api/v1/admin/announcements -H "authorization: Bearer ${TOKEN}" -H "x-company-id: ${COMPANY_ID}")"
+ANNOUNCEMENTS_JSON="$ANNOUNCEMENTS" ANNOUNCEMENT_ID="$ANNOUNCEMENT_ID" node -e "const d=JSON.parse(process.env.ANNOUNCEMENTS_JSON);const a=d.announcements.find(x=>x.id===process.env.ANNOUNCEMENT_ID);if(!a||a.tts_attempts!==0||a.tts_retry_at!==null||a.tts_last_error!==null||Object.keys(a.audio_files||{}).length)process.exit(1);console.log('Manual TTS retry reset the failed announcement for worker pickup')"
+
+
 
 TRACK="$(curl -fsS -X POST http://127.0.0.1:8080/api/v1/admin/tracks \
   -H "authorization: Bearer ${TOKEN}" \

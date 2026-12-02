@@ -404,7 +404,23 @@ if(req.method==='GET'&&path==='/api/v1/admin/sources'){const r=await pool.query(
  if(req.method==='POST'&&path==='/api/v1/admin/sources'){const d=await bodyJson(req),v=validateFeedUrl(d.feed_url);if(!text(d.name,120)||!v.valid)return fail(res,400,v.reason||'Source name required.');let r;try{r=await pool.query('INSERT INTO information_sources(company_id,name,feed_url,source_type,original_language) VALUES($1,$2,$3,$4,$5) RETURNING *',[companyId,text(d.name,120),v.url,d.source_type==='atom'?'atom':'rss',['tg','ru','en'].includes(d.original_language)?d.original_language:'en']);}catch(error){if(error.code==='23505')return fail(res,409,'This feed is already configured for this company.');throw error;}await audit(user,companyId,'source.created','source',r.rows[0].id);return json(res,201,{source:r.rows[0]});}
  if(req.method==='PATCH'&&pathSourceId){const id=pathSourceId,d=await bodyJson(req);if(typeof d.is_enabled!=='boolean')return fail(res,400,'is_enabled must be a boolean.');const r=await pool.query('UPDATE information_sources SET is_enabled=$1 WHERE id=$2 AND company_id=$3 RETURNING *',[d.is_enabled,id,companyId]);if(!r.rowCount)return fail(res,404,'Source not found.');await audit(user,companyId,'source.updated','source',id);return json(res,200,{source:r.rows[0]});}
  if(req.method==='GET'&&path==='/api/v1/admin/information'){const r=await pool.query('SELECT i.*,i.xmin::text AS row_version,s.name AS source_name FROM information_items i LEFT JOIN information_sources s ON s.id=i.source_id WHERE i.company_id=$1 ORDER BY i.created_at DESC LIMIT 200',[companyId]);return json(res,200,{items:r.rows});}
- if(req.method==='PATCH'&&pathInformationId){
+   if(req.method==='POST'&&pathInformationRetryId){
+   const result=await retryTtsRecord(pool,'info',{id:pathInformationRetryId,companyId,userId:user.id});
+   if(result.status==='not_found')return fail(res,404,'Information item not found.');
+   if(result.status==='in_progress')return fail(res,409,'TTS generation is still active. Wait for its lease to finish before retrying.');
+   if(result.status==='ready')return fail(res,409,'All language audio files are already ready.');
+   if(result.status!=='queued')return fail(res,409,'Only approved information can be retried.');
+   return json(res,202,{ok:true,status:'queued'});
+  }
+  if(req.method==='POST'&&pathAnnouncementRetryId){
+   const result=await retryTtsRecord(pool,'announcement',{id:pathAnnouncementRetryId,companyId,userId:user.id});
+   if(result.status==='not_found')return fail(res,404,'Announcement not found.');
+   if(result.status==='in_progress')return fail(res,409,'TTS generation is still active. Wait for its lease to finish before retrying.');
+   if(result.status==='ready')return fail(res,409,'All language audio files are already ready.');
+   if(result.status!=='queued')return fail(res,409,'Only approved or scheduled announcements can be retried.');
+   return json(res,202,{ok:true,status:'queued'});
+  }
+if(req.method==='PATCH'&&pathInformationId){
   const id=pathInformationId,d=await bodyJson(req),normalized=normalizeInformationTranslations(d);
   if(!normalized.valid)return fail(res,400,normalized.reason);
   Object.assign(d,normalized.values);

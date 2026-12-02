@@ -57,3 +57,10 @@ test('Docker smoke test exercises invitation acceptance, replay protection and r
   assert.match(script, /REVOKED_STATUS/);
   assert.match(script, /Invitation expiry, single-use, revocation and role isolation smoke tests passed/);
 });
+
+test('Docker smoke test exercises operator recovery of a failed announcement TTS job', async () => {
+  const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
+  assert.match(script, /retry-tts/);
+  assert.match(script, /synthetic CI failure/);
+  assert.match(script, /Manual TTS retry reset the failed announcement for worker pickup/);
+});
