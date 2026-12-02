@@ -31,4 +31,6 @@ test('the invitation page is served without exposing the token to third-party re
   assert.match(invite,/cache:'no-store'/);
 });
 
-test('approved TTS failures expose manual retry controls for both record types',()=>{assert.match(dashboard,/retry-info-tts/);assert.match(dashboard,/retry-announcement-tts/);assert.match(dashboard,/ttsRetryQueued/);});
+test('approved TTS failures expose manual retry controls for both record types',()=>{assert.match(dashboard,/retry-info-tts/);assert.match(dashboard,/retry-announcement-tts/);
+  assert.match(dashboard,/canEdit\(\)&&i\.status==='approved'/);
+  assert.match(dashboard,/canEdit\(\)&&\['approved','scheduled'\]/);assert.match(dashboard,/ttsRetryQueued/);});
