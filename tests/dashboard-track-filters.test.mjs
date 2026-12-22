@@ -15,19 +15,20 @@ assert.ok(dictionary.length > 0 && library.length > 0);
 
 const sample = (id, companyId, category, blocked) =>
   ({ id, companyId, category, artist: 'Artist', title: id, blocked });
-function setup(connected = false, language = 'en') {
-  const nodes = new Map(), pending = new Map();
+function setup(connected = false, language = 'en', role = 'editor') {
+  const nodes = new Map(), pending = new Map(), messages = [];
+  let pickerOpens = 0;
   const $ = id => {
-    if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', innerHTML: '', classList: { add(){}, remove(){} } });
+    if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', innerHTML: '', dataset: {}, hidden: true, click(){ pickerOpens++; }, classList: { add(){}, remove(){} } });
     return nodes.get(id);
   };
   $('companySelect').value = 'alpha'; $('categoryFilter').value = 'all';
-  const companies = [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }];
+  const companies = [{ id: 'alpha', name: 'Alpha', role }, { id: 'beta', name: 'Beta', role }];
   const state = { companies, tracks: [] };
   const env = {
     $, state, remote: connected ? { companies } : null, lang: language,
     escape: value => String(value ?? ''), eligible: row => !row.blocked, rights: () => 'reason',
-    updateModeLabels(){}, toast(){}, disconnect(){}, renderSources(){}, canManageMembers: () => false,
+    updateModeLabels(){}, toast(message){ messages.push(message); }, disconnect(){}, renderSources(){}, canManageMembers: () => false,
     api(route) {
       const scope = $('companySelect').value;
       const calls = pending.get(scope) || [];
@@ -37,14 +38,14 @@ function setup(connected = false, language = 'en') {
     },
   };
   const obj = vm.runInNewContext(dictionary + '\n' + oneLine('const tr=') + '\n' +
-    oneLine('const selectedCompany=') + '\n' + oneLine('function setOptions(') + '\n' +
+    oneLine('const selectedCompany=') + '\n' + oneLine('function currentRole(') + '\n' + oneLine('function canEdit(') + '\n' + oneLine('function setOptions(') + '\n' +
     'let remoteRefreshSequence=0,loadedRemoteCompanyId="alpha",analyticsDays=7,trackScopeStatus="loading";\n' +
-    library + '\n' + oneLine('async function refreshRemote(') +
+    library + '\n' + oneLine('async function refreshRemote(') + '\n' + oneLine('async function action(') +
     '\nfunction render(){renderTracks()}\n' +
-    '({renderTracks,refreshRemote,change:typeof changeCompany==="function"?changeCompany:()=>remote?refreshRemote():render(),' +
+    '({renderTracks,refreshRemote,action,change:typeof changeCompany==="function"?changeCompany:()=>remote?refreshRemote():render(),' +
     'clear:typeof clearTrackFilters==="function"?clearTrackFilters:()=>{},labels:dict[lang]})', env);
   return {
-    ...obj, $, state,
+    ...obj, $, state, messages, pickerCount: () => pickerOpens,
     reply(scope, rows) {
       const requests = pending.get(scope); pending.delete(scope);
       for (const item of requests) {
@@ -127,4 +128,45 @@ test('filter reset and empty-state language coverage is complete in Russian and 
     f.renderTracks();
     assert.ok(f.$('trackRows').innerHTML.includes(f.labels.tracksEmpty));
   }
+});
+
+for (const [language, reason] of [
+  ['en', 'Audio uploads are unavailable in demo mode. Connect the API to upload files.'],
+  ['ru', 'В деморежиме загрузка аудио недоступна. Подключите API, чтобы загружать файлы.'],
+  ['tg', 'Дар реҷаи намоишӣ боргузории аудио дастрас нест. Барои боргузорӣ API-ро пайваст кунед.'],
+]) {
+  test('demo disables upload and explains how to enable it (' + language + ')', async () => {
+    const f = setup(false, language);
+    f.state.tracks = [sample('Demo track', 'alpha', 'Jazz', true)];
+    f.renderTracks();
+    assert.match(markup, /id="trackUploadHint"/);
+    assert.equal(f.$('trackUploadHint').textContent, reason);
+    assert.equal(f.$('trackUploadHint').hidden, false);
+    assert.match(f.$('trackRows').innerHTML, /<button[^>]*disabled[^>]*aria-describedby="trackUploadHint"/);
+    assert.match(f.$('trackRows').innerHTML, /data-action="edit-track"/);
+    await f.action({ dataset: { action: 'upload-track-audio', id: 'Demo track' } });
+    assert.equal(f.pickerCount(), 0);
+    assert.deepEqual(f.messages, [reason]);
+  });
+}
+
+test('connected upload opens the existing picker without performing an upload', async () => {
+  const f = setup(true);
+  f.state.tracks = [sample('Connected track', 'alpha', 'Jazz', true)];
+  f.$('trackAudioFile').value = 'previous-file';
+  f.renderTracks();
+  assert.equal(f.$('trackUploadHint').hidden, true);
+  assert.doesNotMatch(f.$('trackRows').innerHTML, /<button[^>]*disabled/);
+  await f.action({ dataset: { action: 'upload-track-audio', id: 'Connected track' } });
+  assert.equal(f.$('trackAudioFile').dataset.trackId, 'Connected track');
+  assert.equal(f.$('trackAudioFile').value, '');
+  assert.equal(f.pickerCount(), 1);
+  assert.deepEqual(f.messages, []);
+});
+
+test('existing viewer action guard still blocks the connected picker', async () => {
+  const f = setup(true, 'en', 'viewer');
+  await f.action({ dataset: { action: 'upload-track-audio', id: 'Viewer fixture' } });
+  assert.equal(f.pickerCount(), 0);
+  assert.deepEqual(f.messages, ['This company account is read-only.']);
 });
