@@ -27,7 +27,7 @@ function setup(connected = false, language = 'en') {
   const env = {
     $, state, remote: connected ? { companies } : null, lang: language,
     escape: value => String(value ?? ''), eligible: row => !row.blocked, rights: () => 'reason',
-    updateModeLabels(){}, toast(){}, disconnect(){}, canManageMembers: () => false,
+    updateModeLabels(){}, toast(){}, disconnect(){}, renderSources(){}, canManageMembers: () => false,
     api(route) {
       const scope = $('companySelect').value;
       const calls = pending.get(scope) || [];
