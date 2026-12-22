@@ -104,11 +104,11 @@ function fixture(managed = false, locale = null) {
     },
     syncMediaSession(){},
     loadAnnouncements(){}, playNextAnnouncement(){}, pauseAnnouncementPlayback(){},
-    renderCards(){}, cancelResponseBody(){},
+    renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
-    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null," +
+    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready'," +
     "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:" + (!managed) + "};\n" +
     stateCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
