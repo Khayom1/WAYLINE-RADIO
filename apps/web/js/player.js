@@ -97,6 +97,27 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function clearReconnect(){
     if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
   }
+  function isTerminalPlaybackError(error,audio){
+    return error?.name==='NotAllowedError'||error?.name==='NotSupportedError'||audio.error?.code===4;
+  }
+  function handlePlaybackFailure(error,attempt,automatic=false){
+    if(attempt!==playbackAttempt||!wantsPlayback)return;
+    const audio=$('radioAudio');
+    const retryable=!isTerminalPlaybackError(error,audio)&&
+      (automatic||error?.name==='AbortError'||error?.name==='NetworkError'||Boolean(audio.error));
+    if(!retryable){playbackAttempt+=1;wantsPlayback=false;clearReconnect();}
+    updatePlayerState();
+    $('playerMessage').textContent=tx('playbackError');
+    $('liveChip').classList.remove('live');
+    if(retryable)scheduleReconnect();
+  }
+  async function retryRadio(){
+    const audio=$('radioAudio');
+    if(!wantsPlayback||!selected||!audio.src)return;
+    const attempt=++playbackAttempt;
+    try{audio.load();await audio.play();}
+    catch(error){handlePlaybackFailure(error,attempt,true);}
+  }
   function scheduleReconnect(){
     const audio=$('radioAudio');
     if(!wantsPlayback||!selected||!audio.src||reconnectTimer!==null)return;
@@ -108,9 +129,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     $('playerMessage').textContent=tx('streamReconnecting');
     reconnectTimer=window.setTimeout(async()=>{
       reconnectTimer=null;
-      if(!wantsPlayback||!selected||!audio.src)return;
-      try{audio.load();await audio.play();}
-      catch{scheduleReconnect();}
+      await retryRadio();
     },delay);
   }
   async function playRadio(){
@@ -126,13 +145,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       void loadAnnouncements();
       void playNextAnnouncement();
     }catch(error){
-      if(attempt!==playbackAttempt)return;
-      const retryable=error?.name==='AbortError'||(Boolean(audio.error)&&audio.error.code!==4&&error?.name!=='NotAllowedError'&&error?.name!=='NotSupportedError');
-      if(!retryable){wantsPlayback=false;clearReconnect();}
-      updatePlayerState();
-      $('playerMessage').textContent=tx('playbackError');
-      $('liveChip').classList.remove('live');
-      if(retryable&&wantsPlayback)scheduleReconnect();
+      handlePlaybackFailure(error,attempt);
     }
   }
   function pauseRadio(){
@@ -150,6 +163,10 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   });
   $('radioAudio').addEventListener('error',()=>{
     pauseAnnouncementPlayback();
+    if(wantsPlayback&&isTerminalPlaybackError(null,$('radioAudio'))){
+      handlePlaybackFailure(null,playbackAttempt);
+      return;
+    }
     updatePlayerState();
     $('playerMessage').textContent=tx('streamError');
     scheduleReconnect();
@@ -180,7 +197,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         $('trackName').textContent=current.name||tx('chooseStation');
         $('trackArtist').textContent=current.description||tx('streamStatus');
         const managed=url.startsWith('/stream/'),audio=$('radioAudio');
-        if(managed&&current.is_live===true&&!wasManagedLive){if(!audio.src)audio.src=url;clearReconnect();audio.load();if(wantsPlayback)audio.play().catch(()=>scheduleReconnect());}
+        if(managed&&current.is_live===true&&!wasManagedLive){if(!audio.src)audio.src=url;clearReconnect();if(wantsPlayback)void retryRadio();else audio.load();}
         if(managed&&current.is_live!==true&&!audio.paused)audio.pause();
         updatePlayerState();
       }
