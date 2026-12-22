@@ -64,8 +64,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const playing=!audio.paused&&!audio.error&&!playbackFailureKey,ready=external||managedLive||wantsPlayback;
     const chipStatus=audio.error&&!playbackFailureKey?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
     $('playButton').disabled=!ready;
-    $('playButton').textContent=playing||wantsPlayback?'Ⅱ':'▶';
-    $('playButton').setAttribute('aria-label',playing||wantsPlayback?tx('pause'):tx('play'));
+    $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
+    $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
     $('playerMessage').textContent=playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedLive));
     $('liveChip').querySelector('span').textContent=chipStatus;
@@ -163,6 +163,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(!selected||!audio.src)return;
     const attempt=++playbackAttempt;
     wantsPlayback=true;playbackFailureKey=null;clearReconnect();reconnectAttempts=0;
+    // The next click cancels playback intent, including while play() is pending.
+    updatePlayerState();
     if(announcementSessionStartedAt===null)announcementSessionStartedAt=Date.now();
     try{
       await audio.play();

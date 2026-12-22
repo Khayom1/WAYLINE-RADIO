@@ -25,7 +25,7 @@ test('managed streams resume after the station returns online when the listener 
 test('listener can cancel automatic reconnect while a managed station is offline', () => {
   assert.match(player, /ready=external\|\|managedLive\|\|wantsPlayback/);
   assert.match(player, /if\(wantsPlayback\)pauseRadio\(\);\s*else void playRadio\(\)/);
-  assert.match(player, /playing\|\|wantsPlayback\?tx\('pause'\):tx\('play'\)/);
+  assert.match(player, /wantsPlayback\?tx\('pause'\):tx\('play'\)/);
 });
 
 test('player pauses retry timers while offline and resumes reconnecting when network returns', () => {
@@ -69,7 +69,7 @@ const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '
 function fixture(managed = false, locale = null) {
   const timers = new Map(), handlers = new Map(), nodes = new Map();
   const playResults = [];
-  let id = 0, attempts = 0;
+  let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0;
   const url = managed ? '/stream/fixture' : 'https://radio.invalid/test';
   const audio = {
     src: url, paused: true, error: null,
@@ -78,7 +78,7 @@ function fixture(managed = false, locale = null) {
     async play(){
       attempts++;
       const result = playResults.shift();
-      if (result) await result(this);
+      if (result) { await result(this); return; }
       this.paused = false;
     },
     addEventListener(name, fn){ handlers.set('audio:' + name, fn); },
@@ -86,9 +86,9 @@ function fixture(managed = false, locale = null) {
   const $ = name => {
     if (name === 'radioAudio') return audio;
     if (!nodes.has(name)) nodes.set(name, {
-      textContent: '',
+      textContent: '', attributes: new Map(),
       classList: { remove(){}, toggle(){} },
-      setAttribute(){}, querySelector(){ return $('chip-text'); },
+      setAttribute(key,value){ this.attributes.set(key,value); }, querySelector(){ return $('chip-text'); },
       addEventListener(event, fn){ handlers.set(name + ':' + event, fn); },
     });
     return nodes.get(name);
@@ -103,7 +103,7 @@ function fixture(managed = false, locale = null) {
       addEventListener(name, fn){ handlers.set('window:' + name, fn); },
     },
     syncMediaSession(){},
-    loadAnnouncements(){}, playNextAnnouncement(){}, pauseAnnouncementPlayback(){},
+    loadAnnouncements(){ announcementLoads++; }, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
     renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
   };
   const exposed = vm.runInNewContext(
@@ -116,6 +116,7 @@ function fixture(managed = false, locale = null) {
     ...exposed, audio, playResults, timers, handlers,
     attempts: () => attempts, message: () => $('playerMessage').textContent,
     chip: () => $('chip-text').textContent,
+    control: () => $('playButton'), pendingEffects: () => [announcementLoads, announcementPlays],
     async retry(){
       assert.equal(timers.size, 1);
       const [key, run] = timers.entries().next().value;
@@ -224,3 +225,40 @@ for (const [lang, blockedPhrase, unsupportedPhrase, networkPhrase] of [
     assert.equal(f.timers.size, 0);
   });
 }
+
+test('Play immediately exposes Pause while audio is pending; second click cancels late success', async () => {
+  const f = fixture(false, 'en');
+  f.updatePlayerState();
+  const click = f.handlers.get('playButton:click');
+  let finish;
+  const deferred = new Promise(resolve => { finish = resolve; });
+  f.playResults.push(() => deferred);
+
+  assert.equal(f.control().attributes.get('aria-label'), i18n.en.play);
+  click();
+  assert.equal(f.attempts(), 1);
+  assert.equal(f.intent(), true);
+  assert.equal(f.audio.paused, true);
+  assert.equal(f.control().textContent, 'Ⅱ');
+  assert.equal(f.control().attributes.get('aria-label'), i18n.en.pause);
+  assert.equal(f.control().attributes.has('aria-pressed'), false); // The action label changes.
+
+  click();
+  assert.equal(f.attempts(), 1);
+  assert.equal(f.intent(), false);
+  assert.equal(f.control().textContent, '▶');
+  assert.equal(f.control().attributes.get('aria-label'), i18n.en.play);
+  finish();
+  await new Promise(setImmediate);
+  assert.deepEqual(f.pendingEffects(), [0, 0]);
+  assert.equal(f.audio.paused, true);
+  assert.equal(f.control().attributes.get('aria-label'), i18n.en.play);
+  assert.equal(f.timers.size, 0);
+
+  click();
+  await new Promise(setImmediate);
+  assert.equal(f.attempts(), 2);
+  assert.equal(f.audio.paused, false);
+  assert.equal(f.control().attributes.get('aria-label'), i18n.en.pause);
+  assert.deepEqual(f.pendingEffects(), [1, 1]);
+});
