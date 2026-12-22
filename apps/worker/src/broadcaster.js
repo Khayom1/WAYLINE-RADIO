@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import { canBroadcastTrack } from '../../api/src/policy.js';
-import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, redactSecret, safeMount, stopChild } from './broadcast-policy.js';
+import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, safeMount, stopChild } from './broadcast-policy.js';
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
 import { createWorkerHeartbeat } from './worker-heartbeat.js';
@@ -70,6 +70,7 @@ async function stopJob(slug, { releaseLock = true } = {}) {
     const stopped = await job.stopPromise;
     if (!stopped) {
       job.stopPromise = null;
+      job.deliberateStop = false;
       throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
     }
     job.progressMonitor?.stop();
@@ -77,6 +78,7 @@ async function stopJob(slug, { releaseLock = true } = {}) {
     if (jobs.get(slug) === job) jobs.delete(slug);
     return true;
   }
+  job.deliberateStop = true;
   job.stopPromise = (async () => {
     const stopped = job.progressStopPromise
       ? await job.progressStopPromise
@@ -91,6 +93,7 @@ async function stopJob(slug, { releaseLock = true } = {}) {
   const stopped = await job.stopPromise;
   if (!stopped) {
     job.stopPromise = null;
+    job.deliberateStop = false;
     throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
   }
   if (releaseLock) await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
@@ -108,14 +111,13 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   ];
   const childEnv = { ...process.env };
   delete childEnv.ICECAST_SOURCE_PASSWORD;
-  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'], env: childEnv });
+  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
   const job = { child, playlist, signature, restartAttempt, startedAt: Date.now(), lastExitAt: 0, nextRestartAt: 0, exitRecorded: false, progressMonitor: null, progressStopPromise: null, progressStalled: false, lastProgress: null, recordExit: null };
   jobs.set(slug, job);
-  let errorText = '';
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', chunk => { errorText = (errorText + chunk).slice(-1500); });
+  let spawned = false;
+  let childError = false;
   const recordExit = () => {
-    if (jobs.get(slug) !== job || job.exitRecorded) return;
+    if (jobs.get(slug) !== job || job.exitRecorded || job.deliberateStop) return false;
     job.exitRecorded = true;
     job.progressMonitor?.stop();
     const exitedAt = Date.now();
@@ -123,6 +125,7 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
     job.lastExitAt = exitedAt;
     job.nextRestartAt = exitedAt + broadcastRestartDelayMs(job.restartAttempt);
     job.child = null;
+    return true;
   };
   job.recordExit = recordExit;
   job.progressMonitor = createFfmpegProgressMonitor({
@@ -154,22 +157,21 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   });
   job.progressMonitor.start();
   const reportExit = (code, signal) => {
-    recordExit();
+    if (!recordExit()) return;
+    const stage = job.progressStalled ? 'stalled' : !spawned && childError ? 'startup' : 'exited';
     console.warn('Broadcast process stopped for', slug, {
-      code,
-      signal,
+      stage,
+      code: Number.isInteger(code) ? code : null,
+      signaled: Boolean(signal),
       restart_attempt: job.restartAttempt,
-      restart_in_ms: Math.max(0, job.nextRestartAt - Date.now()),
-      detail: redactSecret(errorText.trim().slice(-600), SOURCE_PASSWORD)
+      restart_in_ms: Math.max(0, job.nextRestartAt - Date.now())
     });
   };
-  child.once('error', error => {
-    console.error('Broadcaster process error for', slug, error.message);
-  });
+  child.once('spawn', () => { spawned = true; });
+  // An error by itself does not prove the child is gone; wait for exit/close.
+  child.on('error', () => { childError = true; });
   child.once('exit', reportExit);
-  child.once('close', (code, signal) => {
-    if (!job.exitRecorded) reportExit(code, signal);
-  });
+  child.once('close', reportExit);
   console.log('Starting live mount', '/' + slug, 'with', tracks.length, 'rights-cleared tracks');
 }
 
