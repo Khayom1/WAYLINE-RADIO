@@ -4,6 +4,11 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const dashboard = readFileSync(new URL('../apps/web/js/dashboard.js', import.meta.url), 'utf8');
+const oneLine = prefix => dashboard.split('\n').find(line => line.startsWith(prefix)) || '';
+const labels = dashboard.slice(dashboard.indexOf('const dict='), dashboard.indexOf('const base='));
+const dateCheck = oneLine('function validDateOnly(');
+const expiryPrompt = dashboard.includes('function askTrackExpiry(')
+  ? dashboard.slice(dashboard.indexOf('function askTrackExpiry('), dashboard.indexOf('async function addTrack(){')) : '';
 const add = dashboard.slice(dashboard.indexOf('async function addTrack(){'), dashboard.indexOf('async function addSource(){'));
 const edit = dashboard.slice(dashboard.indexOf('async function editTrack(id){'), dashboard.indexOf('async function editAnnouncement(id){'));
 assert.ok(add.length > 0 && edit.length > 0);
@@ -12,22 +17,23 @@ const shared = ['Example title', 'Example artist', '', '', '', 'Example agreemen
 const addAnswers = [...shared, 'NO', 'NO', 'NO', ''];
 const editAnswers = [...shared, '', 'NO', 'NO', 'NO'];
 
-function setup(remote, answers) {
+function setup(remote, answers, lang = "en", failure = null) {
   const original = { id: 'existing', companyId: 'fixture', title: 'Original', artist: 'Original artist',
     composer: '', album: '', category: 'Jazz', licenseType: 'Original agreement', row_version: 1 };
-  const state = { tracks: [{ ...original }] }, writes = [], messages = [];
+  const state = { tracks: [{ ...original }] }, writes = [], messages = [], promptsSeen = [];
   let prompts = 0, saves = 0, refreshes = 0;
-  const instance = vm.runInNewContext(add + '\n' + edit + '\n({addTrack,editTrack})', {
-    state, remote, selectedCompany: () => 'fixture', eligible: () => false,
-    prompt(){
+  const instance = vm.runInNewContext([labels, oneLine('const tr='), dateCheck, expiryPrompt, add, edit, '({addTrack,editTrack})'].join('\n'), {
+    state, remote, lang, selectedCompany: () => 'fixture', eligible: () => false,
+    prompt(label, initial){
+      promptsSeen.push({ label, initial });
       assert.ok(prompts < answers.length, 'no additional prompt was expected');
       return answers[prompts++];
     },
-    async api(path, method, payload){ writes.push({ path, method, payload }); return {}; },
+    async api(path, method, payload){ writes.push({ path, method, payload }); if (failure) throw failure; return {}; },
     async refreshRemote(){ refreshes++; },
     save(){ saves++; }, toast(message){ messages.push(message); },
   });
-  return { ...instance, original, state, writes, messages, counts: () => [prompts, saves, refreshes] };
+  return { ...instance, original, state, writes, messages, promptsSeen, counts: () => [prompts, saves, refreshes] };
 }
 
 for (const remote of [false, true]) {
@@ -80,4 +86,50 @@ test('connected Edit still saves a completed sequence once', async () => {
   assert.equal(ready.writes.length, 1);
   assert.equal(ready.writes[0].method, 'PATCH');
   assert.equal(ready.writes[0].payload.license_expires_at, null);
+});
+
+for (const [language, guidance] of [
+  ['en', 'Saving rights details does not grant permission to broadcast.'],
+  ['ru', 'Сохранение сведений о правах не даёт разрешения на вещание.'],
+  ['tg', 'Сабти маълумоти ҳуқуқӣ иҷозати пахш намедиҳад.'],
+]) {
+  test(language + ' guidance appears before entering broadcast rights (Add and Edit)', async () => {
+    const f = setup(true, [null,null], language);
+    await f.addTrack();
+    await f.editTrack('existing');
+    assert.ok(f.promptsSeen.every(prompt => prompt.label.includes(guidance)));
+    assert.deepEqual(f.writes, []);
+  });
+}
+
+for (const [action, answers, expiryIndex] of [['add', addAnswers, 13], ['edit', editAnswers, 10]]) {
+  test(action + ' replaces only the invalid date and retains other entered metadata', async () => {
+    const attempt = answers.slice();
+    attempt.splice(expiryIndex, 1, '2026-02-30', '2028-02-29');
+    const f = setup(true, attempt);
+    if (action === 'add') await f.addTrack(); else await f.editTrack('existing');
+    assert.equal(f.promptsSeen[expiryIndex+1].initial, '2026-02-30');
+    assert.match(f.promptsSeen[expiryIndex+1].label, /valid date/i);
+    assert.deepEqual(f.counts(),[15,0,1]);
+    assert.equal(f.writes[0].payload.license_expires_at,'2028-02-29');
+    assert.equal(f.writes[0].payload.title, 'Example title');
+    assert.equal(f.writes[0].payload.license_verified, false);
+  });
+}
+
+test('cancel while correcting an invalid expiry does not write or claim rights were saved', async () => {
+  const f = setup(true, [...addAnswers.slice(0,13), '2026-02-30', null]);
+  await f.addTrack();
+  assert.deepEqual(f.counts(),[15,0,0]);
+  assert.deepEqual(f.writes,[]);
+  assert.deepEqual(f.messages,[]);
+});
+
+test('a rejected rights write does not change saved fields or trigger automatic retry', async () => {
+  const fail = Object.assign(new Error('Synthetic rights write rejected'), {status:422});
+  const f = setup(true, editAnswers, 'en', fail);
+  await f.editTrack('existing');
+  assert.equal(f.writes.length,1);
+  assert.deepEqual(f.state.tracks,[f.original]);
+  assert.deepEqual(f.messages,['Synthetic rights write rejected']);
 });
