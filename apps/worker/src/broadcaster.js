@@ -173,6 +173,22 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   console.log('Starting live mount', '/' + slug, 'with', tracks.length, 'rights-cleared tracks');
 }
 
+const BROADCAST_READINESS = {
+  unknown: 'poll unavailable; local stream readiness is unknown',
+  noEligible: 'no tracks passed broadcaster eligibility checks',
+  noMedia: 'eligible metadata found, but no managed audio could be resolved',
+  waiting: 'usable audio found, but no owned broadcast child is active',
+  partial: 'some stations with usable audio have no active owned broadcast child',
+  localChild: 'owned broadcast children active; public mount not verified here'
+};
+let lastReadiness = null;
+
+function publishReadiness(next) {
+  if (lastReadiness === next) return;
+  lastReadiness = next;
+  console.info('Broadcaster readiness:', BROADCAST_READINESS[next]);
+}
+
 async function tick() {
   if (busy || stopping || lockLossPromise) return;
   busy = true;
@@ -180,6 +196,7 @@ async function tick() {
     // A session advisory lock is only valid while its PostgreSQL session lives.
     // Verify the session before trusting any previously started FFmpeg source.
     if (!(await lockManager.verify())) {
+      publishReadiness('unknown');
       if (lockLossPromise) await lockLossPromise;
       return;
     }
@@ -188,9 +205,11 @@ async function tick() {
       'SELECT s.slug AS station_slug, t.* FROM stations s JOIN companies c ON c.id=s.company_id JOIN tracks t ON t.company_id=s.company_id WHERE s.is_active=true AND c.is_active=true AND t.is_active=true AND t.audio_file_path IS NOT NULL ORDER BY s.slug, t.created_at, t.id'
     );
     const grouped = new Map();
+    let hasEligibleMetadata = false;
     for (const track of result.rows) {
       const slug = String(track.station_slug || '');
       if (!safeMount(slug) || !canBroadcastTrack(track).allowed) continue;
+      hasEligibleMetadata = true;
       const audio = await resolveManagedAudioFile(track.audio_file_path, MEDIA_DIR);
       if (!audio) { console.error('Rejected unsafe or unavailable managed audio file for track', track.id); continue; }
       if (!grouped.has(slug)) grouped.set(slug, []);
@@ -243,7 +262,20 @@ async function tick() {
         await lockManager.release(slug).catch(error => console.error('Unable to release inactive broadcaster lock for', slug, error.message));
       }
     }
+    if (!stopping && !lockLossPromise && !lockManager.lost) {
+      let active = 0;
+      for (const slug of grouped.keys()) {
+        const job = jobs.get(slug);
+        if (job && !job.progressStalled && job.child?.exitCode === null &&
+            job.child.signalCode === null && lockManager.has(slug)) active++;
+      }
+      publishReadiness(!hasEligibleMetadata ? 'noEligible'
+        : !grouped.size ? 'noMedia'
+        : !active ? 'waiting'
+        : active < grouped.size ? 'partial' : 'localChild');
+    }
   } catch (error) {
+    publishReadiness('unknown');
     console.error('Broadcaster cycle failed:', error);
   } finally {
     if (lockLossPromise) await lockLossPromise;
