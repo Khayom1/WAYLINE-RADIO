@@ -18,16 +18,21 @@ function fixture(local = []) {
   const begin = source.includes('  function markCatalogUnavailable(')
     ? '  function markCatalogUnavailable(' : '  async function refreshStationStatus(';
   const refresh = slice(begin, '  function autoAnnouncementsEnabled(');
-  const requests = [], nodes = new Map();
+  const requests = [], nodes = new Map(), timers = new Map(), listeners = new Map();
+  const startup = slice('  applyLang();loadStations();window.setInterval(', '\n})();')
+    .replace('applyLang();loadStations();', '');
   const $ = id => {
     if(!nodes.has(id)) nodes.set(id,{textContent:'',innerHTML:''});
     return nodes.get(id);
   };
-  let selections = 0, clears = 0, plays = 0, closedBodies = 0;
+  let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;
   const sandbox = {
     $, AbortSignal, localStations: () => local,
+    document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
+    window: {setInterval(fn,ms){ timers.set(ms,fn); }},
+    loadAnnouncements(){ announcementLoads++; },
     async cancelResponseBody(response) { await response.body.cancel(); },
-    audio: { src:'fixture', paused:true, load(){}, play(){ plays++; }, pause(){} },
+    audio: { src:'fixture', paused:true, load(){}, play(){ plays++; this.paused=false; }, pause(){ this.paused=true; } },
     fetch() { return new Promise((resolve,reject) => requests.push({resolve,reject})); },
     console: {info(){}},
     selection() { selections++; }, clearing() { clears++; },
@@ -41,9 +46,13 @@ function fixture(local = []) {
     'function clearStation(){selected=null;clearing();renderCards();}'
   ].join('\n');
   const fx = vm.runInNewContext(start + wiring + cards + load + refresh +
-    '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected})', sandbox);
+    startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
   return {
-    ...fx, requests,
+    ...fx, requests, audio: sandbox.audio,
+    pollStations: () => timers.get(15000)(),
+    pollAnnouncements: () => timers.get(60000)(),
+    announcementCount: () => announcementLoads,
+    visibility(hidden){ sandbox.document.hidden=hidden; listeners.get('visibilitychange')(); },
     status: () => $('stationCatalogStatus').textContent,
     cards: () => $('stationCards').innerHTML,
     counts: () => [selections, clears, plays, closedBodies],
@@ -114,3 +123,39 @@ test('refresh failure keeps the selected station and its cards; successful remov
   assert.match(f.cards(),/Beta FM/);
   assert.equal(f.counts()[2],0);
 });
+
+for (const playback of ['paused', 'playing']) {
+  test('returning while a deferred station refresh is pending preserves ' + playback + ' state', async () => {
+    const f=fixture();
+    const first=f.loadStations();
+    f.ok(0,[alpha,beta]);
+    await first;
+    const playing=playback==='playing';
+    f.audio.paused=!playing;
+    f.setIntent(playing);
+
+    f.pollStations();
+    assert.equal(f.requests.length,2);
+    f.visibility(true);
+    f.pollStations();
+    f.pollAnnouncements();
+    assert.equal(f.requests.length,2);
+    assert.equal(f.announcementCount(),0);
+
+    f.visibility(false);
+    assert.equal(f.requests.length,2);
+    assert.equal(f.announcementCount(),1);
+    assert.deepEqual(f.counts(),[1,0,0,0]);
+    f.ok(1,[{...alpha,name:'Alpha FM refreshed'},beta]);
+    await new Promise(setImmediate);
+
+    assert.equal(f.selected().slug,'alpha');
+    assert.equal(f.selected().name,'Alpha FM refreshed');
+    assert.equal(f.audio.paused,!playing);
+    assert.deepEqual(f.counts(),[1,0,0,0]);
+    f.pollStations();
+    assert.equal(f.requests.length,3);
+    f.ok(2,[alpha,beta]);
+    await new Promise(setImmediate);
+  });
+}
