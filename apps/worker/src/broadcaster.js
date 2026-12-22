@@ -286,7 +286,8 @@ async function tick() {
 }
 
 let shutdownPromise;
-async function shutdown() {
+let shutdownHandling=false;
+function shutdown() {
   if (shutdownPromise) return shutdownPromise;
   stopping = true;
   clearInterval(timer);
@@ -296,7 +297,12 @@ async function shutdown() {
     // shutdown has already enumerated the active jobs.
     await waitForIdle(() => busy);
     if (lockLossPromise) await lockLossPromise;
-    await Promise.all([...jobs.keys()].map(slug => stopJob(slug)));
+    const stops = await Promise.allSettled([...jobs.keys()].map(slug => stopJob(slug)));
+    if (stops.some(stop => stop.status === 'rejected')) {
+      // Keep the shared lock session and pool open for any unconfirmed child.
+      await heartbeat.stop();
+      throw new Error('One or more broadcast children could not be confirmed stopped.');
+    }
     await lockManager.close().catch(error => console.error('Broadcaster lock shutdown failed:', error.message));
     await heartbeat.stop();
     await pool.end();
@@ -305,6 +311,8 @@ async function shutdown() {
 }
 
 function handleShutdown() {
+  if (shutdownHandling) return;
+  shutdownHandling = true;
   shutdown().then(() => process.exit(0)).catch(error => {
     console.error('Broadcaster shutdown failed:', error);
     process.exit(1);

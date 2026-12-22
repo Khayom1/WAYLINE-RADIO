@@ -76,7 +76,7 @@ test('Docker smoke verifies lock-session loss and broadcaster recovery after Pos
 test('broadcaster requests FFmpeg progress and supervises stalled publishers', () => {
   assert.ok(broadcaster.includes("'-stats_period', String(PROGRESS_STATS_PERIOD_SECONDS)"));
   assert.ok(broadcaster.includes("'-progress', 'pipe:1', '-nostats'"));
-  assert.ok(broadcaster.includes("stdio: ['ignore', 'pipe', 'pipe']"));
+  assert.ok(broadcaster.includes("stdio: ['ignore', 'pipe', 'ignore']"));
   assert.match(broadcaster, /createFfmpegProgressMonitor/);
   assert.match(broadcaster, /progressStalled/);
   assert.match(broadcaster, /requestStalledChildStop/);
@@ -87,7 +87,7 @@ test('broadcaster requests FFmpeg progress and supervises stalled publishers', (
 });
 
 test('a child process error alone does not mark the FFmpeg job exited', () => {
-  const errorStart = broadcaster.indexOf("child.once('error'");
+  const errorStart = broadcaster.indexOf("child.on('error'");
   const exitStart = broadcaster.indexOf("child.once('exit'", errorStart);
   assert.ok(errorStart >= 0 && exitStart > errorStart);
   assert.doesNotMatch(broadcaster.slice(errorStart, exitStart), /recordExit\(\)/);
