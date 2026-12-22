@@ -217,9 +217,20 @@ async function addCompany(){const name=prompt('Company name:');if(!name?.trim())
 async function addTrack(){
  const title=prompt('Track title:');if(!title?.trim())return;
  const artist=prompt('Artist / performer:');if(!artist?.trim())return;
- const composer=prompt('Composer:')||'',album=prompt('Album:')||'',category=prompt('Category:')||'Uncategorized';
- const licenseType=prompt('Exact license type or written agreement:')||'',licenseSource=prompt('Original license/source URL or agreement reference:')||'',licenseProof=prompt('License proof URL (https://...):')||'',rightsHolder=prompt('Rights holder:')||'',audioUrl=prompt('Optional reference URL (not used for live broadcast):')||'';
- const commercial=prompt('Commercial broadcast explicitly permitted? Type YES only if checked:')==='YES',streaming=prompt('Internet streaming explicitly permitted? Type YES only if checked:')==='YES',verified=prompt('Have you inspected the actual rights document? Type VERIFY:')==='VERIFY',expires=prompt('Expiry date YYYY-MM-DD (blank if perpetual):')||'';
+ const composer=prompt('Composer:');if(composer===null)return;
+ const album=prompt('Album:');if(album===null)return;
+ const categoryText=prompt('Category:');if(categoryText===null)return;
+ const category=categoryText||'Uncategorized';
+ const licenseType=prompt('Exact license type or written agreement:');if(licenseType===null)return;
+ const licenseSource=prompt('Original license/source URL or agreement reference:');if(licenseSource===null)return;
+ const licenseProof=prompt('License proof URL (https://...):');if(licenseProof===null)return;
+ const rightsHolder=prompt('Rights holder:');if(rightsHolder===null)return;
+ const audioUrl=prompt('Optional reference URL (not used for live broadcast):');if(audioUrl===null)return;
+ const commercialText=prompt('Commercial broadcast explicitly permitted? Type YES only if checked:');if(commercialText===null)return;
+ const streamingText=prompt('Internet streaming explicitly permitted? Type YES only if checked:');if(streamingText===null)return;
+ const verifiedText=prompt('Have you inspected the actual rights document? Type VERIFY:');if(verifiedText===null)return;
+ const expires=prompt('Expiry date YYYY-MM-DD (blank if perpetual):');if(expires===null)return;
+ const commercial=commercialText==='YES',streaming=streamingText==='YES',verified=verifiedText==='VERIFY';
  const track={title,artist,composer,album,category,licenseType,licenseSource,licenseProof,rightsHolder,audioUrl,commercialAllowed:commercial,streamingAllowed:streaming,licenseVerified:verified,expires};
  if(remote){try{const r=await api('/api/v1/admin/tracks','POST',{title,artist,composer,album,category,license_type:licenseType,license_source:licenseSource,license_proof_url:licenseProof,rights_holder:rightsHolder,audio_url:audioUrl,commercial_allowed:commercial,streaming_allowed:streaming,license_verified:verified,license_expires_at:expires||null});await refreshRemote();toast(r.policy_reason||'Track stored');}catch(e){toast(e.message);}return;}
  state.tracks.unshift({id:'t-'+Date.now(),companyId:selectedCompany(),...track});save();toast(eligible(track)?'Track eligible by entered metadata':'Track saved but blocked until rights are complete');
