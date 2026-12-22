@@ -6,12 +6,13 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   const storageGet=key=>{try{return localStorage.getItem(key);}catch{return null;}};
   const storageSet=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
   const i18n={
-    en:{control:'Control center ↗',tagline:'YOUR ROAD. YOUR RADIO.',headline:'Stay connected wherever you go.',intro:'Choose your company station and listen on the road.',streamNotConfigured:'STREAM NOT CONFIGURED',selectStation:'SELECT YOUR STATION',companyRadio:'Company radio',radioPlayer:'RADIO PLAYER',nowPlaying:'NOW PLAYING',chooseStation:'Choose a station',streamStatus:'A real stream URL is required for audio playback.',noStream:'No stream URL configured',explore:'EXPLORE MUSIC',categories:'Music categories',companyUpdates:'COMPANY UPDATES',latestMessages:'Latest messages',footerNote:'Company radio network',adminLink:'Administration',play:'Play radio',pause:'Pause radio',noStations:'No stations available',streamReady:'STREAM READY',streamConfigured:'STREAM CONFIGURED',streamPlaying:'STREAM PLAYING',streamError:'Stream unavailable. Check the media server.',streamReconnecting:'Connection lost. Reconnecting automatically…',deviceOffline:'Device is offline. Reconnect will resume when online.',playbackError:'The stream could not be played. Check its URL and CORS settings.',streamOffline:'STATION CURRENTLY OFFLINE',autoAnnouncements:'Auto-play announcements',announcementPlaying:'Playing company announcement',listenAudio:'Listen to announcement'},
-    ru:{control:'Панель управления ↗',tagline:'ТВОЯ ДОРОГА. ТВОЁ РАДИО.',headline:'Оставайтесь на связи в пути.',intro:'Выберите радиостанцию своей компании.',streamNotConfigured:'ПОТОК НЕ НАСТРОЕН',selectStation:'ВЫБЕРИТЕ СТАНЦИЮ',companyRadio:'Радио компании',radioPlayer:'РАДИОПЛЕЕР',nowPlaying:'СЕЙЧАС В ЭФИРЕ',chooseStation:'Выберите станцию',streamStatus:'Для воспроизведения нужен реальный URL аудиопотока.',noStream:'URL потока не настроен',explore:'МУЗЫКА',categories:'Музыкальные категории',companyUpdates:'НОВОСТИ КОМПАНИИ',latestMessages:'Последние сообщения',footerNote:'Корпоративная радиосеть',adminLink:'Администрирование',play:'Включить радио',pause:'Пауза',noStations:'Станции не найдены',streamReady:'ПОТОК ДОСТУПЕН',streamConfigured:'ПОТОК НАСТРОЕН',streamPlaying:'ПОТОК ВОСПРОИЗВОДИТСЯ',streamError:'Поток недоступен. Проверьте медиасервер.',streamReconnecting:'Соединение потеряно. Повторное подключение…',deviceOffline:'Устройство не в сети. Повторное подключение возобновится после восстановления связи.',playbackError:'Не удалось воспроизвести поток. Проверьте URL и настройки CORS.',streamOffline:'СТАНЦИЯ СЕЙЧАС НЕ В ЭФИРЕ',autoAnnouncements:'Автоматически воспроизводить объявления',announcementPlaying:'В эфире объявление компании',listenAudio:'Прослушать объявление'},
-    tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'ҲОЛО ПАХШ МЕШАВАД',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Пахш дастрас нест. Сервери медиаро санҷед.',streamReconnecting:'Пайваст қатъ шуд. Аз нав пайваст шуда истодааст…',deviceOffline:'Интернет қатъ аст. Пас аз барқарор шудани пайвастшавӣ аз нав мепайвандад.',playbackError:'Пахш иҷро нашуд. URL ва танзимоти CORS-ро санҷед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД',autoAnnouncements:'Эълонҳоро худкор пахш кардан',announcementPlaying:'Эълони ширкат пахш мешавад',listenAudio:'Гӯш кардани эълон'}
+    en:{control:'Control center ↗',tagline:'YOUR ROAD. YOUR RADIO.',headline:'Stay connected wherever you go.',intro:'Choose your company station and listen on the road.',streamNotConfigured:'STREAM NOT CONFIGURED',selectStation:'SELECT YOUR STATION',companyRadio:'Company radio',radioPlayer:'RADIO PLAYER',nowPlaying:'NOW PLAYING',chooseStation:'Choose a station',streamStatus:'A real stream URL is required for audio playback.',noStream:'No stream URL configured',explore:'EXPLORE MUSIC',categories:'Music categories',companyUpdates:'COMPANY UPDATES',latestMessages:'Latest messages',footerNote:'Company radio network',adminLink:'Administration',play:'Play radio',pause:'Pause radio',noStations:'No stations available',streamReady:'STREAM READY',streamConfigured:'STREAM CONFIGURED',streamPlaying:'STREAM PLAYING',streamError:'Can’t play this audio right now. Check your connection and try Play again.',streamReconnecting:'Connection lost. Reconnecting automatically…',deviceOffline:'Device is offline. Reconnect will resume when online.',playbackError:'The audio could not start. Try Play again or choose another station.',playbackBlocked:'Your browser blocked playback. Press Play to try again.',playbackUnsupported:'This browser cannot play this audio format. Choose another station.',streamOffline:'STATION CURRENTLY OFFLINE',autoAnnouncements:'Auto-play announcements',announcementPlaying:'Playing company announcement',listenAudio:'Listen to announcement'},
+    ru:{control:'Панель управления ↗',tagline:'ТВОЯ ДОРОГА. ТВОЁ РАДИО.',headline:'Оставайтесь на связи в пути.',intro:'Выберите радиостанцию своей компании.',streamNotConfigured:'ПОТОК НЕ НАСТРОЕН',selectStation:'ВЫБЕРИТЕ СТАНЦИЮ',companyRadio:'Радио компании',radioPlayer:'РАДИОПЛЕЕР',nowPlaying:'СЕЙЧАС В ЭФИРЕ',chooseStation:'Выберите станцию',streamStatus:'Для воспроизведения нужен реальный URL аудиопотока.',noStream:'URL потока не настроен',explore:'МУЗЫКА',categories:'Музыкальные категории',companyUpdates:'НОВОСТИ КОМПАНИИ',latestMessages:'Последние сообщения',footerNote:'Корпоративная радиосеть',adminLink:'Администрирование',play:'Включить радио',pause:'Пауза',noStations:'Станции не найдены',streamReady:'ПОТОК ДОСТУПЕН',streamConfigured:'ПОТОК НАСТРОЕН',streamPlaying:'ПОТОК ВОСПРОИЗВОДИТСЯ',streamError:'Не удаётся воспроизвести звук. Проверьте подключение и снова нажмите «Воспроизвести».',streamReconnecting:'Соединение потеряно. Повторное подключение…',deviceOffline:'Устройство не в сети. Повторное подключение возобновится после восстановления связи.',playbackError:'Не удалось запустить звук. Нажмите «Воспроизвести» или выберите другую станцию.',playbackBlocked:'Браузер заблокировал звук. Снова нажмите «Воспроизвести».',playbackUnsupported:'Браузер не поддерживает этот аудиоформат. Выберите другую станцию.',streamOffline:'СТАНЦИЯ СЕЙЧАС НЕ В ЭФИРЕ',autoAnnouncements:'Автоматически воспроизводить объявления',announcementPlaying:'В эфире объявление компании',listenAudio:'Прослушать объявление'},
+    tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'ҲОЛО ПАХШ МЕШАВАД',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Садо ҳоло намебарояд. Пайвастро санҷед ва боз «Пахш»-ро занед.',streamReconnecting:'Пайваст қатъ шуд. Аз нав пайваст шуда истодааст…',deviceOffline:'Интернет қатъ аст. Пас аз барқарор шудани пайвастшавӣ аз нав мепайвандад.',playbackError:'Садо оғоз нашуд. Тугмаи «Пахш»-ро бори дигар занед ё радиои дигар интихоб кунед.',playbackBlocked:'Браузер садоро манъ кард. Тугмаи «Пахш»-ро бори дигар занед.',playbackUnsupported:'Ин браузер ин формати садоро намехонад. Радиои дигар интихоб кунед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД',autoAnnouncements:'Эълонҳоро худкор пахш кардан',announcementPlaying:'Эълони ширкат пахш мешавад',listenAudio:'Гӯш кардани эълон'}
   };
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=1;
+  let playbackFailureKey=null;
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
   function stationCountLabel(count){
@@ -40,19 +41,19 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(!selected){syncMediaSession();return;}
     const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
     const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
-    const playing=!audio.paused&&!audio.error,ready=external||managedLive||wantsPlayback;
-    const chipStatus=audio.error?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
+    const playing=!audio.paused&&!audio.error&&!playbackFailureKey,ready=external||managedLive||wantsPlayback;
+    const chipStatus=audio.error&&!playbackFailureKey?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
     $('playButton').disabled=!ready;
     $('playButton').textContent=playing||wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',playing||wantsPlayback?tx('pause'):tx('play'));
-    $('playerMessage').textContent=audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
-    $('liveChip').classList.toggle('live',!audio.error&&(playing||managedLive));
+    $('playerMessage').textContent=playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
+    $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedLive));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
   }
   function setStation(s){
     playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();
-    selected=s;
+    selected=s;playbackFailureKey=null;
     const audio=$('radioAudio');
     audio.pause();audio.removeAttribute('src');audio.load();
     $('stationName').textContent=(s.name||'').toUpperCase();
@@ -76,7 +77,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     }
     renderCards();
   }
-  function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
+  function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();playbackFailureKey=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;
@@ -97,18 +98,20 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function clearReconnect(){
     if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
   }
-  function isTerminalPlaybackError(error,audio){
-    return error?.name==='NotAllowedError'||error?.name==='NotSupportedError'||audio.error?.code===4;
+  function terminalPlaybackMessage(error,audio){
+    if(error?.name==='NotAllowedError')return 'playbackBlocked';
+    if(error?.name==='NotSupportedError'||audio.error?.code===4)return 'playbackUnsupported';
+    return null;
   }
   function handlePlaybackFailure(error,attempt,automatic=false){
     if(attempt!==playbackAttempt||!wantsPlayback)return;
     const audio=$('radioAudio');
-    const retryable=!isTerminalPlaybackError(error,audio)&&
+    const terminalMessage=terminalPlaybackMessage(error,audio);
+    const retryable=!terminalMessage&&
       (automatic||error?.name==='AbortError'||error?.name==='NetworkError'||Boolean(audio.error));
     if(!retryable){playbackAttempt+=1;wantsPlayback=false;clearReconnect();}
+    playbackFailureKey=retryable?null:terminalMessage||'playbackError';
     updatePlayerState();
-    $('playerMessage').textContent=tx('playbackError');
-    $('liveChip').classList.remove('live');
     if(retryable)scheduleReconnect();
   }
   async function retryRadio(){
@@ -136,7 +139,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const audio=$('radioAudio');
     if(!selected||!audio.src)return;
     const attempt=++playbackAttempt;
-    wantsPlayback=true;clearReconnect();reconnectAttempts=0;
+    wantsPlayback=true;playbackFailureKey=null;clearReconnect();reconnectAttempts=0;
     if(announcementSessionStartedAt===null)announcementSessionStartedAt=Date.now();
     try{
       await audio.play();
@@ -163,7 +166,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   });
   $('radioAudio').addEventListener('error',()=>{
     pauseAnnouncementPlayback();
-    if(wantsPlayback&&isTerminalPlaybackError(null,$('radioAudio'))){
+    if(wantsPlayback&&terminalPlaybackMessage(null,$('radioAudio'))){
       handlePlaybackFailure(null,playbackAttempt);
       return;
     }
@@ -172,7 +175,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     scheduleReconnect();
   });
   $('radioAudio').addEventListener('playing',()=>{
-    clearReconnect();reconnectAttempts=0;updatePlayerState();void playNextAnnouncement();
+    clearReconnect();reconnectAttempts=0;playbackFailureKey=null;updatePlayerState();void playNextAnnouncement();
   });
   $('radioAudio').addEventListener('pause',()=>{pauseAnnouncementPlayback();updatePlayerState();});
   window.addEventListener('offline',()=>{clearReconnect();pauseAnnouncementPlayback();if(wantsPlayback)$('playerMessage').textContent=tx('deviceOffline');});

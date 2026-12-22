@@ -61,8 +61,12 @@ const source = player;
 const first = source.indexOf('  function clearReconnect()');
 const last = source.indexOf('  function autoAnnouncementsEnabled()', first);
 assert.ok(first >= 0 && last > first);
+const stateCode = source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
+const dictionaryStart = source.indexOf('  const i18n=');
+const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);
+const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '\ni18n;');
 
-function fixture(managed = false) {
+function fixture(managed = false, locale = null) {
   const timers = new Map(), handlers = new Map(), nodes = new Map();
   const playResults = [];
   let id = 0, attempts = 0;
@@ -83,13 +87,14 @@ function fixture(managed = false) {
     if (name === 'radioAudio') return audio;
     if (!nodes.has(name)) nodes.set(name, {
       textContent: '',
-      classList: { remove(){} },
+      classList: { remove(){}, toggle(){} },
+      setAttribute(){}, querySelector(){ return $('chip-text'); },
       addEventListener(event, fn){ handlers.set(name + ':' + event, fn); },
     });
     return nodes.get(name);
   };
   const sandbox = {
-    $, tx: key => key, navigator: { onLine: true }, AbortSignal,
+    $, tx: key => locale ? (i18n[locale][key] ?? key) : key, navigator: { onLine: true }, AbortSignal,
     current: { slug: 'fixture', streamUrl: url, is_live: true },
     async fetch(){ return { ok: true, async json(){ return { stations: [sandbox.current] }; } }; },
     window: {
@@ -97,19 +102,20 @@ function fixture(managed = false) {
       clearTimeout(timer){ timers.delete(timer); },
       addEventListener(name, fn){ handlers.set('window:' + name, fn); },
     },
-    updatePlayerState(){ $('playerMessage').textContent = 'state'; },
+    syncMediaSession(){},
     loadAnnouncements(){}, playNextAnnouncement(){}, pauseAnnouncementPlayback(){},
     renderCards(){}, cancelResponseBody(){},
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
-    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[]," +
+    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null," +
     "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:" + (!managed) + "};\n" +
-    source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,intent:()=>wantsPlayback})", sandbox
+    stateCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
   return {
     ...exposed, audio, playResults, timers, handlers,
     attempts: () => attempts, message: () => $('playerMessage').textContent,
+    chip: () => $('chip-text').textContent,
     async retry(){
       assert.equal(timers.size, 1);
       const [key, run] = timers.entries().next().value;
@@ -136,7 +142,7 @@ for (const [name, code] of [['NotAllowedError', undefined], ['NotSupportedError'
     assert.equal(f.attempts(), 2);
     assert.equal(f.intent(), false);
     assert.equal(f.timers.size, 0);
-    assert.equal(f.message(), 'playbackError');
+    assert.equal(f.message(), name === 'NotAllowedError' ? 'playbackBlocked' : 'playbackUnsupported');
     f.handlers.get('window:online')();
     assert.equal(f.timers.size, 0);
     assert.equal(f.attempts(), 2);
@@ -192,5 +198,29 @@ test('a rejection from a canceled retry cannot replace the current UI', async ()
   await retrying;
   assert.equal(f.intent(), false);
   assert.equal(f.timers.size, 0);
-  assert.equal(f.message(), 'state');
+  assert.equal(f.message(), 'streamConfigured');
 });
+
+for (const [lang, blockedPhrase, unsupportedPhrase, networkPhrase] of [
+  ['en', 'Press Play', 'Choose another station', 'Reconnecting automatically'],
+  ['ru', 'Снова нажмите', 'Выберите другую станцию', 'Повторное подключение'],
+  ['tg', 'Тугмаи «Пахш»', 'Радиои дигар', 'Аз нав пайваст'],
+]) {
+  test(lang + ' differentiates browser policy, audio format and transient connection issues', async () => {
+    const f = fixture(false, lang);
+    f.playResults.push(reject('NetworkError', 2), reject('NotAllowedError'), reject('NotSupportedError', 4));
+    await f.playRadio();
+    assert.ok(f.message().includes(networkPhrase));
+    f.updatePlayerState();
+    assert.ok(f.message().includes(networkPhrase));
+    await f.retry();
+    assert.ok(f.message().includes(blockedPhrase));
+    assert.equal(f.chip(), i18n[lang].streamConfigured);
+    await f.playRadio();
+    assert.ok(f.message().includes(unsupportedPhrase));
+    f.updatePlayerState();
+    assert.ok(f.message().includes(unsupportedPhrase));
+    assert.equal(f.chip(), i18n[lang].streamConfigured);
+    assert.equal(f.timers.size, 0);
+  });
+}

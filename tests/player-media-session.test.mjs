@@ -21,9 +21,14 @@ test('lock-screen play and pause actions use the same listener controls', () => 
 test('station and audio lifecycle changes keep Media Session state synchronized', () => {
   assert.match(source, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState\(\);selected=null;syncMediaSession\(\)/);
   assert.match(source, /syncMediaSession\(\);\s*\}/);
-  assert.match(source, /addEventListener\('playing',\(\)=>\{\s*clearReconnect\(\);reconnectAttempts=0;updatePlayerState\(\);/);
+  assert.match(source, /addEventListener\('playing',\(\)=>\{\s*clearReconnect\(\);reconnectAttempts=0;playbackFailureKey=null;updatePlayerState\(\);/);
   assert.match(source, /addEventListener\('pause',\(\)=>\{pauseAnnouncementPlayback\(\);updatePlayerState\(\);\}\)/);
-  assert.match(source, /addEventListener\('error',\(\)=>\{\s*pauseAnnouncementPlayback\(\);\s*updatePlayerState\(\)/);
+  const errorHandler = source.slice(source.indexOf("addEventListener('error'"), source.indexOf("addEventListener('playing'"));
+  assert.match(errorHandler, /pauseAnnouncementPlayback\(\);/);
+  assert.match(errorHandler, /handlePlaybackFailure\(null,playbackAttempt\);/);
+  assert.match(errorHandler, /updatePlayerState\(\);/);
+  const failureHandler = source.slice(source.indexOf('function handlePlaybackFailure('), source.indexOf('async function retryRadio('));
+  assert.match(failureHandler, /updatePlayerState\(\);/);
 });
 
 
