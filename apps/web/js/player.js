@@ -23,7 +23,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     catalogDemo:'Радиостансияҳои намоишии захирашуда нишон дода шудаанд. Пахши зинда тасдиқ нашудааст.',catalogStale:'Рӯйхат нав нашуд. Рӯйхати охирини дастрас нишон дода шудааст.'
   });
   const savedLanguage=storageGet('wayline-language');
-  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=1;
+  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null;
   let playbackFailureKey=null,catalogState='loading';
   const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
   function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
@@ -243,9 +243,26 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function clearAnnouncementRetry(){
     if(announcementRetryTimer!==null){window.clearTimeout(announcementRetryTimer);announcementRetryTimer=null;}
   }
+  function duckMusicVolume(music){
+    if(radioVolumeBeforeAnnouncement===null)radioVolumeBeforeAnnouncement=music.volume;
+    music.volume=Math.min(music.volume,0.22);
+  }
   function restoreMusicVolume(){
-    const music=$('radioAudio');
-    if(music)music.volume=radioVolumeBeforeAnnouncement;
+    if(radioVolumeBeforeAnnouncement===null)return;
+    const volume=radioVolumeBeforeAnnouncement;
+    radioVolumeBeforeAnnouncement=null;
+    $('radioAudio').volume=volume;
+  }
+  function announcementPlayIsCurrent(attempt,item,audio){
+    if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item){
+      // A newer announcement attempt can already own the shared audio element.
+      if(radioVolumeBeforeAnnouncement===null)audio.pause();
+      return false;
+    }
+    if(!wantsPlayback||!autoAnnouncementsEnabled()){
+      audio.pause();restoreMusicVolume();return false;
+    }
+    return true;
   }
   function pauseAnnouncementPlayback(){
     announcementPlaybackAttempt+=1;
@@ -300,12 +317,10 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(currentAnnouncement){
       if(!audio.paused)return;
       const item=currentAnnouncement,attempt=++announcementPlaybackAttempt;
-      radioVolumeBeforeAnnouncement=music.volume;music.volume=Math.min(music.volume,0.22);
+      duckMusicVolume(music);
       try{
         await audio.play();
-        if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!wantsPlayback||!autoAnnouncementsEnabled()){
-          audio.pause();restoreMusicVolume();return;
-        }
+        if(!announcementPlayIsCurrent(attempt,item,audio))return;
         $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
       }catch{
         if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);
@@ -324,12 +339,10 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const attempt=++announcementPlaybackAttempt;
     audio.src='/api/v1/public/announcements/'+encodeURIComponent(item.id)+'/audio/'+lang;
     audio.load();
-    radioVolumeBeforeAnnouncement=music.volume;music.volume=Math.min(music.volume,0.22);
+    duckMusicVolume(music);
     try{
       await audio.play();
-      if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!wantsPlayback||!autoAnnouncementsEnabled()){
-        audio.pause();restoreMusicVolume();return;
-      }
+      if(!announcementPlayIsCurrent(attempt,item,audio))return;
       $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
     }catch{
       if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);

@@ -11,13 +11,13 @@ function slice(start, stop) {
   return source.slice(from,to);
 }
 
-function start(store, { denied = false, feed = null } = {}) {
+function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null } = {}) {
   const listeners = new Map();
   const counters = { radio:0, announcement:0 }, playedUrls=[];
-  const radioAudio = { src:'fixture', paused:true, error:null, volume:0.75,
+  const radioAudio = { src:'fixture', paused:true, error:null, volume, muted,
     async play(){ counters.radio++; this.paused=false; }, pause(){ this.paused=true; } };
   const announcementAudio = { paused:true,
-    async play(){ counters.announcement++; playedUrls.push(this.src); this.paused=false; }, pause(){ this.paused=true; }, load(){} };
+    async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
   const nodes = { radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:{}, publicAnnouncements:{classList:{add(){},remove(){}}} };
   const ctx = {
@@ -27,6 +27,7 @@ function start(store, { denied = false, feed = null } = {}) {
       setItem(key,value){ if(denied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
     },
     updatePlayerState(){}, syncMediaSession(){}, clearReconnect(){}, loadAnnouncements(){},
+    window:{setTimeout:()=>1,clearTimeout(){}}, announcementRetryDelayMs:()=>1000,
     Set, AbortSignal, selectAnnouncementCandidates, escape:value=>String(value??''),
     async fetch(path){
       assert.match(path, /company_slug=fixture-company/);
@@ -38,11 +39,11 @@ function start(store, { denied = false, feed = null } = {}) {
     slice('  const storageGet=', '  const i18n='),
     'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectAttempts=0,announcementSessionStartedAt=null;',
     'let selected={slug:"fixture",company_slug:"fixture-company"},lang="en",currentAnnouncement=null,announcementQueue='+
-      (feed ? '[]' : '[{id:"fixture-message",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=0.75;',
+      (feed ? '[]' : '[{id:"fixture-message",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1);/)[1]+';',
     'let announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
     slice('  async function playRadio()', "  if('mediaSession' in navigator)"),
     slice('  function autoAnnouncementsEnabled()', '  function resetAnnouncementState()'),
-    slice('  async function playNextAnnouncement()', '  function completeAnnouncement()'),
+    slice('  function retryAnnouncement(item)', '  function completeAnnouncement()'),
     slice('  function completeAnnouncement()', '  async function loadAnnouncements('),
     feed ? slice('  async function loadAnnouncements()', "  $('announcementAudio').addEventListener('ended'") : '',
     slice("  const announcementAutoPlay=$('announcementAutoPlay');", "  if('serviceWorker'in navigator)"),
@@ -107,4 +108,60 @@ test('duplicate feed IDs play once across enqueue, refresh, and completion while
   await f.loadAnnouncements(); await settle();
   assert.equal(f.playedUrls.length,2);
   assert.equal(f.counters.radio,1);
+});
+
+test('opting out or pausing before any announcement leaves the listener volume alone', async () => {
+  const f=start(new Map(),{volume:0.43,muted:true});
+  f.change(false);
+  assert.equal(f.radioAudio.volume,0.43);
+  await f.playRadio();
+  f.pauseRadio();
+  assert.equal(f.radioAudio.volume,0.43);
+  assert.equal(f.radioAudio.muted,true);
+});
+
+test('completion restores volume once and a later opt out leaves new volume alone', async () => {
+  const f=start(new Map(),{volume:0.61,muted:true});
+  await f.playRadio();
+  await new Promise(setImmediate);
+  assert.equal(f.radioAudio.volume,0.22);
+  f.announcementAudio.pause();
+  f.completeAnnouncement();
+  assert.equal(f.radioAudio.volume,0.61);
+  assert.equal(f.radioAudio.muted,true);
+  f.radioAudio.volume=0.34;
+  f.change(false);
+  assert.equal(f.radioAudio.volume,0.34);
+});
+
+test('announcement Play rejection restores the prior volume even when it is zero', async () => {
+  for(const volume of [0.68,0]){
+    const f=start(new Map(),{volume,muted:true,rejection:true});
+    await f.playRadio();
+    await new Promise(setImmediate);
+    assert.equal(f.counters.announcement,1);
+    assert.equal(f.radioAudio.volume,volume);
+    assert.equal(f.radioAudio.muted,true);
+  }
+});
+
+test('late announcement Play completion cannot pop a resumed volume duck', async () => {
+  const pending=[];
+  const f=start(new Map(),{volume:0.62,pending:()=>new Promise(r=>pending.push(r))});
+  await f.playRadio();
+  await new Promise(setImmediate);
+  assert.equal(pending.length,1);
+  f.change(false);
+  assert.equal(f.radioAudio.volume,0.62);
+  f.change(true);
+  assert.equal(pending.length,2);
+  pending[0]();
+  await new Promise(setImmediate);
+  assert.equal(f.radioAudio.volume,0.22);
+  pending[1]();
+  await new Promise(setImmediate);
+  assert.equal(f.announcementAudio.paused,false);
+  f.announcementAudio.pause();
+  f.completeAnnouncement();
+  assert.equal(f.radioAudio.volume,0.62);
 });
