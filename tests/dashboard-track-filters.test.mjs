@@ -30,7 +30,12 @@ function setup(connected = false, language = 'en', role = 'editor') {
     $, state, remote: connected ? { companies } : null, lang: language,
     escape: value => String(value ?? ''), eligible: row => !row.blocked, rights: () => 'reason',
     updateModeLabels(){}, toast(message){ messages.push(message); }, disconnect(){}, renderSources(){}, canManageMembers: () => false,
-    api(route) {
+    api(route, method = 'GET') {
+      if (method !== 'GET') {
+        const calls = pending.get($('companySelect').value) || [];
+        calls.push({route,method}); pending.set($('companySelect').value,calls);
+        return Promise.reject(new Error('Unexpected synthetic mutation'));
+      }
       const scope = $('companySelect').value;
       const calls = pending.get(scope) || [];
       const result = new Promise((resolve, reject) => { calls.push({ route, resolve, reject }); });
@@ -46,7 +51,7 @@ function setup(connected = false, language = 'en', role = 'editor') {
     '({renderTracks,refreshRemote,action,change:typeof changeCompany==="function"?changeCompany:()=>remote?refreshRemote():render(),' +
     'clear:typeof clearTrackFilters==="function"?clearTrackFilters:()=>{},labels:dict[lang]})', env);
   return {
-    ...obj, $, state, messages, pickerCount: () => pickerOpens,
+    ...obj, $, state, messages, requestsFor: scope => (pending.get(scope)||[]).length, pickerCount: () => pickerOpens,
     reply(scope, rows) {
       const requests = pending.get(scope); pending.delete(scope);
       for (const item of requests) {
@@ -229,3 +234,23 @@ test('the full demo render does not re-enable audio upload disabled by the track
   assert.equal(f.$('companyReadOnlyNotice').hidden,true);
   assert.deepEqual(f.buttons.slice(0,4).map(b=>b.disabled),[false,false,true,false]);
 });
+
+for (const [language, reason] of [
+  ['en','Complete the title and text in Tajik, Russian, and English before approving.'],
+  ['ru','Перед утверждением заполните заголовок и текст на таджикском, русском и английском языках.'],
+  ['tg','Пеш аз тасдиқ сарлавҳа ва матнро ба тоҷикӣ, русӣ ва англисӣ пур кунед.'],
+]) {
+  test('incomplete announcement approval keeps the draft intact in '+language, async () => {
+    for(const connected of [false,true]) {
+      const f=setup(connected,language);
+      const item={id:'synthetic',status:'draft',row_version:'fixture-version',title_tg:'  Салом ',body_tg:'Паём',
+        title_ru:'Заголовок',body_ru:' ',title_en:'Title',body_en:'Message'};
+      f.state.announcements=[item];
+      const before=JSON.stringify(item);
+      await f.action({dataset:{action:'approve-announcement',id:item.id}});
+      assert.deepEqual(f.messages,[reason]);
+      assert.equal(f.requestsFor('alpha'),0);
+      assert.equal(JSON.stringify(item),before);
+    }
+  });
+}
