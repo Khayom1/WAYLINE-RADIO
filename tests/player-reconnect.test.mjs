@@ -62,6 +62,7 @@ const first = source.indexOf('  function clearReconnect()');
 const last = source.indexOf('  function autoAnnouncementsEnabled()', first);
 assert.ok(first >= 0 && last > first);
 const stateCode = source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
+const langCode = source.slice(source.indexOf('  function applyLang()'), source.indexOf('  function clearStation()'));
 const dictionaryStart = source.indexOf('  const i18n=');
 const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);
 const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '\ni18n;');
@@ -70,6 +71,8 @@ function fixture(managed = false, locale = null) {
   const timers = new Map(), handlers = new Map(), nodes = new Map();
   const playResults = [];
   let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0;
+  const saved = new Map();
+  const document = { documentElement:{}, querySelectorAll(){return [];} };
   const url = managed ? '/stream/fixture' : 'https://radio.invalid/test';
   const audio = {
     src: url, paused: true, error: null,
@@ -94,7 +97,7 @@ function fixture(managed = false, locale = null) {
     return nodes.get(name);
   };
   const sandbox = {
-    $, tx: key => locale ? (i18n[locale][key] ?? key) : key, navigator: { onLine: true }, AbortSignal,
+    $, i18n, document, storageSet:(key,value)=>saved.set(key,value), refreshAnnouncementLanguage(){}, navigator: { onLine: true }, AbortSignal,
     current: { slug: 'fixture', streamUrl: url, is_live: true },
     async fetch(){ return { ok: true, async json(){ return { stations: [sandbox.current] }; } }; },
     window: {
@@ -110,10 +113,11 @@ function fixture(managed = false, locale = null) {
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
     "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready'," +
     "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:" + (!managed) + "};\n" +
-    stateCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
+    'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
+    stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
   return {
-    ...exposed, audio, playResults, timers, handlers,
+    ...exposed, audio, playResults, timers, handlers, document, saved,
     attempts: () => attempts, message: () => $('playerMessage').textContent,
     chip: () => $('chip-text').textContent,
     control: () => $('playButton'), pendingEffects: () => [announcementLoads, announcementPlays],
@@ -261,4 +265,28 @@ test('Play immediately exposes Pause while audio is pending; second click cancel
   assert.equal(f.audio.paused, false);
   assert.equal(f.control().attributes.get('aria-label'), i18n.en.pause);
   assert.deepEqual(f.pendingEffects(), [1, 1]);
+});
+
+
+test('changing listener language preserves a terminal error without retrying or starting radio', async () => {
+  const f = fixture(false, 'en');
+  f.playResults.push(reject('NetworkError', 2), reject('NotAllowedError'));
+  await f.playRadio();
+  await f.retry();
+  assert.equal(f.message(),i18n.en.playbackBlocked);
+  assert.equal(f.attempts(),2);
+  const change=f.handlers.get('languageSelect:change');
+  for(const lang of ['tg','ru','en']){
+    const [loads,plays]=f.pendingEffects();
+    change({target:{value:lang}});
+    assert.equal(f.message(),i18n[lang].playbackBlocked);
+    assert.equal(f.control().attributes.get('aria-label'),i18n[lang].play);
+    assert.equal(f.chip(),i18n[lang].streamConfigured);
+    assert.equal(f.document.documentElement.lang,lang);
+    assert.equal(f.saved.get('wayline-language'),lang);
+    assert.equal(f.attempts(),2);
+    assert.equal(f.intent(),false);
+    assert.equal(f.timers.size,0);
+    assert.deepEqual(f.pendingEffects(),[loads+1,plays]);
+  }
 });
