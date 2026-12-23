@@ -445,7 +445,7 @@ async function scheduleAnnouncement(id){
  if(item.scheduled_at){const current=new Date(item.scheduled_at);if(Number.isFinite(current.getTime()))initial=new Date(current.getTime()-current.getTimezoneOffset()*60000).toISOString().slice(0,16);}
  const value=prompt('Local date and time (YYYY-MM-DDTHH:mm):',initial);
  if(value===null)return;
- const match=value.trim().match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/);
+ const match=value.trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
  if(!match){toast('Use YYYY-MM-DDTHH:mm in your local time.');return;}
  const [year,month,day,hour,minute]=match.slice(1).map(Number),date=new Date(year,month-1,day,hour,minute);
  if(year<1000||date.getFullYear()!==year||date.getMonth()!==month-1||date.getDate()!==day||date.getHours()!==hour||date.getMinutes()!==minute){toast('Enter a valid local date and time.');return;}
