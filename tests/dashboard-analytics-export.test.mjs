@@ -9,9 +9,9 @@ const analytics=dashboard.slice(dashboard.indexOf('let analyticsRequestInFlight'
 const stubs=['setOptions','renderOverview','renderCompanies','renderStations','renderTracks','renderSources','renderAnnouncements','renderTeam','renderActivity','updateModeLabels'];
 
 function fixture(){
-  const nodes=new Map(),requests=[],toasts=[],downloads=[],revoked=[];
+  const nodes=new Map(),listeners=new Map(),requests=[],toasts=[],downloads=[],revoked=[];
   const $=id=>{
-    if(!nodes.has(id))nodes.set(id,{textContent:'',value:'all',innerHTML:'',dataset:{},removeAttribute(){},classList:{remove(){}}});
+    if(!nodes.has(id))nodes.set(id,{textContent:'',value:'all',innerHTML:'',dataset:{},addEventListener(event,handler){listeners.set(id+":"+event,handler);},removeAttribute(){},classList:{remove(){}}});
     return nodes.get(id);
   };
   const exportButton=$('analyticsExport');
@@ -26,11 +26,14 @@ function fixture(){
     URL:{createObjectURL(blob){downloads.push({blob});return 'blob:fixture';},revokeObjectURL(url){revoked.push(url);}},
     document:{hidden:false,documentElement:{},querySelectorAll:sel=>sel==='[data-action]'?[exportButton,editButton]:[],
       body:{appendChild(){}},createElement(){return {click(){downloads.at(-1).filename=this.download;},remove(){}};}},
-    api(path,method='GET'){return new Promise(resolve=>requests.push({path,method,resolve}));},
+    api(path,method='GET'){return new Promise((resolve,reject)=>requests.push({path,method,resolve,reject}));},
   };
   for(const name of stubs)env[name]=()=>{};
-  const view=vm.runInNewContext(analytics+'\n'+oneLine('function render(){')+'\n'+oneLine('async function action(')+'\n({refreshAnalytics,render,action})',env);
-  return {env,view,$,exportButton,editButton,requests,toasts,downloads,revoked};
+  env.renderTracks=()=>{};
+  const selectors=dashboard.split('\n').filter(line=>line.includes("analyticsRetry').addEventListener")||line.includes("analyticsRange').addEventListener")||line.includes("analyticsStationFilter').addEventListener")).join('\n');
+  const view=vm.runInNewContext(analytics+'\n'+oneLine('function render(){')+'\n'+oneLine('async function action(')+'\n'+selectors+'\n({refreshAnalytics,render,action})',env);
+  const change=(id,value)=>{$(id).value=value;listeners.get(id+":change")({target:$(id)});};
+  return {env,view,$,exportButton,editButton,requests,toasts,downloads,revoked,change,retry:()=>listeners.get("analyticsRetry:click")()};
 }
 
 test('full dashboard render keeps unavailable export disabled and permits scoped Viewer CSV when data arrives',async()=>{
@@ -48,7 +51,7 @@ test('full dashboard render keeps unavailable export disabled and permits scoped
   const row=(id,name,sessions)=>({id,name,sessions,active_listeners:0,listening_seconds:60,average_session_seconds:30,sessions_24h:1});
   f.requests[0].resolve({stations:[row('a',label,2),row('b','Different station',9)],daily:[{day:'2026-12-23',station_id:'a',station_name:label,sessions:2,listening_seconds:60},{day:'2026-12-23',station_id:'b',station_name:'Different station',sessions:9,listening_seconds:30}]});
   await pending;
-  f.$('analyticsStationFilter').value='a';
+  f.change('analyticsStationFilter','a');
   f.view.render();
   assert.equal(f.exportButton.disabled,false);
   assert.equal(f.editButton.disabled,true);
@@ -68,4 +71,83 @@ test('full dashboard render keeps unavailable export disabled and permits scoped
   await f.view.action(f.exportButton);
   assert.equal(f.downloads.length,1);
   assert.deepEqual(f.requests.map(x=>x.method),['GET']);
+});
+
+
+function stats(a,b){
+  const stations=[];
+  if(a!==null)stations.push({id:'a',name:'Station A',sessions:a,listening_seconds:0});
+  if(b!==null)stations.push({id:'b',name:'Station B',sessions:b,listening_seconds:0});
+  return {stations,daily:stations.map(s=>({station_id:s.id,station_name:s.name,day:'2026-12-23',sessions:s.sessions,listening_seconds:0}))};
+}
+const settle=()=>new Promise(setImmediate);
+
+test('switching periods retains a chosen station and does not widen the CSV',async()=>{
+  const f=fixture(),first=f.view.refreshAnalytics();
+  f.requests[0].resolve(stats(2,9));await first;
+  f.change('analyticsStationFilter','a');
+  f.change('analyticsRange','14');
+  assert.equal(f.exportButton.disabled,true);
+  f.requests[1].resolve(stats(3,7));await settle();
+  assert.equal(f.$('analyticsStationFilter').value,'a');
+  assert.equal(f.$('analyticsSessions').textContent,'3');
+  assert.doesNotMatch(f.$('analyticsDailyRows').innerHTML,/Station B/);
+  await f.view.action(f.exportButton);
+  const csv=await f.downloads[0].blob.text();
+  assert.match(csv,/Station A/); assert.doesNotMatch(csv,/Station B/);
+});
+
+test('missing station requires an explicit new choice instead of exporting all stations',async()=>{
+  const f=fixture(),first=f.view.refreshAnalytics();
+  f.requests[0].resolve(stats(2,9));await first;
+  f.change('analyticsStationFilter','a');
+  f.change('analyticsRange','14');
+  f.requests[1].resolve(stats(null,7));await settle();
+  assert.equal(f.$('analyticsStatus').textContent,'analyticsStationUnavailable');
+  assert.equal(f.exportButton.disabled,true);
+  await f.view.action(f.exportButton);
+  assert.equal(f.downloads.length,0);
+  f.change('analyticsStationFilter','all');
+  assert.equal(f.$('analyticsSessions').textContent,'7');
+  assert.equal(f.exportButton.disabled,false);
+});
+
+test('a stale response cannot reset station intent, but a new company or connection does',async()=>{
+  const f=fixture(),first=f.view.refreshAnalytics();
+  f.requests[0].resolve(stats(2,9));await first;
+  f.change('analyticsStationFilter','a');
+  f.change('analyticsRange','14');f.change('analyticsRange','30');
+  f.requests[1].resolve(stats(null,70));await settle();
+  assert.equal(f.exportButton.disabled,true);
+  f.requests[2].resolve(stats(4,7));await settle();
+  assert.equal(f.$('analyticsStationFilter').value,'a');
+  assert.equal(f.$('analyticsSessions').textContent,'4');
+
+  f.env.company='beta';
+  const pending=f.view.refreshAnalytics();
+  f.requests[3].resolve(stats(2,8));await pending;
+  assert.equal(f.$('analyticsStationFilter').value,'all');
+  assert.equal(f.$('analyticsSessions').textContent,'10');
+
+  f.change('analyticsStationFilter','a');
+  f.env.remote={};
+  const reconnect=f.view.refreshAnalytics();
+  f.requests[4].resolve(stats(1,6));await reconnect;
+  assert.equal(f.$('analyticsStationFilter').value,'all');
+  assert.equal(f.$('analyticsSessions').textContent,'7');
+});
+
+test('a failed new period and successful explicit retry preserve the same selected station',async()=>{
+  const f=fixture(),first=f.view.refreshAnalytics();
+  f.requests[0].resolve(stats(2,9));await first;
+  f.change('analyticsStationFilter','a');
+  f.change('analyticsRange','14');
+  f.requests[1].reject(new Error('synthetic refresh failure'));await settle();
+  assert.equal(f.$('analyticsStatus').textContent,'analyticsFailed');
+  assert.equal(f.exportButton.disabled,true);
+  f.retry();
+  f.requests[2].resolve(stats(5,8));await settle();
+  assert.equal(f.$('analyticsStationFilter').value,'a');
+  assert.equal(f.$('analyticsSessions').textContent,'5');
+  assert.equal(f.exportButton.disabled,false);
 });
