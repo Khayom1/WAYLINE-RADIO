@@ -98,3 +98,15 @@ test('expired or malformed-expiry announcements are never queued for listeners',
   ], { language: 'tg', sessionStartedAt: start, now });
   assert.deepEqual(result.map(value => value.id), ['no-expiry', 'future-expiry']);
 });
+
+test('a repeated ID cannot fill the bounded queue or replace its highest-ranked eligible occurrence', () => {
+  const seenIds = new Set(['seen']);
+  const result = selectAnnouncementCandidates([
+    item('same','2026-12-02T06:01:00Z',{priority:1}),
+    item('same','2026-12-02T06:02:00Z',{priority:5}),
+    item('next','2026-12-02T06:03:00Z'),
+    item('seen','2026-12-02T06:04:00Z',{priority:5}),
+  ], {language:'en',sessionStartedAt:start,now,limit:2,seenIds});
+  assert.deepEqual(result.map(value=>[value.id,value.priority??0]),[['same',5],['next',0]]);
+  assert.deepEqual([...seenIds],['seen']);
+});

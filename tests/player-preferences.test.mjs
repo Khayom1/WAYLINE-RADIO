@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { selectAnnouncementCandidates } from '../apps/web/js/announcement-playout.js';
 
 const source = readFileSync(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
 function slice(start, stop) {
@@ -10,15 +11,15 @@ function slice(start, stop) {
   return source.slice(from,to);
 }
 
-function start(store, { denied = false } = {}) {
+function start(store, { denied = false, feed = null } = {}) {
   const listeners = new Map();
-  const counters = { radio:0, announcement:0 };
+  const counters = { radio:0, announcement:0 }, playedUrls=[];
   const radioAudio = { src:'fixture', paused:true, error:null, volume:0.75,
     async play(){ counters.radio++; this.paused=false; }, pause(){ this.paused=true; } };
   const announcementAudio = { paused:true,
-    async play(){ counters.announcement++; this.paused=false; }, pause(){ this.paused=true; }, load(){} };
+    async play(){ counters.announcement++; playedUrls.push(this.src); this.paused=false; }, pause(){ this.paused=true; }, load(){} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
-  const nodes = { radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{} };
+  const nodes = { radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:{}, publicAnnouncements:{classList:{add(){},remove(){}}} };
   const ctx = {
     $: id=>nodes[id], navigator:{onLine:true}, tx:key=>key,
     localStorage:{
@@ -26,20 +27,29 @@ function start(store, { denied = false } = {}) {
       setItem(key,value){ if(denied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
     },
     updatePlayerState(){}, syncMediaSession(){}, clearReconnect(){}, loadAnnouncements(){},
+    Set, AbortSignal, selectAnnouncementCandidates, escape:value=>String(value??''),
+    async fetch(path){
+      assert.match(path, /company_slug=fixture-company/);
+      return {ok:true,async json(){ return { announcements:feed.items }; }};
+    },
     handlePlaybackFailure(error){ throw error; },
   };
   const setup = [
     slice('  const storageGet=', '  const i18n='),
     'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectAttempts=0,announcementSessionStartedAt=null;',
-    'let selected={slug:"fixture"},lang="en",currentAnnouncement=null,announcementQueue=[{id:"fixture-message",retryAt:0}],announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=0.75;',
+    'let selected={slug:"fixture",company_slug:"fixture-company"},lang="en",currentAnnouncement=null,announcementQueue='+
+      (feed ? '[]' : '[{id:"fixture-message",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=0.75;',
+    'let announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
     slice('  async function playRadio()', "  if('mediaSession' in navigator)"),
     slice('  function autoAnnouncementsEnabled()', '  function resetAnnouncementState()'),
     slice('  async function playNextAnnouncement()', '  function completeAnnouncement()'),
+    slice('  function completeAnnouncement()', '  async function loadAnnouncements('),
+    feed ? slice('  async function loadAnnouncements()', "  $('announcementAudio').addEventListener('ended'") : '',
     slice("  const announcementAutoPlay=$('announcementAutoPlay');", "  if('serviceWorker'in navigator)"),
-    '({playRadio,playNextAnnouncement,pauseRadio})',
+    '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement})',
   ].join('\n');
   const controls = vm.runInNewContext(setup,ctx);
-  return { ...controls, checkbox, counters, radioAudio, announcementAudio,
+  return { ...controls, checkbox, counters, radioAudio, announcementAudio, playedUrls,
     change(checked){ checkbox.checked=checked; listeners.get('change')(); },
   };
 }
@@ -74,4 +84,27 @@ test('denied storage writes do not prevent an in-session opt-out or manual liste
   f.pauseRadio();
   assert.equal(f.radioAudio.paused,true);
   assert.equal(f.announcementAudio.paused,true);
+});
+
+test('duplicate feed IDs play once across enqueue, refresh, and completion while opt-out still applies', async () => {
+  const item=(id,priority=0)=>({id,priority,created_at:new Date().toISOString(),audio_languages:['en']});
+  const feed={items:[item('same',1),item('same',5),item('next')]};
+  const f=start(new Map(),{feed});
+  const settle=()=>new Promise(setImmediate);
+  const finish=async()=>{ f.announcementAudio.pause(); f.completeAnnouncement(); await settle(); };
+  await f.playRadio();
+  await settle();
+  await f.loadAnnouncements(); // Refresh while the first item is still queued/playing.
+  await finish(); await finish();
+  await f.loadAnnouncements(); // Repeated IDs are now marked played.
+  await settle();
+  assert.deepEqual(f.playedUrls,[
+    '/api/v1/public/announcements/same/audio/en',
+    '/api/v1/public/announcements/next/audio/en',
+  ]);
+  f.change(false);
+  feed.items.push(item('late'));
+  await f.loadAnnouncements(); await settle();
+  assert.equal(f.playedUrls.length,2);
+  assert.equal(f.counters.radio,1);
 });
