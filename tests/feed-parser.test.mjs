@@ -143,3 +143,27 @@ test('literal and entity-encoded CDATA marker lookalikes remain ordinary feed te
   assert.equal(item.title, marker);
   assert.equal(item.description, marker + ' real cdata');
 });
+
+test('ordinary HTML roots are rejected even if the page includes feed-like elements', () => {
+  const pages = [
+    '<!DOCTYPE html><html><body><item><title>Not a feed item</title></item></body></html>',
+    '<?xml version="1.0"?><!-- proxy --><HTML lang="en"><body>Maintenance</body></HTML>',
+    '<!DOCTYPE html><head><title>Offline</title></head><body>Maintenance</body>',
+    '<body>Maintenance</body>'
+  ];
+  for (const xml of pages) {
+    assert.throws(() => parseFeed(xml), /HTML page instead of an RSS or Atom feed/);
+  }
+});
+
+test('HTML-like text in legitimate feed metadata does not reject RSS, Atom or RDF items', () => {
+  const rss = '<?xml version="1.0"?><!-- <html> is not a root -->' +
+    '<rss><channel><item><guid>rss</guid><title>RSS update</title><description><![CDATA[<html><body>Body</body></html>]]></description></item></channel></rss>';
+  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>atom</id><title>Atom update</title>' +
+    '<content type="html">&lt;html&gt;Body&lt;/html&gt;</content></entry></feed>';
+  const rdf = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">' +
+    '<item><title>RDF update</title><link>https://feed.example.invalid/rdf</link></item></rdf:RDF>';
+  assert.equal(parseFeed(rss)[0].id, 'rss');
+  assert.equal(parseFeed(atom)[0].id, 'atom');
+  assert.equal(parseFeed(rdf)[0].title, 'RDF update');
+});

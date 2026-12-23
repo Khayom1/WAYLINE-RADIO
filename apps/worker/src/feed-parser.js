@@ -148,6 +148,11 @@ function feedLink(item, maskedItem = maskXmlSpecialSections(item)) {
 
 function collectFeedBlocks(source, limit) {
   const masked = maskXmlSpecialSections(source);
+  // A publisher or proxy may return a maintenance page with HTTP 200.
+  // Recognize obvious HTML document roots, not HTML inside feed content.
+  if (/^\s*<(?:html|head|body)(?=[\s/>])/i.test(masked)) {
+    throw new Error('The feed response contained an HTML page instead of an RSS or Atom feed.');
+  }
   const expression = /<(item|entry)(?=\s|>)(?:\s+(?:[^"'<>]|"[^"]*"|'[^']*')*)?>([\s\S]*?)<\/\1\s*>/gi;
   const blocks = [];
   let match;

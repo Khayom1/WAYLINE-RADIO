@@ -85,14 +85,18 @@ test('a valid collected RSS item is staged for review and is not sent to enabled
   assert.deepEqual(messages,[]);
 });
 
-test('a plain-text or blank feed response records a failure; a valid empty feed clears it without changing prior rows', async () => {
+test('plain text, blank and HTML responses record failures; valid empty RSS and Atom clear them without changing prior rows', async () => {
   const src = { id:'fixture-source', company_id:'fixture-company', name:'Test feed',
     original_language:'en',feed_url:'https://feed.example.invalid/empty.xml' };
   const approved = [{ id:'older-item', title:'Previously reviewed item', status:'approved' }];
   const before = structuredClone(approved);
   const failed=[], cleared=[], log=[];
   const responses = ['Publisher temporarily unavailable. Please try again later.', '  \n ',
-    '<?xml version="1.0"?><rss version="2.0"><channel><title>Fixture</title></channel></rss>'];
+    '<!DOCTYPE html><html><head><title>Publisher maintenance detail</title></head><body>Maintenance</body></html>',
+    '  <!-- proxy response --><HTML lang="en"><body>Temporarily unavailable</body></HTML>',
+    '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>Maintenance</body></html>',
+    '<?xml version="1.0"?><rss version="2.0"><channel><title>Fixture</title></channel></rss>',
+    '<!-- <html> is a comment --><feed xmlns="http://www.w3.org/2005/Atom"><title>Empty Atom</title></feed>'];
   const client = {
     async query(sql,params) {
       if (sql.includes('last_error=$1')) {
@@ -125,8 +129,14 @@ test('a plain-text or blank feed response records a failure; a valid empty feed 
     assert.ok(message.length<=500);
     assert.doesNotMatch(message,/Publisher temporarily unavailable/);
   }
-  await collect();
-  assert.equal(log.length,2);
-  assert.deepEqual(cleared,[[src.id]]);
+  for (let index = 0; index < 3; index++) {
+    await collect();
+    assert.deepEqual(failed[2 + index], ['The feed response contained an HTML page instead of an RSS or Atom feed.',src.id]);
+    assert.equal(cleared.length,0);
+    assert.deepEqual(approved,before);
+  }
+  await collect(); await collect();
+  assert.equal(log.length,5);
+  assert.deepEqual(cleared,[[src.id],[src.id]]);
   assert.deepEqual(approved,before);
 });
