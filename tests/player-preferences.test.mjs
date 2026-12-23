@@ -11,22 +11,23 @@ function slice(start, stop) {
   return source.slice(from,to);
 }
 
-function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null } = {}) {
+function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en" } = {}) {
   const listeners = new Map();
   const counters = { radio:0, announcement:0 }, playedUrls=[];
   const radioAudio = { src:'fixture', paused:true, error:null, volume, muted,
     async play(){ counters.radio++; this.paused=false; }, pause(){ this.paused=true; } };
-  const announcementAudio = { paused:true,
-    async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
+  const announcementAudio = { paused:true, ended:false, error:null, currentTime:0,
+    async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pendingUnpaused)this.paused=false; if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
-  const nodes = { radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:{}, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const chip = {};
+  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:{}, publicAnnouncements:{classList:{add(){},remove(){}}} };
   const ctx = {
-    $: id=>nodes[id], navigator:{onLine:true}, tx:key=>key,
+    $: id=>nodes[id], navigator:{onLine:true,mediaSession:{}}, tx:key=>key, MediaMetadata:class { constructor(data){ Object.assign(this,data); } },
     localStorage:{
       getItem:key=>store.get(key)??null,
       setItem(key,value){ if(denied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
     },
-    updatePlayerState(){}, syncMediaSession(){}, clearReconnect(){}, loadAnnouncements(){},
+    clearReconnect(){}, loadAnnouncements(){},
     window:{setTimeout:()=>1,clearTimeout(){}}, announcementRetryDelayMs:()=>1000,
     Set, AbortSignal, selectAnnouncementCandidates, escape:value=>String(value??''),
     async fetch(path){
@@ -37,20 +38,22 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
   };
   const setup = [
     slice('  const storageGet=', '  const i18n='),
-    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectAttempts=0,announcementSessionStartedAt=null;',
-    'let selected={slug:"fixture",company_slug:"fixture-company"},lang="en",currentAnnouncement=null,announcementQueue='+
-      (feed ? '[]' : '[{id:"fixture-message",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1);/)[1]+';',
+    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null;',
+    'let selected={slug:"fixture",name:"Fixture Radio",streamUrl:"https://radio.invalid/stream",company_slug:"fixture-company"},lang='+JSON.stringify(lang)+',currentAnnouncement=null,announcementQueue='+
+      (feed ? '[]' : '[{id:"fixture-message",title_en:"Fixture announcement",title_tg:"Эълони намунавӣ",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1);/)[1]+';',
     'let announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
+    slice('  async function cancelResponseBody(', '  function setStation(s)'),
     slice('  async function playRadio()', "  if('mediaSession' in navigator)"),
     slice('  function autoAnnouncementsEnabled()', '  function resetAnnouncementState()'),
     slice('  function retryAnnouncement(item)', '  function completeAnnouncement()'),
     slice('  function completeAnnouncement()', '  async function loadAnnouncements('),
     feed ? slice('  async function loadAnnouncements()', "  $('announcementAudio').addEventListener('ended'") : '',
     slice("  const announcementAutoPlay=$('announcementAutoPlay');", "  if('serviceWorker'in navigator)"),
-    '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement})',
+    '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement,updatePlayerState,retryCurrent:()=>retryAnnouncement(currentAnnouncement)})',
   ].join('\n');
   const controls = vm.runInNewContext(setup,ctx);
   return { ...controls, checkbox, counters, radioAudio, announcementAudio, playedUrls,
+    view:()=>({message:nodes.playerMessage.textContent, title:ctx.navigator.mediaSession.metadata?.title, state:ctx.navigator.mediaSession.playbackState}),
     change(checked){ checkbox.checked=checked; listeners.get('change')(); },
   };
 }
@@ -164,4 +167,56 @@ test('late announcement Play completion cannot pop a resumed volume duck', async
   f.announcementAudio.pause();
   f.completeAnnouncement();
   assert.equal(f.radioAudio.volume,0.62);
+});
+
+
+test('active announcement survives render; opt-out immediately identifies radio and explicit opt-in resumes', async () => {
+  const f=start(new Map(),{volume:0.70,lang:'tg'});
+  await f.playRadio(); await new Promise(setImmediate);
+  const active={message:'announcementPlaying',title:'Эълони намунавӣ',state:'playing'};
+  const radio={message:'streamPlaying',title:'Fixture Radio',state:'playing'};
+  assert.deepEqual(f.view(),active);
+  f.updatePlayerState();
+  assert.deepEqual(f.view(),active);
+  f.announcementAudio.currentTime=15;
+  f.change(false);
+  assert.deepEqual(f.view(),radio);
+  assert.equal(f.announcementAudio.paused,true);
+  assert.equal(f.announcementAudio.currentTime,15);
+  assert.equal(f.radioAudio.volume,0.70);
+  assert.deepEqual(f.counters,{radio:1,announcement:1});
+  f.updatePlayerState();
+  assert.deepEqual(f.view(),radio);
+  f.change(true); await new Promise(setImmediate);
+  assert.deepEqual(f.view(),active);
+  assert.equal(f.announcementAudio.currentTime,15);
+  assert.deepEqual(f.counters,{radio:1,announcement:2});
+  assert.equal(f.radioAudio.volume,0.22);
+  f.retryCurrent();
+  assert.deepEqual(f.view(),radio);
+  assert.equal(f.radioAudio.volume,0.70);
+});
+
+test('pending and invalidated announcement promises never advertise the clip',async()=>{
+  const pending=[];
+  const f=start(new Map(),{volume:0.70,lang:'tg',pendingUnpaused:true,pending:()=>new Promise(r=>pending.push(r))});
+  await f.playRadio(); await new Promise(setImmediate);
+  const radio={message:'streamPlaying',title:'Fixture Radio',state:'playing'};
+  f.updatePlayerState();
+  assert.deepEqual(f.view(),radio);
+  assert.equal(pending.length,1);
+  f.change(false);
+  assert.deepEqual(f.view(),radio);
+  pending[0](); await new Promise(setImmediate);
+  assert.deepEqual(f.view(),radio);
+  assert.equal(f.announcementAudio.paused,true);
+  assert.equal(f.radioAudio.volume,0.70);
+  assert.deepEqual(f.counters,{radio:1,announcement:1});
+});
+
+test('opt-out updates both labels without waiting for periodic render', async()=>{
+  const f=start(new Map(),{lang:'tg'});
+  await f.playRadio(); await new Promise(setImmediate);
+  f.change(false);
+  assert.deepEqual(f.view(),{message:'streamPlaying',title:'Fixture Radio',state:'playing'});
 });

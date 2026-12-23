@@ -105,7 +105,7 @@ function fixture(managed = false, locale = null) {
       clearTimeout(timer){ timers.delete(timer); },
       addEventListener(name, fn){ handlers.set('window:' + name, fn); },
     },
-    syncMediaSession(){},
+    syncMediaSession(){}, activeAnnouncement(){return null;},
     loadAnnouncements(){ announcementLoads++; }, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
     renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
   };

@@ -47,12 +47,19 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function cancelResponseBody(response){try{await response?.body?.cancel();}catch{}}
+  function activeAnnouncement(){
+    const audio=$('announcementAudio'),music=$('radioAudio');
+    return selected&&wantsPlayback&&autoAnnouncementsEnabled()&&navigator.onLine&&
+      !music.paused&&!music.error&&!playbackFailureKey&&reconnectTimer===null&&
+      currentAnnouncement?.confirmedAttempt===announcementPlaybackAttempt&&
+      !audio.paused&&!audio.ended&&!audio.error?currentAnnouncement:null;
+  }
   function syncMediaSession(){
     if(!('mediaSession' in navigator))return;
-    const session=navigator.mediaSession,audio=$('radioAudio');
+    const session=navigator.mediaSession,audio=$('radioAudio'),announcement=activeAnnouncement();
     try{
       session.metadata=selected&&typeof MediaMetadata==='function'
-        ?new MediaMetadata({title:currentAnnouncement?(currentAnnouncement['title_'+lang]||currentAnnouncement.title_en||currentAnnouncement.title_ru||currentAnnouncement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:currentAnnouncement?(selected.companyName||selected.company_name||'WAYLINE RADIO'):(selected.companyName||selected.company_name||'WAYLINE RADIO'),album:currentAnnouncement?'WAYLINE RADIO · Announcement':'WAYLINE RADIO'})
+        ?new MediaMetadata({title:announcement?(announcement['title_'+lang]||announcement.title_en||announcement.title_ru||announcement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:selected.companyName||selected.company_name||'WAYLINE RADIO',album:announcement?'WAYLINE RADIO · Announcement':'WAYLINE RADIO'})
         :null;
       session.playbackState=!selected||audio.error?'none':audio.paused?'paused':'playing';
     }catch{}
@@ -66,7 +73,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     $('playButton').disabled=!ready;
     $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
-    $('playerMessage').textContent=playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
+    $('playerMessage').textContent=playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedLive));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
@@ -203,7 +210,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     clearReconnect();reconnectAttempts=0;playbackFailureKey=null;updatePlayerState();void playNextAnnouncement();
   });
   $('radioAudio').addEventListener('pause',()=>{pauseAnnouncementPlayback();updatePlayerState();});
-  window.addEventListener('offline',()=>{clearReconnect();pauseAnnouncementPlayback();if(wantsPlayback)$('playerMessage').textContent=tx('deviceOffline');});
+  window.addEventListener('offline',()=>{clearReconnect();pauseAnnouncementPlayback();if(wantsPlayback)$('playerMessage').textContent=tx('deviceOffline');syncMediaSession();});
   window.addEventListener('online',()=>{if(wantsPlayback){reconnectAttempts=0;scheduleReconnect();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
   $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);refreshAnnouncementLanguage();applyLang();loadAnnouncements();});
   function markCatalogUnavailable(){
@@ -298,6 +305,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     currentAnnouncement=null;
     const audio=$('announcementAudio');audio.pause();audio.removeAttribute('src');audio.load();
     restoreMusicVolume();
+    updatePlayerState();
     if(item.attempts>5){
       if(announcementQueue[0]?.id===item.id)announcementQueue.shift();
       announcementQueuedIds.delete(item.id);announcementPlayedIds.add(item.id);
@@ -321,7 +329,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       try{
         await audio.play();
         if(!announcementPlayIsCurrent(attempt,item,audio))return;
-        $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
+        item.confirmedAttempt=attempt;updatePlayerState();
       }catch{
         if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);
       }
@@ -343,7 +351,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     try{
       await audio.play();
       if(!announcementPlayIsCurrent(attempt,item,audio))return;
-      $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
+      item.confirmedAttempt=attempt;updatePlayerState();
     }catch{
       if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);
     }
@@ -420,7 +428,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     announcementAutoPlay.addEventListener('change',()=>{
       storageSet('wayline-announcement-autoplay',announcementAutoPlay.checked?'true':'false');
       if(announcementAutoPlay.checked)void playNextAnnouncement();
-      else pauseAnnouncementPlayback();
+      else {pauseAnnouncementPlayback();updatePlayerState();}
     });
   }
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
