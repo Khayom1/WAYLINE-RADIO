@@ -9,6 +9,8 @@ const labels = dashboard.slice(dashboard.indexOf('const dict='), dashboard.index
 const dateCheck = oneLine('function validDateOnly(');
 const expiryPrompt = dashboard.includes('function askTrackExpiry(')
   ? dashboard.slice(dashboard.indexOf('function askTrackExpiry('), dashboard.indexOf('async function addTrack(){')) : '';
+const form = dashboard.includes('let trackFormRevision=0')
+  ? dashboard.slice(dashboard.indexOf('let trackFormRevision=0'), dashboard.indexOf('function askTrackExpiry(')) : '';
 const add = dashboard.slice(dashboard.indexOf('async function addTrack(){'), dashboard.indexOf('async function addSource(){'));
 const edit = dashboard.slice(dashboard.indexOf('async function editTrack(id){'), dashboard.indexOf('async function editAnnouncement(id){'));
 assert.ok(add.length > 0 && edit.length > 0);
@@ -21,9 +23,9 @@ function setup(remote, answers, lang = "en", failure = null) {
   const original = { id: 'existing', companyId: 'fixture', title: 'Original', artist: 'Original artist',
     composer: '', album: '', category: 'Jazz', licenseType: 'Original agreement', row_version: 1 };
   const state = { tracks: [{ ...original }] }, writes = [], messages = [], promptsSeen = [];
-  let prompts = 0, saves = 0, refreshes = 0;
-  const instance = vm.runInNewContext([labels, oneLine('const tr='), dateCheck, expiryPrompt, add, edit, '({addTrack,editTrack})'].join('\n'), {
-    state, remote, lang, selectedCompany: () => 'fixture', eligible: () => false,
+  let prompts = 0, saves = 0, refreshes = 0, company = 'fixture';
+  const instance = vm.runInNewContext([labels, oneLine('const tr='), dateCheck, expiryPrompt, form, add, edit, '({addTrack,editTrack})'].join('\n'), {
+    state, remote, lang, selectedCompany: () => company, eligible: () => false,
     prompt(label, initial){
       promptsSeen.push({ label, initial });
       assert.ok(prompts < answers.length, 'no additional prompt was expected');
@@ -33,7 +35,7 @@ function setup(remote, answers, lang = "en", failure = null) {
     async refreshRemote(){ refreshes++; },
     save(){ saves++; }, toast(message){ messages.push(message); },
   });
-  return { ...instance, original, state, writes, messages, promptsSeen, counts: () => [prompts, saves, refreshes] };
+  return { ...instance, original, state, writes, messages, promptsSeen, setCompany: value => { company=value; }, counts: () => [prompts, saves, refreshes] };
 }
 
 for (const remote of [false, true]) {
@@ -132,4 +134,43 @@ test('a rejected rights write does not change saved fields or trigger automatic 
   assert.equal(f.writes.length,1);
   assert.deepEqual(f.state.tracks,[f.original]);
   assert.deepEqual(f.messages,['Synthetic rights write rejected']);
+});
+
+for (const [action, base] of [['add', addAnswers], ['edit', editAnswers]]) {
+  test(action + ' reopens a validation-rejected draft without reusing VERIFY or resubmitting', async () => {
+    const first=[...base]; first[0]='Unstored title';
+    first[action==='add' ? 12 : 13]='VERIFY';
+    const fail=Object.assign(new Error('Review the values'),{status:422});
+    const f=setup(true,[...first,...first.slice(0,-1),null,null],'en',fail);
+    const open=()=>action==='add' ? f.addTrack() : f.editTrack('existing');
+    await open(); await open();
+    assert.equal(f.promptsSeen[14].initial,'Unstored title');
+    assert.equal(f.promptsSeen[14+(action==='add' ? 12 : 13)].initial,'');
+    assert.deepEqual(f.state.tracks,[f.original]);
+    assert.equal(f.writes.length,1);
+    await open(); // Cancel consumed the rejected values.
+    assert.notEqual(f.promptsSeen.at(-1).initial,'Unstored title');
+    assert.equal(f.writes.length,1);
+  });
+}
+
+test('an uncertain failure or stale row conflict does not stage rejected rights for replay', async () => {
+  for (const status of [409,503,undefined]) {
+    const f=setup(true,[...editAnswers,null],'en',Object.assign(new Error('fixture'),{status}));
+    await f.editTrack('existing'); await f.editTrack('existing');
+    assert.equal(f.promptsSeen[14].initial,'Original');
+    assert.equal(f.writes.length,1);
+  }
+});
+
+test('validation retry defaults cannot cross a company or row-version change', async () => {
+  for (const separated of ['company','version']) {
+    const f=setup(true,[...editAnswers,null],'en',Object.assign(new Error('fixture'),{status:400}));
+    await f.editTrack('existing');
+    if (separated==='company') f.setCompany('other-company');
+    else f.state.tracks[0].row_version=2;
+    await f.editTrack('existing');
+    assert.equal(f.promptsSeen[14].initial,'Original');
+    assert.equal(f.writes.length,1);
+  }
 });

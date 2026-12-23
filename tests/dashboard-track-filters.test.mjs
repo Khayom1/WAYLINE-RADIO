@@ -9,6 +9,7 @@ const oneLine = prefix => source.split('\n').find(line => line.startsWith(prefix
 const dictionary = source.slice(source.indexOf('const dict='), source.indexOf('const base='));
 const library = [
   oneLine('function updateCategoryFilter('), oneLine('function resetTrackFilters('),
+  oneLine('let trackFormRevision='), oneLine('function clearTrackFormDraft('),
   oneLine('function clearTrackFilters('), oneLine('function changeCompany('), oneLine('function renderTracks(')
 ].join('\n');
 assert.ok(dictionary.length > 0 && library.length > 0);
