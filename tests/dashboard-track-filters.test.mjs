@@ -45,7 +45,7 @@ function setup(connected = false, language = 'en', role = 'editor') {
   };
   const obj = vm.runInNewContext(dictionary + '\n' + oneLine('const tr=') + '\n' +
     oneLine('const selectedCompany=') + '\n' + oneLine('function currentRole(') + '\n' + oneLine('function canEdit(') + '\n' + oneLine('function setOptions(') + '\n' +
-    'let remoteRefreshSequence=0,loadedRemoteCompanyId="alpha",analyticsDays=7,trackScopeStatus="loading";\n' +
+    'let remoteRefreshSequence=0,loadedRemoteCompanyId="alpha",activePage="library",trackScopeStatus="loading";\n' +
     library + '\n' + oneLine('async function refreshRemote(') + '\n' + oneLine('async function action(') +
     '\nfunction render(){renderTracks()}\n' +
     '({renderTracks,refreshRemote,action,change:typeof changeCompany==="function"?changeCompany:()=>remote?refreshRemote():render(),' +
