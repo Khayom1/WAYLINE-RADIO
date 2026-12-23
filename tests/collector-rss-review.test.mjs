@@ -84,3 +84,49 @@ test('a valid collected RSS item is staged for review and is not sent to enabled
   assert.deepEqual(claims,[]);
   assert.deepEqual(messages,[]);
 });
+
+test('a plain-text or blank feed response records a failure; a valid empty feed clears it without changing prior rows', async () => {
+  const src = { id:'fixture-source', company_id:'fixture-company', name:'Test feed',
+    original_language:'en',feed_url:'https://feed.example.invalid/empty.xml' };
+  const approved = [{ id:'older-item', title:'Previously reviewed item', status:'approved' }];
+  const before = structuredClone(approved);
+  const failed=[], cleared=[], log=[];
+  const responses = ['Publisher temporarily unavailable. Please try again later.', '  \n ',
+    '<?xml version="1.0"?><rss version="2.0"><channel><title>Fixture</title></channel></rss>'];
+  const client = {
+    async query(sql,params) {
+      if (sql.includes('last_error=$1')) {
+        failed.push(Array.from(params)); return;
+      }
+      if (sql.includes('last_error=NULL')) {
+        cleared.push(Array.from(params)); return;
+      }
+      approved.push({ changedByUnexpectedWrite:sql });
+    },
+  };
+  const collect = vm.runInNewContext([
+    slice('async function fetchFeed(', 'async function synthesize('),
+    slice('async function collectFeeds(', 'let timer,stopPromise;'),
+    'collectFeeds;',
+  ].join('\n'),{
+    stopping:false, maxItems:5, shutdownController:new AbortController(), parseFeed,
+    pool:{ async query(){ return { rows:[{ id:src.id }] }; } },
+    validateFeedUrl(raw){ assert.equal(raw,src.feed_url); return {valid:true,url:raw}; },
+    async downloadPinnedHttps(url){ assert.equal(url,src.feed_url); return Buffer.from(responses.shift()); },
+    async withLockedRow(_pool,_sql,[id],callback){ assert.equal(id,src.id); await callback(client,src); },
+    console:{ log(){}, error(...items){ log.push(items.map(String).join(' ')); } },
+  });
+  await collect(); await collect();
+  assert.equal(failed.length,2);
+  assert.equal(cleared.length,0);
+  for (const [message,id] of failed) {
+    assert.equal(id,src.id);
+    assert.match(message,/did not contain XML/i);
+    assert.ok(message.length<=500);
+    assert.doesNotMatch(message,/Publisher temporarily unavailable/);
+  }
+  await collect();
+  assert.equal(log.length,2);
+  assert.deepEqual(cleared,[[src.id]]);
+  assert.deepEqual(approved,before);
+});
