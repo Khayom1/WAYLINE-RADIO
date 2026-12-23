@@ -356,14 +356,22 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     currentAnnouncement=null;clearAnnouncementRetry();restoreMusicVolume();
     updatePlayerState();void playNextAnnouncement();
   }
+  let announcementListMarkup='',announcementListCompany='';
   async function loadAnnouncements(){
     const requestSequence=++announcementRequestSequence;
     const companySlug=selected?.company_slug||selected?.companySlug||'';
     const companyId=selected?.companyId||selected?.company_id||'';
+    const list=$('messageList'), section=$('publicAnnouncements');
     if(!companySlug){
-      $('publicAnnouncements').classList.add('hidden');
+      announcementListMarkup='';announcementListCompany='';
+      section.classList.add('hidden');
       $('messageList').innerHTML='';
       return;
+    }
+    if(companySlug!==announcementListCompany){
+      if(announcementListMarkup)list.innerHTML='';
+      announcementListMarkup='';announcementListCompany=companySlug;
+      section.classList.add('hidden');
     }
     let announcements=[],apiAvailable=false;
     try{
@@ -393,17 +401,16 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       for(const item of candidates){announcementQueue.push({...item,attempts:0,retryAt:0,retrying:false});announcementQueuedIds.add(item.id);}
       void playNextAnnouncement();
     }
-    if(announcements.length){
-      $('publicAnnouncements').classList.remove('hidden');
-      $('messageList').innerHTML=announcements.slice(0,8).map(a=>{
+    const markup=announcements.slice(0,8).map(a=>{
         const audioLanguages=Array.isArray(a.audio_languages)?a.audio_languages:[];
         const audio=audioLanguages.includes(lang)&&a.id?'<audio controls preload="none" aria-label="'+escape(tx('listenAudio'))+'" src="/api/v1/public/announcements/'+encodeURIComponent(a.id)+'/audio/'+lang+'"></audio>':'';
         return '<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small>'+audio+'</article>';
-      }).join('');
-    }else{
-      $('publicAnnouncements').classList.add('hidden');
-      $('messageList').innerHTML='';
+    }).join('');
+    // An identical refresh must not replace a manually playing audio control.
+    if(markup!==announcementListMarkup){
+      list.innerHTML=markup;announcementListMarkup=markup;
     }
+    section.classList[markup?'remove':'add']('hidden');
   }
   $('announcementAudio').addEventListener('ended',completeAnnouncement);
   $('announcementAudio').addEventListener('error',()=>{if(currentAnnouncement)retryAnnouncement(currentAnnouncement);});
