@@ -171,3 +171,61 @@ test('existing viewer action guard still blocks the connected picker', async () 
   assert.equal(f.pickerCount(), 0);
   assert.deepEqual(f.messages, ['This company account is read-only.']);
 });
+
+function renderWithRoles(language, connected = true) {
+  const nodes = new Map();
+  const $ = id => {
+    if (!nodes.has(id)) nodes.set(id, {value:'',textContent:'',hidden:true,classList:{remove(){}}});
+    return nodes.get(id);
+  };
+  const buttons = ['add-track','edit-track','upload-track-audio','export-analytics','add-company'].map(action=>({
+    dataset:{action},disabled:false,hidden:false,title:'',
+    removeAttribute(name){ if(name==='title')this.title=''; },
+  }));
+  const companies=[{id:'alpha',role:'viewer'},{id:'beta',role:'editor'}];
+  const env = {
+    $,lang:language,remote:connected?{companies}:null,state:{companies},activePage:'library',
+    document:{documentElement:{},querySelectorAll(selector){return selector==='[data-action]'?buttons:[];}},
+    canManageMembers:()=>false, setOptions(){}, renderOverview(){},renderCompanies(){},
+    renderStations(){},renderTracks(){},renderSources(){},renderAnnouncements(){},
+    renderTeam(){},renderActivity(){},renderAnalytics(){},updateModeLabels(){},
+  };
+  const render=vm.runInNewContext([dictionary, oneLine('const tr='),oneLine('const selectedCompany='),
+    oneLine('function currentRole('),oneLine('function canEdit('),oneLine('function canCreateCompany('),
+    oneLine('function render('),'render'].join('\n'),env);
+  return { $,buttons, run(company){$('companySelect').value=company;render();} };
+}
+
+for (const [language, notice, reason] of [
+  ['en','This company account is read-only. You can view data but cannot make changes.','This company account is read-only.'],
+  ['ru','Доступ к этой компании только для чтения. Можно просматривать данные, но нельзя их менять.','Доступ к этой компании только для чтения.'],
+  ['tg','Дастрасӣ ба ин ширкат танҳо барои хондан аст. Маълумотро дидан мумкин аст, аммо тағйир додан не.','Дастрасӣ ба ин ширкат танҳо барои хондан аст.'],
+]) {
+  test('the dashboard explains viewer-only access and keeps export available in '+language, async () => {
+    const f=renderWithRoles(language);
+    f.run('alpha');
+    assert.equal(f.$('companyReadOnlyNotice').hidden,false);
+    assert.equal(f.$('companyReadOnlyNotice').textContent,notice);
+    assert.deepEqual(f.buttons.slice(0,4).map(b=>b.disabled),[true,true,true,false]);
+    assert.equal(f.buttons[0].title,reason);
+    assert.equal(f.buttons[4].hidden,true);
+    const dispatch=setup(true,language,'viewer');
+    for(const action of ['add-track','edit-track','upload-track-audio','delete-track','approve-announcement']) {
+      await dispatch.action({dataset:{action,id:'synthetic'}});
+    }
+    assert.equal(dispatch.pickerCount(),0);
+    assert.deepEqual(dispatch.messages,Array(5).fill(reason));
+    f.run('beta');
+    assert.equal(f.$('companyReadOnlyNotice').hidden,true);
+    assert.deepEqual(f.buttons.slice(0,4).map(b=>b.disabled),[false,false,false,false]);
+    assert.equal(f.buttons[0].title,'');
+    assert.match(markup, /id="companyReadOnlyNotice"[^>]*hidden/);
+  });
+}
+
+test('the full demo render does not re-enable audio upload disabled by the track renderer', () => {
+  const f=renderWithRoles('en',false);
+  f.run('alpha');
+  assert.equal(f.$('companyReadOnlyNotice').hidden,true);
+  assert.deepEqual(f.buttons.slice(0,4).map(b=>b.disabled),[false,false,true,false]);
+});
