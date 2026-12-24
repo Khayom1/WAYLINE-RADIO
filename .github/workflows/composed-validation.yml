@@ -1,0 +1,78 @@
+name: Wayline isolated composition validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/composed-validation.yml"
+      - "scripts/test-listener-postgres.mjs"
+      - "apps/worker/**"
+      - "tests/**"
+      - "database/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wayline-composition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  combined:
+    # Only our own public draft; no setting, deployment or protected-branch change.
+    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'jarvis/r3-worker-readiness' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: wayline_fixture
+          POSTGRES_USER: wayline_fixture
+          POSTGRES_PASSWORD: wayline-fixture-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U wayline_fixture -d wayline_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Compose exactly pinned draft candidates in disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log -1 --format='%H %P %T'
+          test "$(git rev-parse HEAD^1)" = '4e476e23fc7f391c3804bad6f23d4b7ccbd4e6d9'
+          git config user.name "Wayline integration fixture"
+          git config user.email "fixture@example.invalid"
+          for commit in 39ae778e3e7fe6e7f0b2d33ffe3c43d09e83c554 a0c5dbb059de085d30cff2964cc8fbae0bbb60bb 0d05265a8f0e1dcbb1b6e9c532e77bd2d7881d95; do
+            git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
+            git merge --no-ff --no-edit "$commit"
+            git merge-base --is-ancestor "$commit" HEAD
+            git log -1 --format='%H %P %T'
+          done
+          printf 'Exact composition tree: %s\n' "$(git rev-parse HEAD^{tree})"
+      - name: Install declared dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Validate all composed Node unit and policy tests
+        run: |
+          npm run check
+          bash -n scripts/ci-smoke.sh
+          npm test
+      - name: Prove historical upgrade and exact analytics queries with PostgreSQL
+        env:
+          WAYLINE_TEST_POSTGRES: '1'
+          WAYLINE_FIXTURE_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node scripts/test-listener-postgres.mjs
