@@ -12,9 +12,9 @@ test('CI smoke script expands required environment variables in Bash', async () 
 
 test('Docker smoke test verifies API readiness during an Icecast outage and recovery', async () => {
   const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
-  assert.match(script, /docker compose stop icecast/);
+  assert.match(script, /ci_compose stop icecast/);
   assert.match(script, /streaming_ready!==false/);
-  assert.match(script, /docker compose start icecast/);
+  assert.match(script, /ci_compose start icecast/);
   assert.match(script, /Streaming readiness recovered after Icecast restart/);
 });
 
@@ -29,7 +29,7 @@ test('Docker smoke test authenticates and verifies completed listener analytics 
 
 test('Docker smoke test generates synthetic audio in a runner-mounted directory without docker cp', async () => {
   const script = await readFile(new URL('../scripts/ci-smoke.sh', import.meta.url), 'utf8');
-  assert.match(script, /API_IMAGE="\$\(docker compose images -q api\)"/);
+  assert.match(script, /API_IMAGE="\$\(ci_compose images -q api\)"/);
   assert.match(script, /--user "\$\(id -u\):\$\(id -g\)"/);
   assert.match(script, /--volume "\$AUDIO_DIR:\/ci-output"/);
   assert.match(script, /\/ci-output\/wayline-ci-tone\.mp3/);

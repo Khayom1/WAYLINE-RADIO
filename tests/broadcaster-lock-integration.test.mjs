@@ -37,10 +37,10 @@ test('lock-session loss stops all local FFmpeg mounts and shutdown releases advi
 });
 
 test('Docker smoke scales a second broadcaster and verifies it cannot claim the same mount', () => {
-  assert.match(smoke, /docker compose up --scale broadcaster=2 -d broadcaster/);
+  assert.match(smoke, /ci_compose up --scale broadcaster=2 -d broadcaster/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
-  assert.match(smoke, /docker compose ps --status running -q broadcaster/);
-  assert.doesNotMatch(smoke, /docker compose logs --no-color broadcaster 2>&1 \| grep -q/);
+  assert.match(smoke, /ci_compose ps --status running -q broadcaster/);
+  assert.doesNotMatch(smoke, /ci_compose logs --no-color broadcaster 2>&1 \| grep -q/);
 });
 
 test('runbook documents session-affine PostgreSQL requirements for broadcaster replicas', () => {
@@ -64,9 +64,9 @@ test('broadcaster retains mount ownership when an FFmpeg child cannot be confirm
 
 
 test('Docker smoke verifies lock-session loss and broadcaster recovery after PostgreSQL restart', () => {
-  assert.match(smoke, /docker compose stop db/);
+  assert.match(smoke, /ci_compose stop db/);
   assert.match(smoke, /Broadcaster advisory-lock session lost/);
-  assert.match(smoke, /docker compose start db/);
+  assert.match(smoke, /ci_compose start db/);
   assert.match(smoke, /pg_isready/);
   assert.match(smoke, /Starting live mount \/cnu-radio/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
