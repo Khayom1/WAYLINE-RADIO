@@ -14,8 +14,9 @@ function slice(start, stop) {
 function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en" } = {}) {
   const listeners = new Map();
   const counters = { radio:0, announcement:0 }, playedUrls=[];
-  const radioAudio = { src:'fixture', paused:true, error:null, volume, muted,
-    async play(){ counters.radio++; this.paused=false; }, pause(){ this.paused=true; } };
+  const radioAudio = { src:'', paused:true, error:null, volume, muted, readyState:0, ended:false,
+    removeAttribute(name){if(name==='src') this.src='';}, load(){this.error=null;this.readyState=0;},
+    async play(){ counters.radio++; this.paused=false; this.readyState=4; }, pause(){ this.paused=true; } };
   const announcementAudio = { paused:true, ended:false, error:null, currentTime:0,
     async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pendingUnpaused)this.paused=false; if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
@@ -37,8 +38,8 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     handlePlaybackFailure(error){ throw error; },
   };
   const setup = [
-    slice('  const storageGet=', '  const i18n='),
-    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null;',
+    slice('  const storageGet=', '  // Fail closed if the previous network-first service worker'),
+    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null,fulfilledRadioAttempt=null,confirmedRadioAttempt=null;',
     'let selected={slug:"fixture",name:"Fixture Radio",streamUrl:"https://radio.invalid/stream",company_slug:"fixture-company"},lang='+JSON.stringify(lang)+',currentAnnouncement=null,announcementQueue='+
       (feed ? '[]' : '[{id:"fixture-message",title_en:"Fixture announcement",title_tg:"Эълони намунавӣ",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1);/)[1]+';',
     'let announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',

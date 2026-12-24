@@ -21,8 +21,9 @@ test('lock-screen play and pause actions use the same listener controls', () => 
 test('station and audio lifecycle changes keep Media Session state synchronized', () => {
   assert.match(source, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState\(\);selected=null;syncMediaSession\(\)/);
   assert.match(source, /syncMediaSession\(\);\s*\}/);
-  assert.match(source, /addEventListener\('playing',\(\)=>\{\s*clearReconnect\(\);reconnectAttempts=0;playbackFailureKey=null;updatePlayerState\(\);/);
-  assert.match(source, /addEventListener\('pause',\(\)=>\{pauseAnnouncementPlayback\(\);updatePlayerState\(\);\}\)/);
+  assert.match(source, /addEventListener\('playing',\(\)=>\{\s*if\(!confirmRadio\(playbackAttempt\)\)return;\s*clearReconnect\(\);reconnectAttempts=0;playbackFailureKey=null;updatePlayerState\(\);/);
+  assert.match(source, /addEventListener\('pause',\(\)=>\{if\(\$\('radioAudio'\)\.paused\)suspendRadioConfirmation\(\);\}\)/);
+  assert.match(source, /function suspendRadioConfirmation\(\)\{\s*confirmedRadioAttempt=null;pauseAnnouncementPlayback\(\);updatePlayerState\(\);/);
   const errorHandler = source.slice(source.indexOf("addEventListener('error'"), source.indexOf("addEventListener('playing'"));
   assert.match(errorHandler, /pauseAnnouncementPlayback\(\);/);
   assert.match(errorHandler, /handlePlaybackFailure\(null,playbackAttempt\);/);

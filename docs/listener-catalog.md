@@ -37,3 +37,9 @@ does not play or download audio, and asserts zero loopback media requests.
 The job does not establish physical mobile, lock-screen, PWA offline update,
 actual broadcast or external-font layout performance. The regular Node and
 Docker CI gates remain separate.
+
+## Playback and shell safety (development candidate)
+
+The proposed listener no longer attaches a configured media source until an explicit Play action. Preparing, buffering and reconnecting are distinct from confirmed playback; a Pause or station switch resets pending transport. Automatic company announcements require confirmed radio playback. Their end/error callbacks now require a matching current bound source and actual current media evidence; this mitigates stale events but is not proof of the originating event identity. The selected announcement language is preserved explicitly in title and body markup. A mismatched old listener HTML and new JavaScript fails closed with a localized reload message rather than fetching API data or attempting playback.
+
+These behaviors have passed local synthetic DOM/media/timer fixtures. Hosted Chromium acceptance covers the normal catalog, controlled no-body stream cancellation, synthetic multilingual announcement DOM and mismatched shell. The new native checks are pending, not evidence of real speaker audio, a physical Android device, or live broadcast. The matching versioned full app shell, including the independently reviewed administration interface, remains a separate integration gate.

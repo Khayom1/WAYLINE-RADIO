@@ -18,8 +18,20 @@ test('manual pause and station changes cancel pending reconnect attempts', () =>
   assert.match(player, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false/);
 });
 
-test('managed streams resume after the station returns online when the listener requested playback', () => {
-  assert.match(player, /if\(managed&&current\.is_live===true&&!wasManagedLive\)[\s\S]*?if\(wantsPlayback\)void retryRadio\(\)/);
+test('managed streams resume after the station returns online when the listener requested playback', async () => {
+  const f=fixture(true);
+  await f.playRadio();
+  assert.equal(f.attempts(),1);
+  f.current().is_live=false;
+  await f.refreshStationStatus();
+  assert.equal(f.audio.src,'');
+  assert.equal(f.intent(),true);
+  f.current().is_live=true;
+  await f.refreshStationStatus();
+  await new Promise(setImmediate);
+  assert.equal(f.attempts(),2);
+  assert.equal(f.intent(),true);
+  assert.equal(f.audio.paused,false);
 });
 
 test('listener can cancel automatic reconnect while a managed station is offline', () => {
@@ -28,14 +40,27 @@ test('listener can cancel automatic reconnect while a managed station is offline
   assert.match(player, /wantsPlayback\?tx\('pause'\):tx\('play'\)/);
 });
 
-test('player pauses retry timers while offline and resumes reconnecting when network returns', () => {
-  assert.match(player, /if\(!navigator\.onLine\)\{\$\('playerMessage'\)\.textContent=tx\('deviceOffline'\);return;\}/);
-  assert.match(player, /addEventListener\('offline',\(\)=>\{clearReconnect\(\);pauseAnnouncementPlayback\(\);if\(wantsPlayback\)/);
-  assert.match(player, /addEventListener\('online',\(\)=>\{if\(wantsPlayback\)\{reconnectAttempts=0;scheduleReconnect\(\);\}/);
-  assert.match(player, /deviceOffline/);
-  assert.match(player, /addEventListener\('online',\(\)=>\{if\(wantsPlayback\)\{reconnectAttempts=0;scheduleReconnect\(\);\}void refreshStationStatus\(\);void loadAnnouncements\(\);void playNextAnnouncement\(\);\}/);
+test('player pauses retry timers while offline and resumes reconnecting when network returns', async () => {
+  const f=fixture();
+  f.playResults.push(reject('NetworkError',2));
+  await f.playRadio();
+  assert.equal(f.timers.size,1);
+  f.network.onLine=false;
+  f.handlers.get('window:offline')();
+  assert.equal(f.timers.size,0);
+  assert.equal(f.audio.src,'');
+  assert.equal(f.message(),'deviceOffline');
+  f.network.onLine=true;
+  const [loads,plays]=f.pendingEffects();
+  const fetches=f.catalogFetches();
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,1);
+  assert.equal(f.catalogFetches(),fetches+1);
+  assert.deepEqual(f.pendingEffects(),[loads+1,plays+1]);
+  await f.retry();
+  assert.equal(f.attempts(),2);
+  assert.equal(f.audio.paused,false);
 });
-
 
 test('listener reconnect backoff adds equal jitter to avoid synchronized retry bursts', () => {
   assert.match(player, /const baseDelay=Math\.min\(60000,1000\*2\*\*Math\.min\(reconnectAttempts,6\)\)/);
@@ -47,7 +72,7 @@ test('rejected play requests release the pending playback intent when the browse
   assert.ok(player.includes('const attempt=++playbackAttempt'));
   assert.ok(player.includes('if(attempt!==playbackAttempt)return'));
   assert.ok(player.includes("error?.name==='NotAllowedError'"));
-  assert.ok(player.includes('if(!retryable){playbackAttempt+=1;wantsPlayback=false;clearReconnect();}'));
+  assert.ok(player.includes('if(!retryable){playbackAttempt+=1;wantsPlayback=false;clearReconnect();detachRadio();}'));
   assert.ok(player.includes('if(retryable)scheduleReconnect()'));
 });
 
@@ -61,7 +86,7 @@ const source = player;
 const first = source.indexOf('  function clearReconnect()');
 const last = source.indexOf('  function autoAnnouncementsEnabled()', first);
 assert.ok(first >= 0 && last > first);
-const stateCode = source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
+const stateCode = source.slice(source.indexOf('  function playableRadioUrl()'), source.indexOf('  function activeAnnouncement()')) + source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
 const langCode = source.slice(source.indexOf('  function applyLang()'), source.indexOf('  function clearStation()'));
 const dictionaryStart = source.indexOf('  const i18n=');
 const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);
@@ -70,19 +95,20 @@ const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '
 function fixture(managed = false, locale = null) {
   const timers = new Map(), handlers = new Map(), nodes = new Map();
   const playResults = [];
-  let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0;
+  let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0, catalogFetches = 0;
   const saved = new Map();
   const document = { documentElement:{}, querySelectorAll(){return [];} };
   const url = managed ? '/stream/fixture' : 'https://radio.invalid/test';
   const audio = {
-    src: url, paused: true, error: null,
-    load(){ this.error = null; },
+    src: '', paused: true, error: null, readyState: 0, ended: false,
+    removeAttribute(name){ if(name==='src') this.src=''; },
+    load(){ this.error = null; this.readyState=0; },
     pause(){ this.paused = true; },
     async play(){
       attempts++;
       const result = playResults.shift();
       if (result) { await result(this); return; }
-      this.paused = false;
+      this.paused = false; this.readyState=4;
     },
     addEventListener(name, fn){ handlers.set('audio:' + name, fn); },
   };
@@ -99,7 +125,7 @@ function fixture(managed = false, locale = null) {
   const sandbox = {
     $, i18n, document, storageSet:(key,value)=>saved.set(key,value), refreshAnnouncementLanguage(){}, navigator: { onLine: true }, AbortSignal,
     current: { slug: 'fixture', streamUrl: url, is_live: true },
-    async fetch(){ return { ok: true, async json(){ return { stations: [sandbox.current] }; } }; },
+    async fetch(){ catalogFetches++; return { ok: true, async json(){ return { stations: [{...sandbox.current}] }; } }; },
     window: {
       setTimeout(fn){ timers.set(++id, fn); return id; },
       clearTimeout(timer){ timers.delete(timer); },
@@ -111,13 +137,13 @@ function fixture(managed = false, locale = null) {
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
-    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready'," +
-    "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:" + (!managed) + "};\n" +
+    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null," +
+    "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
     'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
     stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
   return {
-    ...exposed, audio, playResults, timers, handlers, document, saved,
+    ...exposed, audio, playResults, timers, handlers, document, saved, current:()=>sandbox.current, network: sandbox.navigator, catalogFetches:()=>catalogFetches,
     attempts: () => attempts, message: () => $('playerMessage').textContent,
     chip: () => $('chip-text').textContent,
     control: () => $('playButton'), pendingEffects: () => [announcementLoads, announcementPlays],
@@ -161,8 +187,11 @@ test('returning live station stops its automatic retry on playback policy failur
   const f = fixture(true);
   f.playResults.push(reject('NetworkError', 2), reject('NotAllowedError'));
   await f.playRadio();
+  f.current().is_live=false;
   await f.refreshStationStatus();
-  await Promise.resolve();
+  f.current().is_live=true;
+  await f.refreshStationStatus();
+  await new Promise(setImmediate);
   assert.equal(f.attempts(), 2);
   assert.equal(f.intent(), false);
   assert.equal(f.timers.size, 0);

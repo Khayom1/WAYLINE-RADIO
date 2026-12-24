@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/listener-browser.yml"
-      - "scripts/listener_browser_acceptance.py"
+      - "scripts/listener*acceptance.py"
+      - "tests/fixtures/radio-legacy-listener.html"
       - "apps/web/index.html"
       - "apps/web/css/style.css"
       - "apps/web/js/player.js"
@@ -23,7 +24,7 @@ jobs:
   chromium-listener:
     if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -35,3 +36,9 @@ jobs:
           google-chrome --version
       - name: Real Chromium with media-free synthetic catalog
         run: python3 scripts/listener_browser_acceptance.py
+      - name: Configured stream cancellation with no media response
+        run: python3 scripts/listener_transport_acceptance.py --root .
+      - name: Announcement language-of-parts with synthetic no-media fixture
+        run: python3 scripts/listener_announcement_acceptance.py .
+      - name: Exact legacy HTML and guarded new player
+        run: python3 scripts/listener_mixed_acceptance.py .
