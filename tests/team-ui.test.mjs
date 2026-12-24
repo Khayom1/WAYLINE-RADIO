@@ -14,8 +14,9 @@ test('team management is exposed only through the company access page and all th
   for(const key of ["team:'Team & access'","team:'Команда и доступ'","team:'Даста ва дастрасӣ'"])assert.ok(dashboard.includes(key),key);
 });
 
-test('invitation links are copied and acceptance page removes token from the address bar',()=>{
-  assert.match(dashboard,/navigator\.clipboard\.writeText\(link\)/);
+test('invitation links are shown for explicit manual copy and acceptance removes token from the address bar',()=>{
+  assert.match(dashboard,/prompt\(tr\('inviteLinkCopyFallback'\),link\)/);
+  assert.doesNotMatch(dashboard,/navigator\.clipboard\.writeText\(link\)/);
   assert.match(dashboard,/\/invite\?token=/);
   assert.match(invite,/history\.replaceState\(null,'',location\.pathname\)/);
   assert.match(invite,/sessionStorage\.setItem\('wayline-invitation-token'/);

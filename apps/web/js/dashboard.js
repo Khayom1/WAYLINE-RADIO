@@ -15,13 +15,39 @@ function loadLocal(){try{const v=JSON.parse(storageGet('localStorage',KEY));retu
 const savedLanguage=storageGet('localStorage','wayline-language');
 let toastTimer=null;
 let state=loadLocal(),lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',activePage='overview',remote=null,remoteRefreshSequence=0,loadedRemoteCompanyId='',analyticsDays=7;
-try{remote=JSON.parse(storageGet('sessionStorage',SESSION))||null;}catch{}
+function validRemoteSession(value){return !!value&&typeof value.token==='string'&&!!value.token&&Array.isArray(value.companies)&&value.companies.length>0&&value.companies.every(c=>c&&typeof c.id==='string'&&!!c.id)&&value.user&&typeof value.user==='object';}
+try{const stored=JSON.parse(storageGet('sessionStorage',SESSION));remote=validRemoteSession(stored)?stored:null;}catch{}
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tr=k=>dict[lang]?.[k]||dict.en[k]||k;
 const selectedCompany=()=> $('companySelect').value||state.companies[0]?.id||'';
-function currentRole(){if(!remote)return 'local_admin';if(remote.user?.role==='platform_admin')return 'platform_admin';return remote.companies?.find(c=>c.id===selectedCompany())?.role||'viewer';}
+function currentRole(){if(!remote)return 'local_admin';if(remote.user?.role==='platform_admin')return 'platform_admin';return remote.companies?.find(c=>c?.id===selectedCompany())?.role||'viewer';}
 function canEdit(){return !remote||currentRole()!=='viewer';}
 function canCreateCompany(){return !remote||remote.user?.role==='platform_admin';}
+function canManageMembers(){const company=selectedCompany();return !!remote&&Array.isArray(remote.companies)&&remote.companies.some(c=>c?.id===company)&&['platform_admin','company_admin'].includes(currentRole());}
+let adminScopeEpoch=0,activeAudit=null,activeInvitation=null,pendingLogin=null,pendingAudioPicker=null;
+// The API still enforces permissions. This fence governs use of async UI results.
+function invalidateAdminScope(){adminScopeEpoch++;pendingAudioPicker=null;}
+function captureRemoteScope(){return remote?{connection:remote,company:selectedCompany(),epoch:adminScopeEpoch,role:currentRole()}:null;}
+function remoteScopeCurrent(ticket){return sameAdminScope(ticket,captureRemoteScope());}
+function platformScopeCurrent(ticket){return ticket?.role==='platform_admin'&&remoteScopeCurrent(ticket);}
+function cancelLogin(){
+ const attempt=pendingLogin;pendingLogin=null;
+ if(attempt){invalidateAdminScope();remoteRefreshSequence++;if(attempt.connection&&remote===attempt.connection)disconnect(false);}
+ $('apiLoginPassword').value='';$('apiLoginDialog').close();
+}
+function accessDenied(){
+ disconnect(false);
+ toast('API access was denied. Reconnect to continue.');
+}
+function captureAdminScope(){
+ if(!canManageMembers())return null;
+ const company=selectedCompany();
+ if(loadedRemoteCompanyId!==company)return null;
+ return {connection:remote,company,epoch:adminScopeEpoch,role:currentRole()};
+}
+function sameAdminScope(a,b){return !!a&&!!b&&a.connection===b.connection&&a.company===b.company&&a.epoch===b.epoch&&a.role===b.role;}
+function adminScopeCurrent(ticket){return sameAdminScope(ticket,captureAdminScope());}
+
 const companyName=id=>state.companies.find(c=>c.id===id)?.name||'—';
 function updateModeLabels(){const mode=$('modeLabel').textContent,connected=remote&&$('modeLabel').classList.contains('connected'),unavailable=remote&&mode==='API UNAVAILABLE';$('sidebarMode').textContent=!remote?tr('localMode'):connected?'CONNECTED API':unavailable?'API UNAVAILABLE':'CONNECTING API';$('sidebarModeDesc').textContent=!remote?tr('localDesc'):connected?'Changes are shared through the server':unavailable?'Server connection could not be reached':'Checking server connection';}
 function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600);}
@@ -31,10 +57,45 @@ function validDateOnly(value){if(typeof value!=='string'||!/^\\d{4}-\\d{2}-\\d{2
 function rights(t){if(!(t.licenseVerified??t.license_verified))return 'License not verified';if(!(t.commercialAllowed??t.commercial_allowed))return 'Commercial permission missing';if(!(t.streamingAllowed??t.streaming_allowed))return 'Streaming permission missing';if(!t.licenseType&&!t.license_type)return 'License type missing';if(!isHttpsUrl(t.licenseProof||t.license_proof_url))return 'Valid HTTPS license proof missing';if(!(t.rightsHolder||t.rights_holder))return 'Rights holder missing';const expiry=t.expires||t.license_expires_at;if(expiry&&(!validDateOnly(expiry)||expiry<new Date().toISOString().slice(0,10)))return 'License expired or invalid expiry date';if(!/^uploads\/[a-f0-9-]{36}\.mp3$/i.test(t.audioFilePath||t.audio_file_path||''))return 'Normalized managed MP3 upload required';return '';}
 const eligible=t=>!rights(t);
 function apiBase(){return (window.WAYLINE_CONFIG?.apiBase||'').replace(/\/$/,'');}
-async function api(path,method='GET',data){if(!remote?.token)throw new Error('Connect to the API first.');const headers={'authorization':'Bearer '+remote.token,'x-company-id':selectedCompany(),'accept':'application/json'};if(data!==undefined)headers['content-type']='application/json';const response=await fetch(apiBase()+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(35000)});const payload=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(payload.error||'API request failed ('+response.status+')');error.status=response.status;throw error;}return payload;}
-async function refreshRemote(){if(!remote)return false;const sequence=++remoteRefreshSequence;$('modeLabel').textContent='CONNECTING API';$('modeLabel').classList.remove('connected');updateModeLabels();try{const companies=(remote.companies||[]).map(c=>({id:c.id,name:c.name,slug:c.slug,default_language:c.default_language,role:c.role}));if(!companies.length)throw new Error('This account has no company access.');setOptions();if(!companies.some(c=>c.id===selectedCompany()))$('companySelect').value=companies[0].id;const requestedCompany=selectedCompany(),requestedDays=analyticsDays;if(loadedRemoteCompanyId!==requestedCompany){loadedRemoteCompanyId='';state.companies=companies;state.stations=[];state.tracks=[];state.sources=[];state.items=[];state.announcements=[];state.analytics=null;state.members=[];state.invitations=[];state.auditLogs=[];state.auditOffset=0;state.auditHasMore=false;render();}const [st,trk,src,info,ann,analytics,team,inviteData,activityData]=await Promise.all([api('/api/v1/admin/stations'),api('/api/v1/admin/tracks'),api('/api/v1/admin/sources'),api('/api/v1/admin/information'),api('/api/v1/admin/announcements'),api('/api/v1/admin/analytics?days='+requestedDays),canManageMembers()?api('/api/v1/admin/members'):Promise.resolve({members:[]}),canManageMembers()?api('/api/v1/admin/invitations'):Promise.resolve({invitations:[]}),canManageMembers()?api('/api/v1/admin/audit-logs?limit=50&offset=0'):Promise.resolve({events:[],has_more:false})]);if(sequence!==remoteRefreshSequence||requestedCompany!==selectedCompany())return true;const cid=requestedCompany;loadedRemoteCompanyId=cid;state.companies=companies;state.stations=(st.stations||[]).map(s=>({...s,companyId:cid,streamUrl:s.stream_url||''}));state.tracks=(trk.tracks||[]).map(t=>({...t,companyId:cid,licenseType:t.license_type,licenseProof:t.license_proof_url,rightsHolder:t.rights_holder,licenseVerified:t.license_verified,commercialAllowed:t.commercial_allowed,streamingAllowed:t.streaming_allowed,audioUrl:t.audio_url,expires:t.license_expires_at,category:t.category_name||'Uncategorized',composer:t.composer||''}));state.sources=(src.sources||[]).map(s=>({id:s.id,companyId:cid,name:s.name,url:s.feed_url,language:s.original_language,enabled:s.is_enabled,createdAt:s.created_at,lastCheckedAt:s.last_checked_at,lastError:s.last_error}));state.items=(info.items||[]).map(i=>({...i,id:i.id,companyId:cid,title:i.title_original,body:i.body_original,url:i.source_url,sourceName:i.source_name,original_language:i.original_language,status:i.status}));state.announcements=(ann.announcements||[]).map(a=>({id:a.id,companyId:cid,status:a.status,...a}));state.members=team.members||[];state.invitations=inviteData.invitations||[];state.auditLogs=activityData.events||[];state.auditOffset=state.auditLogs.length;state.auditHasMore=Boolean(activityData.has_more);if(analyticsDays===requestedDays)state.analytics=analytics;$('apiConnect').textContent='Disconnect API';$('modeLabel').textContent='CONNECTED API';$('modeLabel').classList.add('connected');render();return true;}catch(e){if(sequence!==remoteRefreshSequence)return true;if(/expired|invalid token|disabled/i.test(e.message)){disconnect();}else{$('apiConnect').textContent='Disconnect API';$('modeLabel').textContent='API UNAVAILABLE';$('modeLabel').classList.remove('connected');updateModeLabels();toast(e.message);}return false;}}
-async function connect(email,password){if(!email||!password)return;try{const response=await fetch(apiBase()+'/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Login failed');if(!Array.isArray(data.companies)||!data.companies.length)throw new Error('This user has no active company access.');remote={token:data.token,companies:data.companies,user:data.user};storageSet('sessionStorage',SESSION,JSON.stringify(remote));$('companySelect').value=remote.companies[0].id;if(!await refreshRemote()){if(remote){remote=null;storageRemove('sessionStorage',SESSION);state=loadLocal();render();}return;}$('apiLoginDialog').close();$('apiLoginPassword').value='';toast('Connected to WAYLINE API');}catch(e){toast(e.message);}}
-function disconnect(){remoteRefreshSequence++;loadedRemoteCompanyId='';remote=null;storageRemove('sessionStorage',SESSION);state=loadLocal();$('apiConnect').textContent='Connect API';$('modeLabel').textContent=tr('localMode');$('modeLabel').classList.remove('connected');render();toast('Returned to local demo mode');}
+async function api(path,method='GET',data){
+ const ticket=captureRemoteScope();if(!ticket?.connection.token)throw new Error('Connect to the API first.');
+ const headers={'authorization':'Bearer '+ticket.connection.token,'x-company-id':ticket.company,'accept':'application/json'};
+ if(data!==undefined)headers['content-type']='application/json';
+ const response=await fetch(apiBase()+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(35000)});
+ const payload=await response.json().catch(()=>({}));
+ if(!remoteScopeCurrent(ticket)){const error=new Error('API request no longer current.');error.stale=true;throw error;}
+ if(!response.ok){const error=new Error(payload.error||'API request failed ('+response.status+')');error.status=response.status;
+  if(response.status===401||response.status===403)accessDenied();
+  throw error;
+ }
+ return payload;
+}
+async function refreshRemote(){if(!remote)return false;const sequence=++remoteRefreshSequence;$('modeLabel').textContent='CONNECTING API';$('modeLabel').classList.remove('connected');updateModeLabels();try{const companies=(remote.companies||[]).map(c=>({id:c.id,name:c.name,slug:c.slug,default_language:c.default_language,role:c.role}));if(!companies.length)throw new Error('This account has no company access.');setOptions();if(!companies.some(c=>c.id===selectedCompany()))$('companySelect').value=companies[0].id;const requestedCompany=selectedCompany(),requestedDays=analyticsDays,refreshTicket=captureRemoteScope();if(loadedRemoteCompanyId!==requestedCompany){loadedRemoteCompanyId='';state.companies=companies;state.stations=[];state.tracks=[];state.sources=[];state.items=[];state.announcements=[];state.analytics=null;state.members=[];state.invitations=[];state.auditLogs=[];state.auditOffset=0;state.auditHasMore=false;render();}const [st,trk,src,info,ann,analytics,team,inviteData,activityData]=await Promise.all([api('/api/v1/admin/stations'),api('/api/v1/admin/tracks'),api('/api/v1/admin/sources'),api('/api/v1/admin/information'),api('/api/v1/admin/announcements'),api('/api/v1/admin/analytics?days='+requestedDays),canManageMembers()?api('/api/v1/admin/members'):Promise.resolve({members:[]}),canManageMembers()?api('/api/v1/admin/invitations'):Promise.resolve({invitations:[]}),canManageMembers()?api('/api/v1/admin/audit-logs?limit=50&offset=0'):Promise.resolve({events:[],has_more:false})]);if(sequence!==remoteRefreshSequence||requestedCompany!==selectedCompany()||!remoteScopeCurrent(refreshTicket))return false;const cid=requestedCompany;loadedRemoteCompanyId=cid;state.companies=companies;state.stations=(st.stations||[]).map(s=>({...s,companyId:cid,streamUrl:s.stream_url||''}));state.tracks=(trk.tracks||[]).map(t=>({...t,companyId:cid,licenseType:t.license_type,licenseProof:t.license_proof_url,rightsHolder:t.rights_holder,licenseVerified:t.license_verified,commercialAllowed:t.commercial_allowed,streamingAllowed:t.streaming_allowed,audioUrl:t.audio_url,expires:t.license_expires_at,category:t.category_name||'Uncategorized',composer:t.composer||''}));state.sources=(src.sources||[]).map(s=>({id:s.id,companyId:cid,name:s.name,url:s.feed_url,language:s.original_language,enabled:s.is_enabled,createdAt:s.created_at,lastCheckedAt:s.last_checked_at,lastError:s.last_error}));state.items=(info.items||[]).map(i=>({...i,id:i.id,companyId:cid,title:i.title_original,body:i.body_original,url:i.source_url,sourceName:i.source_name,original_language:i.original_language,status:i.status}));state.announcements=(ann.announcements||[]).map(a=>({id:a.id,companyId:cid,status:a.status,...a}));state.members=team.members||[];state.invitations=inviteData.invitations||[];state.auditLogs=activityData.events||[];state.auditOffset=state.auditLogs.length;state.auditHasMore=Boolean(activityData.has_more);if(analyticsDays===requestedDays)state.analytics=analytics;$('apiConnect').textContent='Disconnect API';$('modeLabel').textContent='CONNECTED API';$('modeLabel').classList.add('connected');render();return true;}catch(e){if(sequence!==remoteRefreshSequence)return false;if(e.status===401||e.status===403){accessDenied();}else if(/expired|invalid token|disabled/i.test(e.message)){disconnect();}else{$('apiConnect').textContent='Disconnect API';$('modeLabel').textContent='API UNAVAILABLE';$('modeLabel').classList.remove('connected');updateModeLabels();toast(e.message);}return false;}}
+async function connect(email,password){
+ if(!email||!password)return;
+ // A new explicit sign-in supersedes the previous attempt and any tentative session.
+ // Do not retain an unvalidated token, even if the new login fails or is canceled.
+ if(remote)disconnect(false);
+ invalidateAdminScope();remoteRefreshSequence++;
+ const attempt={epoch:adminScopeEpoch,connection:null};pendingLogin=attempt;
+ const current=()=>pendingLogin===attempt&&attempt.epoch===adminScopeEpoch;
+ try{
+  const response=await fetch(apiBase()+'/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(15000)});
+  const data=await response.json();
+  if(!current())return;
+  if(!response.ok)throw new Error(data.error||'Login failed');
+  if(!validRemoteSession(data))throw new Error('This user has no usable active company access.');
+  loadedRemoteCompanyId='';remote={token:data.token,companies:data.companies,user:data.user};
+  attempt.connection=remote;$('companySelect').value=remote.companies[0].id;
+  const refreshed=await refreshRemote();
+  if(!current()||remote!==attempt.connection)return;
+  if(!refreshed){disconnect(false);return;}
+  storageSet('sessionStorage',SESSION,JSON.stringify(remote));
+  pendingLogin=null;$('apiLoginDialog').close();$('apiLoginPassword').value='';toast('Connected to WAYLINE API');
+ }catch(e){if(current()){if(attempt.connection&&remote===attempt.connection)disconnect(false);toast(e.message);}}
+ finally{if(pendingLogin===attempt){if(attempt.connection&&remote===attempt.connection)disconnect(false);else pendingLogin=null;}}
+}
+function disconnect(showNotice=true){pendingLogin=null;invalidateAdminScope();remoteRefreshSequence++;loadedRemoteCompanyId='';remote=null;storageRemove('sessionStorage',SESSION);state=loadLocal();$('apiConnect').textContent='Connect API';$('modeLabel').textContent=tr('localMode');$('modeLabel').classList.remove('connected');render();if(showNotice)toast('Returned to local demo mode');}
 function setOptions(){const el=$('companySelect'),old=el.value,arr=remote?.companies||state.companies;el.innerHTML=arr.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.name)+'</option>').join('');if(arr.some(c=>c.id===old))el.value=old;}
 function card(c){const station=state.stations.find(s=>(s.companyId||s.company_id)===c.id),configured=station?.streamUrl||station?.stream_url,live=station?.is_live===true,label=!station?'Station not configured':configured?'External URL configured':live?'Live on Icecast':remote?'Managed mount offline':'No stream configured',tone=live?'good':configured?'warn':'bad';return '<article class="company-card"><div class="company-mark '+(c.slug==='etl'?'blue':'')+'">'+escape(c.name.slice(0,1).toUpperCase())+'</div><div class="company-info"><strong>'+escape(c.name)+' Radio</strong><small>'+escape(station?.slug||'Station not configured')+'</small></div><span class="status '+tone+'">'+label+'</span></article>';}
 function renderOverview(){
@@ -124,15 +185,21 @@ function renderActivity(){
  }).join('')||'<div class="empty">'+escape(tr('noActivity'))+'</div>';
 }
 async function loadMoreActivity(){
- if(!canManageMembers()||!state.auditHasMore)return;
+ const ticket=captureAdminScope();
+ if(!ticket||!state.auditHasMore||sameAdminScope(activeAudit?.ticket,ticket))return;
+ const operation={ticket,offset:state.auditOffset,refresh:remoteRefreshSequence};activeAudit=operation;
  try{
-  const result=await api('/api/v1/admin/audit-logs?limit=50&offset='+state.auditOffset);
-  state.auditLogs=state.auditLogs.concat(result.events||[]);
-  state.auditOffset+=Number((result.events||[]).length);
+  const result=await api('/api/v1/admin/audit-logs?limit=50&offset='+operation.offset);
+  if(!adminScopeCurrent(ticket)||operation.refresh!==remoteRefreshSequence||state.auditOffset!==operation.offset)return;
+  if(!Array.isArray(result.events))throw new Error('Invalid activity response');
+  state.auditLogs=state.auditLogs.concat(result.events);
+  state.auditOffset+=result.events.length;
   state.auditHasMore=Boolean(result.has_more);
   renderActivity();
- }catch(error){toast(error.message);}
+ }catch(error){if(adminScopeCurrent(ticket)&&operation.refresh===remoteRefreshSequence)toast(error.message);}
+ finally{if(activeAudit===operation)activeAudit=null;}
 }
+
 let healthRequestInFlight=false;
 async function refreshHealth(){
  if(!remote||healthRequestInFlight)return;
@@ -213,7 +280,25 @@ function renderAnalytics(){
 }
 function render(){setOptions();renderOverview();renderCompanies();renderStations();renderTracks();renderSources();renderAnnouncements();renderTeam();renderActivity();renderAnalytics();document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tr(k))el.textContent=tr(k);});$('pageTitle').textContent=tr(activePage==='library'?'library':activePage);$('languageSelect').value=lang;document.querySelectorAll('[data-action]').forEach(button=>{const action=button.dataset.action,teamAction=['add-invitation','revoke-invitation','remove-member','change-member-role','load-more-activity'].includes(action),allowed=teamAction?canManageMembers():action==='add-company'?canCreateCompany():action==='export-analytics'?true:canEdit();button.disabled=!allowed;if(action==='add-company')button.hidden=!canCreateCompany();if(!allowed)button.title=action==='add-company'?'Platform administrator role required.':'This account has read-only access.';else button.removeAttribute('title');});if(!remote){$('apiConnect').textContent='Connect API';$('modeLabel').textContent=tr('localMode');$('modeLabel').classList.remove('connected');}updateModeLabels();}
 function navigate(page){if((page==='team'||page==='activity')&&!canManageMembers()){toast('Company administrator role required.');return;}activePage=page;if(page==='analytics'&&remote)refreshAnalytics();if((page==='overview'||page==='stations')&&remote)refreshStations();if(page==='overview'&&remote)refreshHealth();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('pageTitle').textContent=tr(page==='library'?'library':page);$('sidebar').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
-async function addCompany(){const name=prompt('Company name:');if(!name?.trim())return;if(remote){try{await api('/api/v1/admin/companies','POST',{name:name.trim()});const c=await api('/api/v1/admin/companies');remote.companies=c.companies;await refreshRemote();toast('Company created');}catch(e){toast(e.message);}return;}const id='c-'+Date.now(),slug=name.trim().normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'company-'+id.slice(2);if(state.companies.some(c=>c.slug===slug)){toast('Company already exists');return;}state.companies.push({id,name:name.trim().slice(0,80),slug});state.stations.push({id:'s-'+Date.now(),companyId:id,name:name.trim()+' Radio',slug:slug+'-radio',streamUrl:'',active:true});save();toast('Company and station created');}
+async function addCompany(){
+ const ticket=captureRemoteScope();
+ if(remote&&!platformScopeCurrent(ticket))return;
+ const name=prompt('Company name:');if(!name?.trim())return;
+ if(ticket){
+  if(!platformScopeCurrent(ticket))return;
+  try{
+   await api('/api/v1/admin/companies','POST',{name:name.trim()});
+   if(!platformScopeCurrent(ticket))return;
+   const c=await api('/api/v1/admin/companies');
+   if(!platformScopeCurrent(ticket))return;
+   if(!Array.isArray(c.companies)||!c.companies.length||!c.companies.every(x=>x&&typeof x.id==='string'&&x.id))throw new Error('Invalid company list.');
+   ticket.connection.companies=c.companies;
+   if(await refreshRemote()&&platformScopeCurrent(ticket))toast('Company created');
+  }catch(e){if(platformScopeCurrent(ticket)&&!e.stale)toast(e.message);}
+  return;
+ }
+ if(remote)return;
+ const id='c-'+Date.now(),slug=name.trim().normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'company-'+id.slice(2);if(state.companies.some(c=>c.slug===slug)){toast('Company already exists');return;}state.companies.push({id,name:name.trim().slice(0,80),slug});state.stations.push({id:'s-'+Date.now(),companyId:id,name:name.trim()+' Radio',slug:slug+'-radio',streamUrl:'',active:true});save();toast('Company and station created');}
 async function addTrack(){
  const title=prompt('Track title:');if(!title?.trim())return;
  const artist=prompt('Artist / performer:');if(!artist?.trim())return;
@@ -301,31 +386,43 @@ async function retryTts(id,kind){
  }catch(error){if(remote&&error.status===409)void refreshRemote();toast(error.message);}
 }
 async function addInvitation(){
- if(!remote||!canManageMembers())return;
+ const ticket=captureAdminScope();
+ if(!ticket||sameAdminScope(activeInvitation?.ticket,ticket))return;
  const email=prompt(tr('inviteEmailPrompt'));if(email===null||!email.trim())return;
- const role=prompt(tr('inviteRolePrompt'),'editor');if(role===null)return;
+ const role=prompt(tr('inviteRolePrompt'),'editor');if(role===null||!adminScopeCurrent(ticket))return;
+ const operation={ticket};activeInvitation=operation;
  try{
   const result=await api('/api/v1/admin/invitations','POST',{email:email.trim(),role:role.trim()});
-  const link=window.location.origin+'/invite?token='+encodeURIComponent(result.invitation.token);
-  let copied=false;try{await navigator.clipboard.writeText(link);copied=true;}catch{}
-  if(!copied)prompt(tr('inviteLinkCopyFallback'),link);
-  await refreshRemote();toast(copied?tr('inviteLinkCopied'):tr('inviteCreated'));
- }catch(error){toast(error.message);}
+  if(!adminScopeCurrent(ticket))return;
+  const token=result.invitation?.token;
+  if(typeof token!=='string'||!token||token.length>4096)throw new Error('Invalid invitation response');
+  const link=window.location.origin+'/invite?token='+encodeURIComponent(token);
+  // Explicit user copy instead of an automatic asynchronous clipboard write.
+  // Do not store the token or carry it across an account/company switch.
+  prompt(tr('inviteLinkCopyFallback'),link);
+  if(!adminScopeCurrent(ticket))return;
+  await refreshRemote();if(adminScopeCurrent(ticket))toast(tr('inviteCreated'));
+ }catch(error){if(adminScopeCurrent(ticket))toast(error.message);}
+ finally{if(activeInvitation===operation)activeInvitation=null;}
 }
 async function revokeInvitation(id){
- if(!confirm(tr('confirmRevokeInvitation')))return;
- try{await api('/api/v1/admin/invitations/'+encodeURIComponent(id),'DELETE');await refreshRemote();toast(tr('invitationRevoked'));}catch(error){toast(error.message);}
+ const ticket=captureAdminScope();
+ if(!ticket||!confirm(tr('confirmRevokeInvitation'))||!adminScopeCurrent(ticket))return;
+ try{await api('/api/v1/admin/invitations/'+encodeURIComponent(id),'DELETE');if(!adminScopeCurrent(ticket))return;await refreshRemote();if(adminScopeCurrent(ticket))toast(tr('invitationRevoked'));}catch(error){if(adminScopeCurrent(ticket))toast(error.message);}
 }
 async function removeMember(id){
- if(!confirm(tr('confirmRemoveMember')))return;
- try{await api('/api/v1/admin/members/'+encodeURIComponent(id),'DELETE');await refreshRemote();toast(tr('memberRemoved'));}catch(error){toast(error.message);}
+ const ticket=captureAdminScope();
+ if(!ticket||!confirm(tr('confirmRemoveMember'))||!adminScopeCurrent(ticket))return;
+ try{await api('/api/v1/admin/members/'+encodeURIComponent(id),'DELETE');if(!adminScopeCurrent(ticket))return;await refreshRemote();if(adminScopeCurrent(ticket))toast(tr('memberRemoved'));}catch(error){if(adminScopeCurrent(ticket))toast(error.message);}
 }
 async function changeMemberRole(id){
+ const ticket=captureAdminScope();if(!ticket)return;
  const member=state.members.find(item=>item.id===id);if(!member)return;
  const allowed=remote?.user?.role==='platform_admin'?'viewer, editor, company_admin':'viewer, editor';
- const role=prompt(tr('memberRolePrompt')+' ['+allowed+']',member.role);if(role===null)return;
- try{await api('/api/v1/admin/members/'+encodeURIComponent(id),'PATCH',{role:role.trim()});await refreshRemote();}catch(error){toast(error.message);}
+ const role=prompt(tr('memberRolePrompt')+' ['+allowed+']',member.role);if(role===null||!adminScopeCurrent(ticket))return;
+ try{await api('/api/v1/admin/members/'+encodeURIComponent(id),'PATCH',{role:role.trim()});if(adminScopeCurrent(ticket))await refreshRemote();}catch(error){if(adminScopeCurrent(ticket))toast(error.message);}
 }
+
 async function scheduleAnnouncement(id){
  const item=state.announcements.find(x=>x.id===id);
  if(!item||!['draft','approved','scheduled'].includes(item.status))return;
@@ -393,7 +490,7 @@ async function setAnnouncementExpiry(id){
   toast(tr('expiryUpdated'));
  }catch(error){if(remote&&error.status===409)void refreshRemote();toast(error.message);}
 }
-async function action(b){const id=b.dataset.id,a=b.dataset.action;if(['add-invitation','revoke-invitation','remove-member','change-member-role'].includes(a)&&!canManageMembers()){toast('Company administrator role required.');return;}if(a==='load-more-activity')return loadMoreActivity();if((a==='retry-info-tts'||a==='retry-announcement-tts')&&!canEdit()){toast('This company account is read-only.');return;}if(a==='retry-info-tts')return retryTts(id,'info');if(a==='retry-announcement-tts')return retryTts(id,'announcement');if(a==='add-invitation')return addInvitation();if(a==='revoke-invitation')return revokeInvitation(id);if(a==='remove-member')return removeMember(id);if(a==='change-member-role')return changeMemberRole(id);if(a==='add-company'&&!canCreateCompany()){toast('Platform administrator role required.');return;}if(a!=='add-company'&&a!=='export-analytics'&&!canEdit()){toast('This company account is read-only.');return;}if(a==='export-analytics')return exportAnalyticsCsv();if(a==='add-company')return addCompany();if(a==='add-track')return addTrack();if(a==='edit-track')return editTrack(id);if(a==='edit-station')return editStation(id);if(a==='add-source')return addSource();if(a==='add-announcement')return addAnnouncement();if(a==='edit-announcement')return editAnnouncement(id);if(a==='schedule-announcement')return scheduleAnnouncement(id);if(a==='set-announcement-priority')return setAnnouncementPriority(id);if(a==='set-announcement-expiry')return setAnnouncementExpiry(id);if(a==='cancel-announcement')return cancelAnnouncement(id);if(a==='upload-track-audio'){if(!remote){toast('Connect the API before uploading audio.');return;}const picker=$('trackAudioFile');picker.dataset.trackId=id;picker.value='';picker.click();return;}if(a==='edit-stream'){const s=state.stations.find(x=>x.id===id);if(!s)return;const url=prompt('Public stream URL (https:// or http://):',s.streamUrl||s.stream_url||'');if(url===null)return;if(url){try{const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname||parsed.username||parsed.password)throw new Error();}catch{toast('Enter a public HTTPS URL without credentials');return;}}try{if(remote)await api('/api/v1/admin/stations/'+id,'PATCH',{stream_url:url.trim()||null});else s.streamUrl=url.trim();if(remote)await refreshRemote();else save();toast('Stream URL saved. Test it in listener app.');}catch(e){toast(e.message);}}if(a==='delete-track'){if(!confirm('Archive this track?'))return;try{if(remote)await api('/api/v1/admin/tracks/'+id,'DELETE');else state.tracks=state.tracks.filter(x=>x.id!==id);if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='toggle-source'){const s=state.sources.find(x=>x.id===id);if(!s)return;try{if(remote)await api('/api/v1/admin/sources/'+id,'PATCH',{is_enabled:!s.enabled});else s.enabled=!s.enabled;if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='approve-info'||a==='reject-info'){const status=a==='approve-info'?'approved':'rejected';try{if(remote){const item=state.items.find(x=>x.id===id);const payload={status,row_version:item.row_version};if(status==='approved'){for(const l of ['tg','ru','en']){const useOriginal=item.original_language===l;payload['title_'+l]=useOriginal?item.title:prompt('Title ('+l.toUpperCase()+'):',item['title_'+l]||'')||'';payload['body_'+l]=useOriginal?item.body:prompt('Text ('+l.toUpperCase()+'):',item['body_'+l]||'')||'';}if(!['tg','ru','en'].every(l=>payload['title_'+l].trim()&&payload['body_'+l].trim())){toast('Complete all three translations first');return;}}await api('/api/v1/admin/information/'+id,'PATCH',payload);}else{const i=state.items.find(x=>x.id===id);if(!i)return;if(status==='approved'){for(const l of ['tg','ru','en']){const useOriginal=i.original_language===l;i['title_'+l]=useOriginal?i.title:prompt('Title ('+l.toUpperCase()+'):',i['title_'+l]||'')||'';i['body_'+l]=useOriginal?i.body:prompt('Text ('+l.toUpperCase()+'):',i['body_'+l]||'')||'';}if(!['tg','ru','en'].every(l=>(i['title_'+l]||'').trim()&&(i['body_'+l]||'').trim())){toast('Complete all three translations first');return;}}i.status=status;}if(remote)await refreshRemote();else save();}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}if(a==='approve-announcement'){const item=state.announcements.find(x=>x.id===id);if(!item)return;try{if(remote)await api('/api/v1/admin/announcements/'+id,'PATCH',{status:'approved',row_version:item.row_version});else{if(!['tg','ru','en'].every(l=>(item['title_'+l]||'').trim()&&(item['body_'+l]||'').trim())){toast('Complete all three language versions first');return;}item.status='approved';}if(remote)await refreshRemote();else save();toast(tr('announcementApproved'));}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}}
+async function action(b){const id=b.dataset.id,a=b.dataset.action;if(['add-invitation','revoke-invitation','remove-member','change-member-role'].includes(a)&&!canManageMembers()){toast('Company administrator role required.');return;}if(a==='load-more-activity')return loadMoreActivity();if((a==='retry-info-tts'||a==='retry-announcement-tts')&&!canEdit()){toast('This company account is read-only.');return;}if(a==='retry-info-tts')return retryTts(id,'info');if(a==='retry-announcement-tts')return retryTts(id,'announcement');if(a==='add-invitation')return addInvitation();if(a==='revoke-invitation')return revokeInvitation(id);if(a==='remove-member')return removeMember(id);if(a==='change-member-role')return changeMemberRole(id);if(a==='add-company'&&!canCreateCompany()){toast('Platform administrator role required.');return;}if(a!=='add-company'&&a!=='export-analytics'&&!canEdit()){toast('This company account is read-only.');return;}if(a==='export-analytics')return exportAnalyticsCsv();if(a==='add-company')return addCompany();if(a==='add-track')return addTrack();if(a==='edit-track')return editTrack(id);if(a==='edit-station')return editStation(id);if(a==='add-source')return addSource();if(a==='add-announcement')return addAnnouncement();if(a==='edit-announcement')return editAnnouncement(id);if(a==='schedule-announcement')return scheduleAnnouncement(id);if(a==='set-announcement-priority')return setAnnouncementPriority(id);if(a==='set-announcement-expiry')return setAnnouncementExpiry(id);if(a==='cancel-announcement')return cancelAnnouncement(id);if(a==='upload-track-audio')return beginTrackAudioUpload(id);if(a==='edit-stream'){const s=state.stations.find(x=>x.id===id);if(!s)return;const url=prompt('Public stream URL (https:// or http://):',s.streamUrl||s.stream_url||'');if(url===null)return;if(url){try{const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname||parsed.username||parsed.password)throw new Error();}catch{toast('Enter a public HTTPS URL without credentials');return;}}try{if(remote)await api('/api/v1/admin/stations/'+id,'PATCH',{stream_url:url.trim()||null});else s.streamUrl=url.trim();if(remote)await refreshRemote();else save();toast('Stream URL saved. Test it in listener app.');}catch(e){toast(e.message);}}if(a==='delete-track'){if(!confirm('Archive this track?'))return;try{if(remote)await api('/api/v1/admin/tracks/'+id,'DELETE');else state.tracks=state.tracks.filter(x=>x.id!==id);if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='toggle-source'){const s=state.sources.find(x=>x.id===id);if(!s)return;try{if(remote)await api('/api/v1/admin/sources/'+id,'PATCH',{is_enabled:!s.enabled});else s.enabled=!s.enabled;if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='approve-info'||a==='reject-info'){const status=a==='approve-info'?'approved':'rejected';try{if(remote){const item=state.items.find(x=>x.id===id);const payload={status,row_version:item.row_version};if(status==='approved'){for(const l of ['tg','ru','en']){const useOriginal=item.original_language===l;payload['title_'+l]=useOriginal?item.title:prompt('Title ('+l.toUpperCase()+'):',item['title_'+l]||'')||'';payload['body_'+l]=useOriginal?item.body:prompt('Text ('+l.toUpperCase()+'):',item['body_'+l]||'')||'';}if(!['tg','ru','en'].every(l=>payload['title_'+l].trim()&&payload['body_'+l].trim())){toast('Complete all three translations first');return;}}await api('/api/v1/admin/information/'+id,'PATCH',payload);}else{const i=state.items.find(x=>x.id===id);if(!i)return;if(status==='approved'){for(const l of ['tg','ru','en']){const useOriginal=i.original_language===l;i['title_'+l]=useOriginal?i.title:prompt('Title ('+l.toUpperCase()+'):',i['title_'+l]||'')||'';i['body_'+l]=useOriginal?i.body:prompt('Text ('+l.toUpperCase()+'):',i['body_'+l]||'')||'';}if(!['tg','ru','en'].every(l=>(i['title_'+l]||'').trim()&&(i['body_'+l]||'').trim())){toast('Complete all three translations first');return;}}i.status=status;}if(remote)await refreshRemote();else save();}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}if(a==='approve-announcement'){const item=state.announcements.find(x=>x.id===id);if(!item)return;try{if(remote)await api('/api/v1/admin/announcements/'+id,'PATCH',{status:'approved',row_version:item.row_version});else{if(!['tg','ru','en'].every(l=>(item['title_'+l]||'').trim()&&(item['body_'+l]||'').trim())){toast('Complete all three language versions first');return;}item.status='approved';}if(remote)await refreshRemote();else save();toast(tr('announcementApproved'));}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.page)navigate(b.dataset.page);if(b.dataset.go)navigate(b.dataset.go);if(b.dataset.action)action(b);});
 $('menuBtn').addEventListener('click',()=>{const open=$('sidebar').classList.toggle('open');$('menuBtn').setAttribute('aria-expanded',String(open));});
 document.addEventListener('click',e=>{
@@ -409,14 +506,58 @@ document.addEventListener('keydown',e=>{
   $('menuBtn').focus();
 });
 
-$('companySelect').addEventListener('change',()=>remote?refreshRemote():render());
+$('companySelect').addEventListener('change',()=>{invalidateAdminScope();return remote?refreshRemote():render();});
 $('languageSelect').addEventListener('change',e=>{lang=['en','ru','tg'].includes(e.target.value)?e.target.value:'en';storageSet('localStorage','wayline-language',lang);render();});
 $('trackSearch').addEventListener('input',renderTracks);$('categoryFilter').addEventListener('change',renderTracks);$('analyticsRange').addEventListener('change',e=>{const value=Number(e.target.value);analyticsDays=[7,14,30].includes(value)?value:7;if(remote)refreshAnalytics();});$('analyticsStationFilter').addEventListener('change',renderAnalytics);
- $('trackAudioFile').addEventListener('change',async e=>{const file=e.target.files?.[0],id=e.target.dataset.trackId;if(!file||!id||!remote)return;const extension=file.name.split('.').pop().toLowerCase();try{const response=await fetch(apiBase()+'/api/v1/admin/tracks/'+encodeURIComponent(id)+'/audio',{method:'POST',headers:{authorization:'Bearer '+remote.token,'x-company-id':selectedCompany(),'content-type':file.type||'application/octet-stream','x-audio-filename':'track.'+extension},body:file,signal:AbortSignal.timeout(300000)});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||'Audio upload failed ('+response.status+')');await refreshRemote();toast('Audio uploaded. The broadcaster will start when rights are cleared.');}catch(error){toast(error.message);}finally{e.target.value='';}});
+// The file selection belongs to the connection, company, role and track that opened it.
+function uploadScopeCurrent(ticket){
+ return remoteScopeCurrent(ticket)&&['platform_admin','company_admin','editor'].includes(ticket.role)&&
+   loadedRemoteCompanyId===ticket.company&&state.tracks.some(t=>t.id===ticket.trackId&&(t.companyId||t.company_id)===ticket.company);
+}
+function beginTrackAudioUpload(id){
+ if(!remote){toast('Connect the API before uploading audio.');return;}
+ const ticket={...captureRemoteScope(),trackId:id};
+ if(!uploadScopeCurrent(ticket))return;
+ // Every invocation has its own input node and closed-over scope/track ticket.
+ // A late change/cancel from a detached old chooser cannot consume a newer ticket.
+ const previous=$('trackAudioFile'),picker=previous.cloneNode(false);picker.value='';
+ pendingAudioPicker=ticket;
+ picker.addEventListener('change',e=>handleTrackAudioChange(e,picker,ticket));
+ picker.addEventListener('cancel',e=>{
+  if(e.target!==picker)return;
+  if(pendingAudioPicker===ticket)pendingAudioPicker=null;
+  picker.value='';
+ });
+ try{previous.replaceWith(picker);picker.click();}catch(error){
+  if(pendingAudioPicker===ticket)pendingAudioPicker=null;
+  if(uploadScopeCurrent(ticket))toast(error.message);
+ }
+}
+async function handleTrackAudioChange(e,picker,ticket){
+ if(e.target!==picker)return;
+ const file=picker.files?.[0];picker.value='';
+ if(pendingAudioPicker!==ticket)return;
+ pendingAudioPicker=null;
+ if(!file||!uploadScopeCurrent(ticket))return;
+ try{
+  const extension=file.name.split('.').pop().toLowerCase();
+  const response=await fetch(apiBase()+'/api/v1/admin/tracks/'+encodeURIComponent(ticket.trackId)+'/audio',{
+   method:'POST',headers:{authorization:'Bearer '+ticket.connection.token,'x-company-id':ticket.company,'content-type':file.type||'application/octet-stream','x-audio-filename':'track.'+extension},
+   body:file,signal:AbortSignal.timeout(300000)});
+  const payload=await response.json().catch(()=>({}));
+  if(!remoteScopeCurrent(ticket))return;
+  if(response.status===401||response.status===403){accessDenied();return;}
+  if(!uploadScopeCurrent(ticket))return;
+  if(!response.ok)throw new Error(payload.error||'Audio upload failed ('+response.status+')');
+  if(await refreshRemote()&&uploadScopeCurrent(ticket))toast('Audio uploaded. The broadcaster will start when rights are cleared.');
+ }catch(error){if(uploadScopeCurrent(ticket))toast(error.message);}
+}
+
 function openLoginDialog(){const dialog=$('apiLoginDialog');if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');setTimeout(()=>$('apiLoginEmail').focus(),50);}
  $('apiLoginForm').addEventListener('submit',e=>{e.preventDefault();connect($('apiLoginEmail').value.trim(),$('apiLoginPassword').value);});
- $('apiLoginCancel').addEventListener('click',()=>$('apiLoginDialog').close());
- $('apiLoginDialog').addEventListener('click',e=>{if(e.target===$('apiLoginDialog'))$('apiLoginDialog').close();});
+ $('apiLoginCancel').addEventListener('click',cancelLogin);
+ $('apiLoginDialog').addEventListener('click',e=>{if(e.target===$('apiLoginDialog'))cancelLogin();});
+ $('apiLoginDialog').addEventListener('cancel',e=>{e.preventDefault();cancelLogin();});
  $('apiConnect').addEventListener('click',()=>remote?disconnect():openLoginDialog());
 window.setInterval(()=>{if(remote&&activePage==='analytics'&&!document.hidden)refreshAnalytics();},15000);window.setInterval(()=>{if(remote&&!document.hidden&&(activePage==='overview'||activePage==='stations'))refreshStations();},15000);window.setInterval(()=>{if(remote&&!document.hidden&&activePage==='overview')refreshHealth();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&remote){if(activePage==='analytics')refreshAnalytics();if(activePage==='overview'||activePage==='stations')refreshStations();if(activePage==='overview')refreshHealth();}});

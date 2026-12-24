@@ -4,7 +4,7 @@
 
 WAYLINE RADIO is designed around separate company stations (starting with CNU Radio and ETL Radio), a listener-friendly installable web app, a central control panel, an RSS information intake pipeline, and documented music-rights checks.
 
-> **Current control-center limitation:** Full-script local testing with a simulated DOM found a missing membership-management helper that throws during dashboard initialization. This is not a verified production outage. Administration steps below describe the intended workflow; the dashboard startup and account-scope safeguards must be repaired and verified before relying on it.
+> **Control-center validation:** The unreleased dashboard repair restores the missing membership-management helper and fences asynchronous account/company results, sign-in cancellation, explicit invitation-link presentation, and audio file selection. Local synthetic regression checks pass; native browser acceptance and the full integration gate are still required. Until this repair is verified and merged, current main retains the documented startup limitation. No production outage or live upload has been verified.
 
 ## Product capabilities in this repository
 
@@ -34,7 +34,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 docker compose exec api npm run create-admin
 ```
 
-7. Open `https://YOUR_DOMAIN/` for the listener and `https://YOUR_DOMAIN/admin` for the control center. Select **Connect API** and sign in using the administrator credentials. Caddy requests and renews the public TLS certificate when DNS and firewall configuration are correct. The code includes an isolated local demo mode; see the current control-center limitation above.
+7. Open `https://YOUR_DOMAIN/` for the listener and `https://YOUR_DOMAIN/admin` for the control center. Select **Connect API** and sign in using the administrator credentials. Caddy requests and renews the public TLS certificate when DNS and firewall configuration are correct. The code includes an isolated local demo mode; see the control-center validation status above.
 
 ## Mobile / Termux development
 
@@ -99,4 +99,4 @@ Maintainer and original project author: **Khayom Abdurahmonov**. The software is
 
 ### Team access
 
-The API implements company-scoped member management and seven-day single-use invitation links; the current control-center limitation applies to the browser workflow. Invitation email delivery is manual: copy the generated link and send it through a trusted channel.
+The API implements company-scoped member management and seven-day single-use invitation links; the control-center validation status applies to the browser workflow. Invitation delivery is manual: the control center presents the current scoped generated link for deliberate copying, rather than automatically writing it to the clipboard. Send it only through a trusted channel.
