@@ -11,23 +11,27 @@ const slice = (begin, end) => {
   return source.slice(a,b);
 };
 
-function fixture(local = []) {
+function fixture(local = [], store = new Map(), denied = false) {
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
   const begin = source.includes('  function markCatalogUnavailable(')
     ? '  function markCatalogUnavailable(' : '  async function refreshStationStatus(';
   const refresh = slice(begin, '  function autoAnnouncementsEnabled(');
-  const requests = [], nodes = new Map(), timers = new Map(), listeners = new Map();
+  const requests = [], nodes = new Map(), timers = new Map(), listeners = new Map(), events = new Map();
   const startup = slice('  applyLang();loadStations();window.setInterval(', '\n})();')
     .replace('applyLang();loadStations();', '');
   const $ = id => {
-    if(!nodes.has(id)) nodes.set(id,{textContent:'',innerHTML:''});
+    if(!nodes.has(id)) {
+      let markup='', writes=0;
+      nodes.set(id,{textContent:'',get innerHTML(){return markup;},set innerHTML(value){markup=value;writes++;},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
+    }
     return nodes.get(id);
   };
   let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;
   const sandbox = {
     $, AbortSignal, localStations: () => local,
+    localStorage:{getItem:k=>store.get(k)??null,setItem(k,v){if(denied)throw Error("denied");store.set(k,v);}},
     document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
     window: {setInterval(fn,ms){ timers.set(ms,fn); }},
     loadAnnouncements(){ announcementLoads++; },
@@ -45,16 +49,22 @@ function fixture(local = []) {
     'function setStation(x){selected=x;selection();renderCards();}',
     'function clearStation(){selected=null;clearing();renderCards();}'
   ].join('\n');
-  const fx = vm.runInNewContext(start + wiring + cards + load + refresh +
+  const handlers=source.includes('  loadFavorites();')?slice("  $('stationCards').addEventListener", '  function clearReconnect('):'';
+  const fx = vm.runInNewContext(start + wiring + cards + load + handlers + refresh +
     startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
   return {
-    ...fx, requests, audio: sandbox.audio,
+    ...fx, requests, audio: sandbox.audio, store,
+    search(value){ $('stationSearch').value=value;events.get('stationSearch:input')(); },
+    only(value){ $('favoritesOnly').checked=value;events.get('favoritesOnly:change')(); },
+    favorite(station){events.get('stationCards:click')({target:{closest(selector){return selector==='[data-favorite]'?{dataset:{favorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
+    filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
+
     pollStations: () => timers.get(15000)(),
     pollAnnouncements: () => timers.get(60000)(),
     announcementCount: () => announcementLoads,
     visibility(hidden){ sandbox.document.hidden=hidden; listeners.get('visibilitychange')(); },
     status: () => $('stationCatalogStatus').textContent,
-    cards: () => $('stationCards').innerHTML,
+    cards: () => $('stationCards').innerHTML,cardWrites:()=>$('stationCards').writes,
     counts: () => [selections, clears, plays, closedBodies],
     ok(index, stations){ requests[index].resolve({ok:true,json:async()=>({stations})}); },
     bad(index){ requests[index].resolve({ok:false,body:{async cancel(){closedBodies++;}}}); },
@@ -159,3 +169,58 @@ for (const playback of ['paused', 'playing']) {
     await new Promise(setImmediate);
   });
 }
+
+const tgStation={slug:'dushanbe',name:'Ҷаҳон FM',company_slug:'road',company_name:'Роҳи Нав',description:'Радиои тоҷикӣ',streamUrl:'https://radio.invalid/tg'};
+const ruStation={slug:'moscow',name:'Радио Мир',company_slug:'road',company_name:'Роҳи Нав',description:'Москва',streamUrl:'https://radio.invalid/ru'};
+const enStation={slug:'alpha',name:'Alpha FM',company_slug:'alpha-co',company_name:'Alpha company',description:'Road music',streamUrl:'https://radio.invalid/alpha'};
+async function ready(f, stations=[tgStation,ruStation,enStation]) {
+  const load=f.loadStations();f.ok(0,stations);await load;
+}
+
+test('station search uses multilingual normalized tokens without selecting or starting playback',async()=>{
+  const f=fixture();await ready(f);
+  f.search('ҶАҲОН   роҳи');
+  assert.match(f.cards(),/Ҷаҳон FM/);assert.doesNotMatch(f.cards(),/Радио Мир|Alpha FM/);
+  assert.equal(f.count(),'1 station');assert.equal(f.selected().slug,'dushanbe');
+  f.search('мосКВА');assert.match(f.cards(),/Радио Мир/);
+  f.search('alphabet missing');assert.equal(f.cards(),'');assert.match(f.filterStatus(),/No stations match/);
+  assert.equal(f.count(),'0 stations');assert.equal(f.status(),'');assert.equal(f.selected().slug,'dushanbe');
+  f.search('');assert.equal(f.count(),'3 stations');assert.equal(f.counts()[2],0);
+});
+
+test('favorites are explicit local choices, survive reopen, and cannot play or change selected station',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);
+  f.favorite(ruStation);f.only(true);
+  assert.match(f.cards(),/Радио Мир/);assert.doesNotMatch(f.cards(),/Ҷаҳон FM|Alpha FM/);
+  assert.match(f.cards(),/aria-pressed="true" aria-label="Favorite station: Радио Мир"/);
+  assert.equal(f.selected().slug,'dushanbe');assert.equal(f.counts()[2],0);
+  assert.deepEqual([...store.values()].map(JSON.parse),[[JSON.stringify(['road','moscow'])]]);
+  const reopened=fixture([],store);await ready(reopened);reopened.only(true);
+  assert.match(reopened.cards(),/Радио Мир/);reopened.favorite(ruStation);
+  assert.equal(reopened.cards(),'');assert.match(reopened.filterStatus(),/No matching favorites/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[]);
+  assert.equal(reopened.counts()[2],0);
+});
+
+test('favorites survive temporary absence without leaking across identical slugs in distinct companies',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(ruStation);f.only(true);
+  const refresh=f.refreshStationStatus();f.ok(1,[{...ruStation,company_slug:'other',name:'Other radio'},tgStation]);await refresh;
+  assert.equal(f.cards(),'');assert.match(f.filterStatus(),/No matching favorites/);
+  const restored=f.refreshStationStatus();f.ok(2,[ruStation,tgStation]);await restored;
+  assert.match(f.cards(),/Радио Мир/);assert.equal(f.counts()[2],0);
+});
+
+test('storage denial or conflict retains tab favorites and warns without overwriting existing data',async()=>{
+  const store=new Map(),f=fixture([],store,true);await ready(f);f.favorite(ruStation);f.only(true);
+  assert.match(f.cards(),/Радио Мир/);assert.match(f.filterStatus(),/this tab only/);assert.equal(store.size,0);
+  const b=fixture([],store);await ready(b);store.set('wayline-station-favorites-v1',JSON.stringify([JSON.stringify(['alpha-co','alpha'])]));
+  b.favorite(ruStation);assert.match(b.filterStatus(),/this tab only/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['alpha-co','alpha'])]);
+  assert.equal(b.counts()[2],0);
+});
+
+test('duplicate card polling keeps rendered controls and search independent of selected station',async()=>{
+  const f=fixture();await ready(f);f.search('alpha');const before=f.cards(),writes=f.cardWrites();
+  const refresh=f.refreshStationStatus();f.ok(1,[tgStation,ruStation,enStation]);await refresh;
+  assert.equal(f.cards(),before);assert.equal(f.cardWrites(),writes);assert.equal(f.selected().slug,'dushanbe');assert.equal(f.counts()[2],0);
+});

@@ -4,3 +4,19 @@
 
 button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+/* Search and favorites are independent of active playback. */
+.station-filters{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0;color:var(--muted)}
+.station-filters[hidden]{display:none}
+.station-filters input[type=search]{flex:1;min-width:0;max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px;font:inherit}
+.favorites-filter{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.favorites-filter input{accent-color:var(--teal)}
+.station-entry{display:flex;gap:6px;min-width:0}
+.station-entry .station-card{flex:1;min-width:0}
+.station-entry .station-card strong,.station-entry .station-card small{overflow-wrap:anywhere}
+.station-symbol{flex-shrink:0}
+.station-favorite{flex:0 0 44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--teal);font-size:23px;cursor:pointer}
+.station-favorite[aria-pressed=true]{background:#142d2a;border-color:var(--teal)}
+.station-filters input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+#stationFilterStatus:not(:empty){margin:8px 0}
+@media(max-width:560px){.station-filters input[type=search]{flex-basis:100%}}

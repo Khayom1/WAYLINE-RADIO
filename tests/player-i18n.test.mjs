@@ -9,7 +9,7 @@ test('station counts use English, Russian and Tajik labels with Russian plural r
   assert.match(source, /n>10&&n<20\?'станций'/);
   assert.match(source, /last===1\?'станция':last>=2&&last<=4\?'станции':'станций'/);
   assert.match(source, /lang==='tg'\)return count\+' радиостансия'/);
-  assert.match(source, /stationCount'\)\.textContent=stations\.length\?stationCountLabel\(stations\.length\):''/);
+  assert.match(source, /countText=stations\.length\?stationCountLabel\(visible\.length\):''/);
 });
 
 test('changing language refreshes the station count even when no station is selected', () => {

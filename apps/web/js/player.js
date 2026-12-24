@@ -22,6 +22,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     catalogLoading:'Радиостансияҳо бор шуда истодаанд…',catalogEmpty:'Ҳоло радиостансияе дастрас нест.',catalogFailed:'Радиостансияҳо бор нашуданд. Пайвастро санҷед.',
     catalogDemo:'Радиостансияҳои намоишии захирашуда нишон дода шудаанд. Пахши зинда тасдиқ нашудааст.',catalogStale:'Рӯйхат нав нашуд. Рӯйхати охирини дастрас нишон дода шудааст.'
   });
+  Object.assign(i18n.en,{"stationSearch": "Search stations", "favoritesOnly": "Favorites only", "favoriteStation": "Favorite station", "noMatches": "No stations match your search.", "noFavorites": "No matching favorites. Change the filter or add a favorite.", "favoriteSession": "Favorites could not be saved. Changes apply to this tab only.", "favoriteLimit": "You can save up to 100 favorites."});
+  Object.assign(i18n.ru,{"stationSearch": "Поиск станций", "favoritesOnly": "Только избранные", "favoriteStation": "Избранная станция", "noMatches": "Станции по вашему запросу не найдены.", "noFavorites": "Нет подходящих избранных станций. Измените фильтр или добавьте станцию.", "favoriteSession": "Не удалось сохранить избранное. Изменения действуют только в этой вкладке.", "favoriteLimit": "Можно сохранить до 100 избранных станций."});
+  Object.assign(i18n.tg,{"stationSearch": "Ҷустуҷӯи радиостансияҳо", "favoritesOnly": "Танҳо дӯстдоштаҳо", "favoriteStation": "Радиои дӯстдошта", "noMatches": "Радиостансияҳои мувофиқ ёфт нашуданд.", "noFavorites": "Радиои дӯстдоштаи мувофиқ нест. Филтрро иваз кунед ё радио илова кунед.", "favoriteSession": "Дӯстдоштаҳо захира нашуданд. Тағйирот танҳо дар ҳамин ҷадвал амал мекунад.", "favoriteLimit": "То 100 радиои дӯстдоштаро захира кардан мумкин аст."});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null;
   let playbackFailureKey=null,catalogState='loading';
@@ -36,14 +39,82 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(lang==='tg')return count+' радиостансия';
     return count+' '+(count===1?'station':'stations');
   }
-  function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('');
+  const favoriteKey='wayline-station-favorites-v1';
+  let favorites=new Set(),favoriteRaw=null,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null;
+  function stationIdentity(s){
+    const company=s.company_slug||s.companySlug,slug=s.slug;
+    return typeof company==='string'&&company.length>0&&company.length<=100&&typeof slug==='string'&&slug.length>0&&slug.length<=100?JSON.stringify([company,slug]):null;
+  }
+  function loadFavorites(){
+    try{
+      favoriteRaw=localStorage.getItem(favoriteKey);
+      const values=JSON.parse(favoriteRaw??'[]');
+      if(!Array.isArray(values)||values.length>100||!values.every(value=>{
+        if(typeof value!=='string'||value.length>500)return false;
+        try{const parts=JSON.parse(value);return Array.isArray(parts)&&parts.length===2&&parts.every(part=>typeof part==='string'&&part.length>0&&part.length<=100)&&JSON.stringify(parts)===value;}catch{return false;}
+      }))throw Error('Invalid saved favorites');
+      favorites=new Set(values);
+    }catch{favoriteWritable=false;favoriteWarning='favoriteSession';}
+  }
+  function toggleFavorite(identity){
+    if(!identity||!stations.some(s=>stationIdentity(s)===identity))return;
+    if(favorites.has(identity))favorites.delete(identity);
+    else{
+      if(favorites.size>=100){favoriteWarning='favoriteLimit';renderCards();return;}
+      favorites.add(identity);
+    }
+    favoriteWarning=null;
+    try{
+      if(!favoriteWritable||localStorage.getItem(favoriteKey)!==favoriteRaw){favoriteWritable=false;throw Error('Favorite storage changed');}
+      const raw=JSON.stringify([...favorites]);
+      localStorage.setItem(favoriteKey,raw);favoriteRaw=raw;
+    }catch{favoriteWarning='favoriteSession';}
+    renderCards();
+  }
+  const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase().trim();
+  function visibleStations(){
+    const query=normalizeSearch($('stationSearch')?.value),tokens=query?query.split(/\s+/):[];
+    const only=$('favoritesOnly')?.checked===true;
+    return stations.filter(s=>{
+      if(only&&!favorites.has(stationIdentity(s)))return false;
+      const haystack=normalizeSearch([s.name,s.companyName,s.company_name,s.description,s.slug,s.company_slug].filter(Boolean).join(' '));
+      return tokens.every(token=>haystack.includes(token));
+    });
+  }
+  function renderCards(){
+    const box=$('stationCards'),visible=visibleStations();
+    const markup=visible.map(s=>{
+      const key=stationIdentity(s),favorite=key!==null&&favorites.has(key);
+      const card='<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+escape(s.slug)+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>';
+      const star=key===null?'':'<button type="button" class="station-favorite" data-favorite="'+escape(key)+'" aria-pressed="'+String(favorite)+'" aria-label="'+escape(tx('favoriteStation')+': '+(s.name||s.slug))+'">'+(favorite?'★':'☆')+'</button>';
+      return '<div class="station-entry">'+card+star+'</div>';
+    }).join('');
+    // Avoid discarding focused controls on an unchanged catalog poll.
+    if(lastCardMarkup!==markup){
+      const active=document.activeElement,inside=Boolean(active&&box.contains?.(active));
+      const slug=inside?active.dataset?.slug:undefined,key=inside?active.dataset?.favorite:undefined;
+      box.innerHTML=markup;lastCardMarkup=markup;
+      if(inside){
+        const replacement=Array.from(box.querySelectorAll?.('[data-slug],[data-favorite]')??[]).find(node=>
+          (slug!==undefined&&node.dataset.slug===slug)||(key!==undefined&&node.dataset.favorite===key));
+        (replacement||$('stationSearch'))?.focus?.({preventScroll:true});
+      }
+    }
     renderCatalogStatus();
   }
   function renderCatalogStatus(){
     const status=$('stationCatalogStatus'),key={loading:'catalogLoading',empty:'catalogEmpty',failed:'catalogFailed',demo:'catalogDemo',stale:'catalogStale'}[catalogState];
     const message=key?tx(key):'';
     if(status.textContent!==message)status.textContent=message;
-    $('stationCount').textContent=stations.length?stationCountLabel(stations.length):'';
+    const visible=visibleStations(),count=$('stationCount');
+    const countText=stations.length?stationCountLabel(visible.length):'';
+    if(count.textContent!==countText)count.textContent=countText;
+    const filterStatus=$('stationFilterStatus');
+    if(filterStatus){
+      const noMatch=stations.length&&!visible.length?tx($('favoritesOnly')?.checked?'noFavorites':'noMatches'):'';
+      const message=[noMatch,favoriteWarning?tx(favoriteWarning):''].filter(Boolean).join(' ');
+      if(filterStatus.textContent!==message)filterStatus.textContent=message;
+    }
   }
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   async function cancelResponseBody(response){try{await response?.body?.cancel();}catch{}}
@@ -124,7 +195,16 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       stationRequestInFlight=false;
     }
   }
-  $('stationCards').addEventListener('click',e=>{const b=e.target.closest('[data-slug]');if(!b)return;const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);});
+  $('stationCards').addEventListener('click',e=>{
+    const favorite=e.target.closest('[data-favorite]');
+    if(favorite){toggleFavorite(favorite.dataset.favorite);return;}
+    const b=e.target.closest('[data-slug]');if(!b)return;
+    const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);
+  });
+  loadFavorites();
+  $('stationSearch')?.addEventListener('input',renderCards);
+  $('favoritesOnly')?.addEventListener('change',renderCards);
+  if($('stationFilters'))$('stationFilters').hidden=false;
   function clearReconnect(){
     if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
   }
