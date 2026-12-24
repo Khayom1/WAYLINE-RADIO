@@ -15,22 +15,23 @@ function deferred(){
 const drain=()=>new Promise(resolve=>setImmediate(resolve));
 
 function fixture(){
-  const events=[], exits=[], errors=[], lockOwners=new Set(['first','second']);
+  const events=[], exits=[], errors=[], retries=[], lockOwners=new Set(['first','second']);
   const poll=deferred(), stopped={first:deferred(),second:deferred()};
   const jobs=new Map([['first',{}],['second',{}]]);
   const env={
     stopping:false,timer:1,busy:true,lockLossPromise:null,jobs,
     clearInterval(){events.push('clear timer');},
     async waitForIdle(isBusy){events.push('wait for poll');assert.equal(isBusy(),true);await poll.promise;},
-    async stopJob(slug){events.push('stop '+slug);await stopped[slug].promise;lockOwners.delete(slug);},
+    async stopJob(slug){events.push('stop '+slug);await stopped[slug].promise;lockOwners.delete(slug);jobs.delete(slug);return true;},
     lockManager:{async close(){events.push('close locks');lockOwners.clear();}},
     heartbeat:{async stop(){events.push('stop heartbeat');}},
     pool:{async end(){events.push('end pool');}},
     process:{exit(code){exits.push(code);}},
+    setTimeout(fn,ms){retries.push({fn,ms});},
     console:{error(...messages){errors.push(messages);}},
   };
   const worker=vm.runInNewContext(code+'\n({shutdown,handleShutdown});',env);
-  return {...worker,events,exits,errors,lockOwners,poll,stopped,env};
+  return {...worker,events,exits,errors,retries,lockOwners,poll,stopped,env};
 }
 
 test('two signals share one shutdown; the active poll and both children finish before shared cleanup', async()=>{
@@ -68,7 +69,9 @@ test('failed child prevents shared lock and pool cleanup, drains peer, and repor
   await drain();
   assert.deepEqual(f.events,['clear timer','wait for poll','stop first','stop second','stop heartbeat']);
   assert.deepEqual([...f.lockOwners],['first']);
-  assert.deepEqual(f.exits,[1]);
+  assert.deepEqual(f.exits,[]);
+  assert.equal(f.retries.length,1);
+  assert.equal(f.retries[0].ms,1000);
   assert.equal(f.errors.length,1);
   assert.doesNotMatch(String(f.errors[0][1]),/opaque failure/);
 });

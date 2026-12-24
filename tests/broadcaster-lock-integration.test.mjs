@@ -54,9 +54,11 @@ test('broadcaster retains mount ownership when an FFmpeg child cannot be confirm
   const end = broadcaster.indexOf('function startJob', start);
   const stopJob = broadcaster.slice(start, end);
   const stopped = stopJob.lastIndexOf('if (!stopped)');
-  const release = stopJob.indexOf('if (releaseLock) await lockManager.release(slug)', stopped);
+  const release = stopJob.indexOf('await lockManager.release(slug)', stopped);
   assert.ok(start >= 0 && end > start);
-  assert.ok(stopJob.includes('await stopChild(job.child)'));
+  assert.ok(stopJob.includes('await terminateJobChild(job)'));
+  assert.ok(stopJob.includes('then(() => stopChild(child))'));
+  assert.match(stopJob,/if \(job\.terminationPromise\) return job\.terminationPromise/);
   assert.ok(stopped >= 0 && release > stopped);
   assert.match(stopJob, /retaining broadcaster lock/);
   assert.match(stopJob, /job\.stopPromise = null/);

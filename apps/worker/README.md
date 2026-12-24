@@ -13,3 +13,16 @@ The standalone queue preview module (`src/queue-preview.js`) plans track choices
 from validated weekly-programming requests at explicitly supplied UTC start
 instants. It does not start the broadcaster, produce audio, persist a schedule,
 or report a planned track as playing. See [queue preview contract](../../docs/QUEUE_PREVIEW.md).
+
+## Broadcaster lifecycle hardening (development candidate)
+
+During known lock-session loss, the candidate drains all local children before
+a new reconciliation, retries only unconfirmed stops, and never intentionally
+exits its lock-owning parent before positive child-stop confirmation. A delayed
+playlist publication cannot overwrite another launch's path. The heartbeat is
+worker liveness, not proof of ownership, audio delivery or station availability.
+Actual database-session loss may free an advisory lock while an older child
+continues; this is local lifecycle protection, not physical cross-replica
+fencing. Isolated inert-child tests have passed locally; revised PostgreSQL and
+Docker acceptance is still pending, not a release or production availability
+claim.

@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/composed-validation.yml"
       - "scripts/test-listener-postgres.mjs"
+      - "scripts/test-broadcaster-postgres.mjs"
       - "apps/worker/**"
       - "tests/**"
       - "database/**"
@@ -54,12 +55,21 @@ jobs:
         run: |
           set -euo pipefail
           git log -1 --format='%H %P %T'
-          test "$(git rev-parse HEAD^1)" = '4e476e23fc7f391c3804bad6f23d4b7ccbd4e6d9'
+          test "$(git rev-parse HEAD^1)" = 'fb3f58be583c8dd4d32a32b67dfa794e02cf28a6'
           git config user.name "Wayline integration fixture"
           git config user.email "fixture@example.invalid"
-          for commit in 39ae778e3e7fe6e7f0b2d33ffe3c43d09e83c554 e5c90db5c9fb45b1f2311df3e279daeb0a7b856b 90fbd5048e7e2104f5eab7e73b56892941ba041f; do
+          for commit in e5c90db5c9fb45b1f2311df3e279daeb0a7b856b 90fbd5048e7e2104f5eab7e73b56892941ba041f; do
             git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
-            git merge --no-ff --no-edit "$commit"
+            # Local diagnostic only: main's independently verified README is authoritative.
+            # The control draft changes README; only that exact doc conflict may be resolved.
+            if ! git merge --no-ff --no-commit "$commit"; then
+              test "$(git diff --name-only --diff-filter=U)" = README.md
+            fi
+            if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+              git checkout fb3f58be583c8dd4d32a32b67dfa794e02cf28a6 -- README.md
+              test -z "$(git diff --name-only --diff-filter=U)"
+              git commit --no-edit
+            fi
             git merge-base --is-ancestor "$commit" HEAD
             git log -1 --format='%H %P %T'
           done
@@ -71,6 +81,11 @@ jobs:
           npm run check
           bash -n scripts/ci-smoke.sh
           npm test
+      - name: Prove advisory-lock loss with isolated inert child and fresh PostgreSQL
+        env:
+          WAYLINE_TEST_POSTGRES: '1'
+          WAYLINE_FIXTURE_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: node scripts/test-broadcaster-postgres.mjs
       - name: Prove historical upgrade and exact analytics queries with PostgreSQL
         env:
           WAYLINE_TEST_POSTGRES: '1'

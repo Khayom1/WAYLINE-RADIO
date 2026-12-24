@@ -13,13 +13,15 @@ assert.ok(previousStart >= 0 && end > previousStart);
 function fixture({ eligible = track => ({ allowed: track.approved }) } = {}) {
   const readiness = [], held = new Set(), localLaunches = [], changes = [];
   const jobs = new Map(), available = new Set();
+  let nextPlaylist = 0;
   let rows = [], unavailable = false, denied = false, lockVerified = true;
   const ctx = {
-    busy: false, stopping: false, lockLossPromise: null, jobs, PLAYLIST_DIR: '/fixture', MEDIA_DIR: '/fixture',
+    busy: false, stopping: false, lockLossPromise: null, lockLossDraining: false, jobs, PLAYLIST_DIR: '/fixture', MEDIA_DIR: '/fixture',
     pool: { async query(){
       if (unavailable) throw new Error('synthetic database unavailable');
       return { rows };
     } },
+    randomUUID: () => 'fixture-' + (++nextPlaylist), rm: async () => {},
     resolve: (directory, file) => directory + '/' + file,
     safeMount: slug => Boolean(slug), canBroadcastTrack: eligible,
     resolveManagedAudioFile: async file => available.has(file) ? { file } : null,
@@ -132,8 +134,8 @@ test('a failed poll at UTC license expiry does not reconcile; the next success u
   ]);
   await f.tick();
   assert.deepEqual(f.changes.filter(([event]) => event === 'write'), [
-    ['write', '/fixture/station-a.ffconcat.tmp', [expired, backup]],
-    ['write', '/fixture/station-b.ffconcat.tmp', [solo]],
+    ['write', '/fixture/station-a.fixture-1.ffconcat.tmp', [expired, backup]],
+    ['write', '/fixture/station-b.fixture-2.ffconcat.tmp', [solo]],
   ]);
   assert.deepEqual([...f.held], ['station-a', 'station-b']);
   f.changes.length = 0;
@@ -149,8 +151,8 @@ test('a failed poll at UTC license expiry does not reconcile; the next success u
   await f.tick();
   assert.deepEqual(f.changes, [
     ['stop', 'station-a', false],
-    ['write', '/fixture/station-a.ffconcat.tmp', [backup]],
-    ['rename', '/fixture/station-a.ffconcat.tmp', '/fixture/station-a.ffconcat'],
+    ['write', '/fixture/station-a.fixture-3.ffconcat.tmp', [backup]],
+    ['rename', '/fixture/station-a.fixture-3.ffconcat.tmp', '/fixture/station-a.fixture-3.ffconcat'],
     ['start', 'station-a', true],
     ['stop', 'station-b', true],
   ]);
