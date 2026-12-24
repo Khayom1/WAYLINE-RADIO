@@ -12,7 +12,12 @@ is added. A favorite for an unavailable station does not create a station or
 start a stream; it can reappear when the same identity returns to the catalog.
 Search text and filter selection are not saved. If the browser denies storage
 or another tab changes the stored favorites, new changes remain in this tab and
-the interface shows a warning. Clearing browser site data removes saved favorites.
+the interface shows a warning. Open **Manage favorites** to remove any saved identity, including a station
+that is no longer listed, with no change to playback. **Clear all favorites**
+requires confirmation. A local storage conflict never overwrites another tab's
+saved snapshot; the manager displays that the change is tab-only. An explicitly
+confirmed clear can also reset a known malformed saved list, provided it has not
+changed since loading. Clearing browser site data also removes saved favorites.
 
 The existing catalog status continues to distinguish demo, stale, loading and
 unavailable catalogs from an empty search result. Unchanged catalog polls avoid
@@ -20,3 +25,15 @@ rebuilding the card list. A changed list attempts to retain focus on the same
 control if it is still visible. Real-browser keyboard, mobile viewport and
 PWA update acceptance remain required; Node fixtures do not establish those
 native behaviors or real stream performance.
+
+## Browser acceptance
+
+The read-only public CI job uses the installed Chromium/ChromeDriver and a
+disposable local HTTP catalog with synthetic station records, blank stream URLs
+and empty announcements. It checks native DOM selection, multilingual search,
+saved favorites, focus across catalog refresh, removing an unavailable favorite,
+and narrow 320/360px desktop-emulated viewports. It blocks remote font requests,
+does not play or download audio, and asserts zero loopback media requests.
+The job does not establish physical mobile, lock-screen, PWA offline update,
+actual broadcast or external-font layout performance. The regular Node and
+Docker CI gates remain separate.

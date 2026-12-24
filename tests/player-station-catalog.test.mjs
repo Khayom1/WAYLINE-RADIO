@@ -12,6 +12,7 @@ const slice = (begin, end) => {
 };
 
 function fixture(local = [], store = new Map(), denied = false) {
+  let confirmed = true;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
@@ -33,7 +34,7 @@ function fixture(local = [], store = new Map(), denied = false) {
     $, AbortSignal, localStations: () => local,
     localStorage:{getItem:k=>store.get(k)??null,setItem(k,v){if(denied)throw Error("denied");store.set(k,v);}},
     document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
-    window: {setInterval(fn,ms){ timers.set(ms,fn); }},
+    window: {setInterval(fn,ms){ timers.set(ms,fn); },confirm(){return confirmed;}},
     loadAnnouncements(){ announcementLoads++; },
     async cancelResponseBody(response) { await response.body.cancel(); },
     audio: { src:'fixture', paused:true, load(){}, play(){ plays++; this.paused=false; }, pause(){ this.paused=true; } },
@@ -57,6 +58,9 @@ function fixture(local = [], store = new Map(), denied = false) {
     search(value){ $('stationSearch').value=value;events.get('stationSearch:input')(); },
     only(value){ $('favoritesOnly').checked=value;events.get('favoritesOnly:change')(); },
     favorite(station){events.get('stationCards:click')({target:{closest(selector){return selector==='[data-favorite]'?{dataset:{favorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
+    removeSaved(station){events.get('favoriteManagerList:click')({target:{closest(selector){return selector==='[data-remove-favorite]'?{dataset:{removeFavorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
+    clearSaved(allow=true){confirmed=allow;events.get('clearFavorites:click')();},
+    manager:()=>$('favoriteManagerList').innerHTML, managerStatus:()=>$('favoriteManagerStatus').textContent,
     filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
 
     pollStations: () => timers.get(15000)(),
@@ -223,4 +227,44 @@ test('duplicate card polling keeps rendered controls and search independent of s
   const f=fixture();await ready(f);f.search('alpha');const before=f.cards(),writes=f.cardWrites();
   const refresh=f.refreshStationStatus();f.ok(1,[tgStation,ruStation,enStation]);await refresh;
   assert.equal(f.cards(),before);assert.equal(f.cardWrites(),writes);assert.equal(f.selected().slug,'dushanbe');assert.equal(f.counts()[2],0);
+});
+
+test('manage favorites removes an unavailable identity without changing current selection or playback',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(ruStation);f.favorite(tgStation);
+  const refresh=f.refreshStationStatus();f.ok(1,[tgStation,enStation]);await refresh;
+  assert.match(f.manager(),/road \/ moscow/);assert.match(f.manager(),/Not in current list/);
+  assert.match(f.manager(),/Ҷаҳон FM/);
+  const before=f.selected().slug;f.removeSaved(ruStation);
+  assert.doesNotMatch(f.manager(),/moscow/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['road','dushanbe'])]);
+  assert.equal(f.selected().slug,before);assert.equal(f.counts()[2],0);
+  const restored=f.refreshStationStatus();f.ok(2,[ruStation,tgStation]);await restored;
+  f.only(true);assert.doesNotMatch(f.cards(),/Радио Мир/);
+});
+test('clear favorites requires confirmation and does not erase a changed saved snapshot',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(tgStation);f.favorite(ruStation);
+  const previous=store.get('wayline-station-favorites-v1');f.clearSaved(false);
+  assert.equal(store.get('wayline-station-favorites-v1'),previous);
+  store.set('wayline-station-favorites-v1',JSON.stringify([JSON.stringify(['alpha-co','alpha'])]));
+  f.clearSaved();assert.match(f.filterStatus(),/this tab only/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['alpha-co','alpha'])]);
+  assert.equal(f.counts()[2],0);
+});
+test('explicit clear resets only a known malformed saved snapshot, then allows new favorites',async()=>{
+  const key='wayline-station-favorites-v1',store=new Map([[key,'{invalid json']]),f=fixture([],store);await ready(f);
+  assert.match(f.filterStatus(),/this tab only/);
+  f.favorite(ruStation);assert.equal(store.get(key),'{invalid json');
+  f.clearSaved(false);assert.equal(store.get(key),'{invalid json');
+  f.clearSaved();assert.deepEqual(JSON.parse(store.get(key)),[]);
+  f.favorite(tgStation);assert.deepEqual(JSON.parse(store.get(key)),[JSON.stringify(['road','dushanbe'])]);
+  assert.equal(f.counts()[2],0);
+});
+test('clear and remove preserve durable preferences independently of search and reopen',async()=>{
+  const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);await ready(f);
+  f.favorite(tgStation);f.favorite(ruStation);f.search('alpha');f.only(true);
+  assert.match(f.manager(),/Ҷаҳон FM/);assert.match(f.manager(),/Радио Мир/);
+  f.clearSaved();assert.deepEqual(JSON.parse(store.get(key)),[]);
+  assert.match(f.manager(),/No saved favorites/);assert.equal(f.selected().slug,'dushanbe');
+  const reopened=fixture([],store);await ready(reopened);reopened.only(true);assert.equal(reopened.cards(),'');
+  assert.equal(reopened.counts()[2],0);
 });

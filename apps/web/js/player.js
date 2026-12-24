@@ -22,8 +22,11 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     catalogLoading:'Радиостансияҳо бор шуда истодаанд…',catalogEmpty:'Ҳоло радиостансияе дастрас нест.',catalogFailed:'Радиостансияҳо бор нашуданд. Пайвастро санҷед.',
     catalogDemo:'Радиостансияҳои намоишии захирашуда нишон дода шудаанд. Пахши зинда тасдиқ нашудааст.',catalogStale:'Рӯйхат нав нашуд. Рӯйхати охирини дастрас нишон дода шудааст.'
   });
+  Object.assign(i18n.en,{"manageFavorites": "Manage favorites", "favoriteManagerHint": "Remove saved stations, even when they are no longer listed.", "favoriteNotListed": "Not in current list", "removeFavorite": "Remove favorite", "clearFavorites": "Clear all favorites", "confirmClearFavorites": "Clear all saved favorites in this browser? Playback will not change.", "noSavedFavorites": "No saved favorites.", "savedFavorites": "Saved favorites", "invalidFavorites": "Saved favorites could not be read. You can explicitly clear the invalid saved list."});
   Object.assign(i18n.en,{"stationSearch": "Search stations", "favoritesOnly": "Favorites only", "favoriteStation": "Favorite station", "noMatches": "No stations match your search.", "noFavorites": "No matching favorites. Change the filter or add a favorite.", "favoriteSession": "Favorites could not be saved. Changes apply to this tab only.", "favoriteLimit": "You can save up to 100 favorites."});
+  Object.assign(i18n.ru,{"manageFavorites": "Управление избранным", "favoriteManagerHint": "Удаляйте сохранённые станции, даже если их больше нет в списке.", "favoriteNotListed": "Нет в текущем списке", "removeFavorite": "Удалить из избранного", "clearFavorites": "Очистить избранное", "confirmClearFavorites": "Очистить все избранные станции в этом браузере? Воспроизведение не изменится.", "noSavedFavorites": "Нет сохранённых станций.", "savedFavorites": "Избранных станций", "invalidFavorites": "Не удалось прочитать избранное. Можно явно очистить повреждённый список."});
   Object.assign(i18n.ru,{"stationSearch": "Поиск станций", "favoritesOnly": "Только избранные", "favoriteStation": "Избранная станция", "noMatches": "Станции по вашему запросу не найдены.", "noFavorites": "Нет подходящих избранных станций. Измените фильтр или добавьте станцию.", "favoriteSession": "Не удалось сохранить избранное. Изменения действуют только в этой вкладке.", "favoriteLimit": "Можно сохранить до 100 избранных станций."});
+  Object.assign(i18n.tg,{"manageFavorites": "Идоракунии дӯстдоштаҳо", "favoriteManagerHint": "Радиоҳои захирашударо ҳатто агар дар рӯйхат набошанд, ҳазф кунед.", "favoriteNotListed": "Дар рӯйхати ҷорӣ нест", "removeFavorite": "Ҳазф аз дӯстдоштаҳо", "clearFavorites": "Пок кардани дӯстдоштаҳо", "confirmClearFavorites": "Ҳамаи дӯстдоштаҳои ин браузер пок карда шаванд? Пахш тағйир намеёбад.", "noSavedFavorites": "Радиои дӯстдоштаи захирашуда нест.", "savedFavorites": "Радиоҳои дӯстдошта", "invalidFavorites": "Дӯстдоштаҳо хонда нашуданд. Метавонед рӯйхати вайроншударо ошкоро пок кунед."});
   Object.assign(i18n.tg,{"stationSearch": "Ҷустуҷӯи радиостансияҳо", "favoritesOnly": "Танҳо дӯстдоштаҳо", "favoriteStation": "Радиои дӯстдошта", "noMatches": "Радиостансияҳои мувофиқ ёфт нашуданд.", "noFavorites": "Радиои дӯстдоштаи мувофиқ нест. Филтрро иваз кунед ё радио илова кунед.", "favoriteSession": "Дӯстдоштаҳо захира нашуданд. Тағйирот танҳо дар ҳамин ҷадвал амал мекунад.", "favoriteLimit": "То 100 радиои дӯстдоштаро захира кардан мумкин аст."});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null;
@@ -40,21 +43,21 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     return count+' '+(count===1?'station':'stations');
   }
   const favoriteKey='wayline-station-favorites-v1';
-  let favorites=new Set(),favoriteRaw=null,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null;
+  let favorites=new Set(),favoriteRaw=null,favoriteRawKnown=false,favoriteInvalid=false,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null,lastFavoriteMarkup=null;
   function stationIdentity(s){
     const company=s.company_slug||s.companySlug,slug=s.slug;
     return typeof company==='string'&&company.length>0&&company.length<=100&&typeof slug==='string'&&slug.length>0&&slug.length<=100?JSON.stringify([company,slug]):null;
   }
   function loadFavorites(){
     try{
-      favoriteRaw=localStorage.getItem(favoriteKey);
+      favoriteRaw=localStorage.getItem(favoriteKey);favoriteRawKnown=true;
       const values=JSON.parse(favoriteRaw??'[]');
       if(!Array.isArray(values)||values.length>100||!values.every(value=>{
         if(typeof value!=='string'||value.length>500)return false;
         try{const parts=JSON.parse(value);return Array.isArray(parts)&&parts.length===2&&parts.every(part=>typeof part==='string'&&part.length>0&&part.length<=100)&&JSON.stringify(parts)===value;}catch{return false;}
       }))throw Error('Invalid saved favorites');
       favorites=new Set(values);
-    }catch{favoriteWritable=false;favoriteWarning='favoriteSession';}
+    }catch{favoriteWritable=false;favoriteInvalid=favoriteRawKnown;favoriteWarning='favoriteSession';}
   }
   function toggleFavorite(identity){
     if(!identity||!stations.some(s=>stationIdentity(s)===identity))return;
@@ -63,13 +66,59 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       if(favorites.size>=100){favoriteWarning='favoriteLimit';renderCards();return;}
       favorites.add(identity);
     }
+    persistFavorites();
+    renderCards();
+  }
+  function persistFavorites(resetInvalid=false){
     favoriteWarning=null;
     try{
-      if(!favoriteWritable||localStorage.getItem(favoriteKey)!==favoriteRaw){favoriteWritable=false;throw Error('Favorite storage changed');}
+      const resetKnownInvalid=resetInvalid&&favoriteInvalid&&favoriteRawKnown;
+      if(!favoriteRawKnown||localStorage.getItem(favoriteKey)!==favoriteRaw){
+        favoriteWritable=false;favoriteInvalid=false;throw Error('Favorite storage changed');
+      }
+      if(!favoriteWritable&&!resetKnownInvalid)throw Error('Favorite storage is not writable');
       const raw=JSON.stringify([...favorites]);
-      localStorage.setItem(favoriteKey,raw);favoriteRaw=raw;
+      localStorage.setItem(favoriteKey,raw);favoriteRaw=raw;favoriteRawKnown=true;
+      favoriteWritable=true;favoriteInvalid=false;
     }catch{favoriteWarning='favoriteSession';}
+  }
+  function removeSavedFavorite(identity){
+    if(!favorites.has(identity))return;
+    favorites.delete(identity);
+    persistFavorites();
     renderCards();
+  }
+  function clearSavedFavorites(){
+    if(!favorites.size&&!favoriteInvalid)return;
+    if(!window.confirm(tx('confirmClearFavorites')))return;
+    favorites.clear();
+    persistFavorites(true);
+    renderCards();
+    if(document.activeElement===$('clearFavorites')&&$('clearFavorites')?.disabled)$('favoriteManagerSummary')?.focus?.();
+  }
+  function renderFavoritesManager(){
+    const box=$('favoriteManagerList'),count=$('favoriteManagerStatus'),clear=$('clearFavorites');
+    if(!box||!count||!clear)return;
+    const rows=[...favorites].map(identity=>{
+      const station=stations.find(s=>stationIdentity(s)===identity);
+      const parts=JSON.parse(identity);
+      const label=station?(station.name||station.slug):parts.join(' / ');
+      const secondary=station?(station.companyName||station.company_name||parts[0]):tx('favoriteNotListed');
+      return '<div class="favorite-manager-row"><div><strong>'+escape(label)+'</strong><small>'+escape(secondary)+'</small></div><button type="button" data-remove-favorite="'+escape(identity)+'" aria-label="'+escape(tx('removeFavorite')+': '+label)+'">'+escape(tx('removeFavorite'))+'</button></div>';
+    }).join('');
+    const markup=rows||'<p class="muted">'+escape(tx(favoriteInvalid?'invalidFavorites':'noSavedFavorites'))+'</p>';
+    if(markup!==lastFavoriteMarkup){
+      const active=document.activeElement,inside=Boolean(active&&box.contains?.(active));
+      const key=inside?active.dataset?.removeFavorite:undefined;
+      box.innerHTML=markup;lastFavoriteMarkup=markup;
+      if(inside){
+        const equivalent=Array.from(box.querySelectorAll?.('[data-remove-favorite]')??[]).find(node=>node.dataset.removeFavorite===key);
+        (equivalent||$('favoriteManagerSummary'))?.focus?.({preventScroll:true});
+      }
+    }
+    const message=tx('savedFavorites')+': '+favorites.size+(favoriteWarning?' · '+tx(favoriteWarning):'');
+    if(count.textContent!==message)count.textContent=message;
+    clear.disabled=!favorites.size&&!favoriteInvalid;
   }
   const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase().trim();
   function visibleStations(){
@@ -101,6 +150,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       }
     }
     renderCatalogStatus();
+    renderFavoritesManager();
   }
   function renderCatalogStatus(){
     const status=$('stationCatalogStatus'),key={loading:'catalogLoading',empty:'catalogEmpty',failed:'catalogFailed',demo:'catalogDemo',stale:'catalogStale'}[catalogState];
@@ -205,6 +255,12 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   $('stationSearch')?.addEventListener('input',renderCards);
   $('favoritesOnly')?.addEventListener('change',renderCards);
   if($('stationFilters'))$('stationFilters').hidden=false;
+  $('favoriteManagerList')?.addEventListener('click',e=>{
+    const remove=e.target.closest('[data-remove-favorite]');
+    if(remove)removeSavedFavorite(remove.dataset.removeFavorite);
+  });
+  $('clearFavorites')?.addEventListener('click',clearSavedFavorites);
+  if($('favoriteManager'))$('favoriteManager').hidden=false;
   function clearReconnect(){
     if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
   }
