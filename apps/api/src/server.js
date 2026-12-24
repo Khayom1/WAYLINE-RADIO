@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createListenerTracker } from './listener-tracker.js';
+import { pipeForwardedListener } from './forwarded-listener.js';
 import { Readable } from 'node:stream';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
@@ -190,33 +191,25 @@ async function handle(req,res){
  }
  if(req.method==='GET'&&path.startsWith('/api/v1/public/stations/')){const slug=path.split('/').pop(),r=await pool.query('SELECT s.name,s.slug,s.description,s.stream_url,c.name AS company_name,c.default_language,c.enabled_languages FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!r.rowCount)return fail(res,404,'Station not found.');const s=r.rows[0],live=await liveMounts();return json(res,200,{station:{...s,...streamStatus(s.stream_url,live.has(slug.toLowerCase())),stream_url:s.stream_url||('/stream/'+encodeURIComponent(slug))}});}
  const streamMatch=path.match(/^\/stream\/([a-z0-9][a-z0-9-]{0,79})$/i);if(req.method==='GET'&&streamMatch){const slug=streamMatch[1].toLowerCase(),station=await pool.query('SELECT s.id FROM stations s JOIN companies c ON c.id=s.company_id WHERE s.slug=$1 AND s.is_active AND c.is_active',[slug]);if(!station.rowCount)return fail(res,404,'Station not found.');const controller=new AbortController(),releaseClientAbort=abortOnClientDisconnect(req,res,controller),timer=setTimeout(()=>controller.abort(),7000);let upstream;try{upstream=await fetch(ICECAST_URL+'/'+encodeURIComponent(slug),{signal:controller.signal,headers:{'accept':'audio/mpeg'}});}catch{releaseClientAbort();if(req.aborted||res.destroyed)return;return fail(res,503,'Radio stream is offline. Add licensed tracks and wait for the broadcaster to connect.');}finally{clearTimeout(timer);}if(res.destroyed){releaseClientAbort();await cancelStreamResponseBody(upstream);return;}if(!upstream.ok||!upstream.body){releaseClientAbort();await cancelStreamResponseBody(upstream);return fail(res,503,'Radio stream is not broadcasting yet.');}
- let sessionId=null;
- try{
-  const tracked=await pool.query('INSERT INTO station_listen_sessions(station_id) VALUES($1) RETURNING id',[station.rows[0].id]);
-  sessionId=tracked.rows[0]?.id||null;
- }catch(error){console.error('Unable to record listener session:',error.message);}
- if(res.destroyed){
-  if(sessionId)await pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
-  releaseClientAbort();
-  await cancelStreamResponseBody(upstream);
-  return;
- }
- if(sessionId){activeListenerSessions.add(sessionId);ensureListenerHeartbeat();}
- const releaseListener=activeListeners.start(station.rows[0].id);
- let listenerFinalized=false;
- const finalizeListener=()=>{
-  if(listenerFinalized)return;
-  listenerFinalized=true;
-  releaseListener();
-  if(sessionId){
+ const stationId=station.rows[0].id;
+ res.writeHead(200,{'content-type':upstream.headers.get('content-type')||'audio/mpeg','cache-control':'no-store','icy-name':'WAYLINE RADIO','x-content-type-options':'nosniff'});
+ const audioStream=Readable.fromWeb(upstream.body);
+ pipeForwardedListener(audioStream,res,{
+  startActive:()=>activeListeners.start(stationId),
+  insertSession:async startedAt=>{
+   const tracked=await pool.query("INSERT INTO station_listen_sessions(station_id,started_at,measurement_kind) VALUES($1,$2,'payload_forwarded') RETURNING id",[stationId,startedAt]);
+   return tracked.rows[0]?.id||null;
+  },
+  registerSession:sessionId=>{activeListenerSessions.add(sessionId);ensureListenerHeartbeat();},
+  closeSession:async(sessionId,endedAt)=>{
    activeListenerSessions.delete(sessionId);
-   pool.query('UPDATE station_listen_sessions SET ended_at=NOW() WHERE id=$1 AND ended_at IS NULL',[sessionId]).catch(error=>console.error('Unable to close listener session:',error.message));
-  }
-  if(!activeListenerSessions.size&&listenerHeartbeatTimer){clearInterval(listenerHeartbeatTimer);listenerHeartbeatTimer=null;}
- };
- res.once('close',finalizeListener);
- res.once('finish',finalizeListener);
- res.writeHead(200,{'content-type':upstream.headers.get('content-type')||'audio/mpeg','cache-control':'no-store','icy-name':'WAYLINE RADIO','x-content-type-options':'nosniff'});const audioStream=Readable.fromWeb(upstream.body);res.on('close',()=>{if(!res.writableEnded)audioStream.destroy();});audioStream.on('error',()=>res.destroy()).pipe(res);return;}
+   if(!activeListenerSessions.size&&listenerHeartbeatTimer){clearInterval(listenerHeartbeatTimer);listenerHeartbeatTimer=null;}
+   await pool.query('UPDATE station_listen_sessions SET ended_at=$2 WHERE id=$1 AND ended_at IS NULL',[sessionId,endedAt]);
+  },
+  onEnd:releaseClientAbort,
+  onError:error=>console.error('Unable to record listener analytics:',error.message)
+ });
+ return;}
  if(!path.startsWith('/api/v1/admin/'))return staticFile(req,res,path);
  let user,companyId,effectiveRole;try{user=await auth(req);const access=await tenant(req,user);companyId=access.id;effectiveRole=access.role;}catch(e){if(e.status)return fail(res,e.status,e.message);throw e;}if(!['GET','HEAD'].includes(req.method)&&!['platform_admin','company_admin','editor'].includes(effectiveRole))return fail(res,403,'Read-only role cannot modify company data.');
  if(req.method==='GET'&&path==='/api/v1/admin/companies'){const r=user.role==='platform_admin'?await pool.query('SELECT id,name,slug,default_language,enabled_languages,is_active FROM companies ORDER BY name'):await pool.query('SELECT c.id,c.name,c.slug,c.default_language,c.enabled_languages,c.is_active FROM companies c JOIN company_memberships m ON m.company_id=c.id WHERE m.user_id=$1 ORDER BY c.name',[user.id]);return json(res,200,{companies:r.rows});}
@@ -316,11 +309,11 @@ if(req.method==='GET'&&path==='/api/v1/admin/members'){
  const requestedDays=Number(url.searchParams.get('days')||7),days=Number.isFinite(requestedDays)?Math.min(30,Math.max(1,Math.floor(requestedDays))):7;
  const [r,daily]=await Promise.all([
   pool.query(
-   "WITH active_sessions AS (SELECT station_id,COUNT(*)::int AS active_listeners FROM station_listen_sessions WHERE ended_at IS NULL AND last_seen_at>=NOW()-INTERVAL '15 minutes' GROUP BY station_id) SELECT s.id,s.name,s.slug,COALESCE(active_sessions.active_listeners,0)::int AS active_listeners,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') LEFT JOIN active_sessions ON active_sessions.station_id=s.id WHERE s.company_id=$1 GROUP BY s.id,active_sessions.active_listeners ORDER BY s.name",
+   "WITH active_sessions AS (SELECT station_id,COUNT(*)::int AS active_listeners FROM station_listen_sessions WHERE ended_at IS NULL AND last_seen_at>=NOW()-INTERVAL '15 minutes' GROUP BY station_id) SELECT s.id,s.name,s.slug,COALESCE(active_sessions.active_listeners,0)::int AS active_listeners,COUNT(ls.id)::int AS sessions,COUNT(ls.id) FILTER (WHERE ls.measurement_kind='payload_forwarded')::int AS payload_sessions,COUNT(ls.id) FILTER (WHERE ls.measurement_kind='legacy_connection')::int AS legacy_connection_sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds,COALESCE(AVG(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::int AS average_session_seconds,COUNT(ls.id) FILTER (WHERE ls.started_at>=NOW()-INTERVAL '24 hours')::int AS sessions_24h FROM stations s LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND ls.started_at>=NOW()-($2::int*INTERVAL '1 day') LEFT JOIN active_sessions ON active_sessions.station_id=s.id WHERE s.company_id=$1 GROUP BY s.id,active_sessions.active_listeners ORDER BY s.name",
    [companyId,days]
   ),
   pool.query(
-   "WITH date_range AS (SELECT generate_series(((NOW() AT TIME ZONE 'UTC')::date-($2::int-1))::timestamp,(NOW() AT TIME ZONE 'UTC')::date::timestamp,INTERVAL '1 day')::date AS day) SELECT s.id AS station_id,s.name AS station_name,TO_CHAR(d.day,'YYYY-MM-DD') AS day,COUNT(ls.id)::int AS sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds FROM stations s CROSS JOIN date_range d LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND (ls.started_at AT TIME ZONE 'UTC')::date=d.day WHERE s.company_id=$1 GROUP BY s.id,s.name,d.day ORDER BY d.day,s.name",
+   "WITH date_range AS (SELECT generate_series(((NOW() AT TIME ZONE 'UTC')::date-($2::int-1))::timestamp,(NOW() AT TIME ZONE 'UTC')::date::timestamp,INTERVAL '1 day')::date AS day) SELECT s.id AS station_id,s.name AS station_name,TO_CHAR(d.day,'YYYY-MM-DD') AS day,COUNT(ls.id)::int AS sessions,COUNT(ls.id) FILTER (WHERE ls.measurement_kind='payload_forwarded')::int AS payload_sessions,COUNT(ls.id) FILTER (WHERE ls.measurement_kind='legacy_connection')::int AS legacy_connection_sessions,COALESCE(SUM(EXTRACT(EPOCH FROM (ls.ended_at-ls.started_at))),0)::bigint AS listening_seconds FROM stations s CROSS JOIN date_range d LEFT JOIN station_listen_sessions ls ON ls.station_id=s.id AND ls.ended_at IS NOT NULL AND (ls.started_at AT TIME ZONE 'UTC')::date=d.day WHERE s.company_id=$1 GROUP BY s.id,s.name,d.day ORDER BY d.day,s.name",
    [companyId,days]
   )
  ]);

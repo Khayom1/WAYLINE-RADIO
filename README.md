@@ -17,7 +17,9 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
-- Company-scoped audience analytics with daily listening trends, active-listener counts, selectable 7/14/30-day windows and formula-safe CSV export.
+- Company-scoped audience insights: rolling 7/14/30-day summaries, UTC calendar-day listening trends, estimated active connections, station filtering and formula-safe CSV export. The report explains its different time windows and assigns full completed-session duration to the start date.
+
+- Keyboard-oriented control center: a responsive navigation drawer, focus restoration on dismissal, and explicit Tab/Shift+Tab boundaries in the sign-in dialog.
 
 ## Run locally with Docker
 
@@ -71,7 +73,7 @@ Company permissions are resolved from the selected company's membership, not onl
 - `GET /api/v1/public/stations/:slug` — one active station.
 - `GET /api/v1/public/announcements` — approved, scheduled and published announcements whose scheduled time has arrived, including publication/schedule timestamps and available TTS languages.
 - `POST /api/v1/auth/login` — sign in and receive a signed session.
-- `GET /api/v1/admin/analytics?days=7` — company-scoped listener analytics (1–30 days).
+- `GET /api/v1/admin/analytics?days=7` — company-scoped stream connection analytics (1–30 days), with historical and forwarding-started counts distinguished; not unique people or confirmed playback.
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
@@ -83,6 +85,8 @@ npm install
 npm run check
 npm test
 ```
+
+The desktop Chromium acceptance fixture checks the local-demo control center at 320/360px in all three interface languages, including keyboard navigation, modal dismissal and responsive drawer state. It does not authenticate, submit credentials, access live audio or establish physical-device accessibility.
 
 Android-only contributors can follow [the Termux testing guide](docs/TERMUX-TESTING.md). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) before submitting changes.
 

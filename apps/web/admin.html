@@ -32,6 +32,7 @@
       <div class="top-actions"><span id="modeLabel" class="mode-label">LOCAL DEMO MODE</span><button class="secondary connect-btn" id="apiConnect">Connect API</button><select id="companySelect" aria-label="Selected company"></select><select id="languageSelect" aria-label="Language"><option value="en">EN</option><option value="ru">RU</option><option value="tg">TJ</option></select></div>
     </header>
     <div class="content">
+      <p class="muted" id="companyReadOnlyNotice" role="status" hidden></p>
       <section class="page" id="overview">
         <div class="welcome"><div><div class="eyebrow" data-i18n="networkOverview">NETWORK OVERVIEW</div><h1 data-i18n="radioOperations">Radio operations</h1><p class="muted" data-i18n="overviewDesc">A clear view of your company radio network.</p></div><button class="primary" data-action="add-company">＋ <span data-i18n="addCompany">Add company</span></button></div>
         <div class="stats">
@@ -71,8 +72,9 @@
 
       <section class="page hidden" id="library">
         <div class="welcome"><div><div class="eyebrow">AUDIO MANAGEMENT</div><h1 data-i18n="library">Music library</h1><p class="muted" data-i18n="libraryDesc">Every track must carry rights metadata before broadcast.</p></div><button class="primary" data-action="add-track">＋ <span data-i18n="addTrack">Add track</span></button></div>
-        <div class="toolbar"><input id="trackSearch" type="search" aria-label="Search tracks by title, artist or composer" placeholder="Search title, artist or composer"><select id="categoryFilter" aria-label="Filter tracks by category"><option value="all">All categories</option><option>Road & Travel</option><option>Country</option><option>Pop</option><option>Rock</option><option>Jazz</option><option>Classical</option><option>Electronic</option><option>Relax</option></select></div>
+        <div class="toolbar"><input id="trackSearch" type="search" aria-label="Search tracks by title, artist or composer" placeholder="Search title, artist or composer"><select id="categoryFilter" aria-label="Filter tracks by category"><option value="all">All categories</option><option>Road & Travel</option><option>Country</option><option>Pop</option><option>Rock</option><option>Jazz</option><option>Classical</option><option>Electronic</option><option>Relax</option></select><button type="button" id="clearTrackFilters" class="mini-btn" data-i18n="clearTrackFilters">Clear track filters</button></div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="track">TRACK</th><th data-i18n="artist">ARTIST</th><th data-i18n="category">CATEGORY</th><th data-i18n="license">LICENSE</th><th data-i18n="broadcast">BROADCAST</th><th></th></tr></thead><tbody id="trackRows"></tbody></table></div>
+        <p class="footnote" id="trackUploadHint" hidden>Audio uploads are unavailable in demo mode. Connect the API to upload files.</p>
         <p class="footnote" data-i18n="rightsDisclaimer">Rights status is an administrative record, not legal certification. Verify original documents and territory before broadcast.</p>
       <input id="trackAudioFile" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/flac,audio/ogg,audio/webm,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm" hidden>
       </section>
@@ -81,6 +83,7 @@
         <div class="welcome"><div><div class="eyebrow">INFORMATION PIPELINE</div><h1 data-i18n="information">Information intake</h1><p class="muted" data-i18n="informationDesc">RSS/Atom collection feeds a review queue; nothing goes on air automatically.</p></div><button class="primary" data-action="add-source">＋ <span data-i18n="addSource">Add source</span></button></div>
         <div class="panel"><div class="panel-head"><h3 data-i18n="sources">Configured sources</h3><span class="tag">HTTPS RSS / ATOM</span></div><div id="sourceList" class="stack-list"></div></div>
         <div class="section-head"><div><h2 data-i18n="reviewQueue">Review queue</h2><p class="muted" data-i18n="reviewDesc">Approve or reject collected information.</p></div></div>
+        <div class="toolbar"><label for="reviewStatusFilter" data-i18n="reviewFilter">Filter by status</label><select id="reviewStatusFilter"><option value="all" data-i18n="reviewAll">All statuses</option><option value="pending" data-i18n="reviewPending">Pending review</option><option value="approved" data-i18n="reviewApproved">Approved</option><option value="rejected" data-i18n="reviewRejected">Rejected</option><option value="queued" data-i18n="reviewQueued">Queued</option><option value="published" data-i18n="reviewPublished">Published</option></select></div>
         <div class="panel" id="informationList"></div>
       </section>
 
@@ -100,16 +103,20 @@
       </section>
 
       <section class="page hidden" id="analytics">
-        <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Listener sessions and listening time for the selected company.</p></div><div class="toolbar"><select id="analyticsStationFilter" aria-label="Filter by station"><option value="all" data-i18n="allStations">All stations</option></select><select id="analyticsRange" aria-label="Analytics period"><option value="7" data-i18n="last7Days">Last 7 days</option><option value="14" data-i18n="last14Days">Last 14 days</option><option value="30" data-i18n="last30Days">Last 30 days</option></select><button class="secondary" data-action="export-analytics" data-i18n="exportCsv">Export CSV</button></div></div>
+        <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Recorded stream connections and connection duration for the selected company, not unique listeners.</p></div><div class="toolbar"><select id="analyticsStationFilter" aria-label="Filter by station"><option value="all" data-i18n="allStations">All stations</option></select><select id="analyticsRange" aria-label="Analytics period"><option value="7" data-i18n="last7Days">Last 7 days</option><option value="14" data-i18n="last14Days">Last 14 days</option><option value="30" data-i18n="last30Days">Last 30 days</option></select><button id="analyticsExport" class="secondary" disabled data-action="export-analytics" data-i18n="exportCsv">Export CSV</button></div></div>
+        <p id="analyticsStatus" class="muted" role="status"></p>
+        <button id="analyticsRetry" class="secondary" hidden data-i18n="analyticsRetry">Retry analytics</button>
+        <p class="muted" data-i18n="analyticsSummaryWindow">Summary: completed connections started in the selected rolling period. New records start with forwarded data; historical records may include empty connections. Active connections is an estimate, not proof of playback.</p>
         <div class="stats">
-          <article class="stat"><span data-i18n="sessions">SESSIONS</span><strong id="analyticsSessions">0</strong><small data-i18n="sessions">Completed sessions</small></article>
-          <article class="stat"><span data-i18n="activeListeners">ACTIVE LISTENERS</span><strong id="analyticsActive">0</strong><small data-i18n="activeListeners">Current connections</small></article>
-          <article class="stat"><span data-i18n="listeningTime">LISTENING TIME</span><strong id="analyticsDuration">0h 0m</strong><small data-i18n="listeningTime">Total listening time</small></article>
-          <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">0</strong><small data-i18n="sessions24h">Completed sessions</small></article>
+          <article class="stat"><span data-i18n="sessions">CONNECTIONS</span><strong id="analyticsSessions">0</strong><small data-i18n="sessions">Completed connections</small></article>
+          <article class="stat"><span data-i18n="activeListeners">ACTIVE CONNECTIONS</span><strong id="analyticsActive">0</strong><small data-i18n="activeListeners">Current connections</small></article>
+          <article class="stat"><span data-i18n="listeningTime">CONNECTION TIME</span><strong id="analyticsDuration">0h 0m</strong><small data-i18n="listeningTime">Total connection time</small></article>
+          <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">0</strong><small data-i18n="sessions24h">Completed connections</small></article>
         </div>
-        <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="activeListeners">ACTIVE LISTENERS</th><th data-i18n="listeningTime">LISTENING TIME</th><th data-i18n="averageSession">AVG. SESSION</th><th data-i18n="sessions24h">LAST 24 HOURS</th></tr></thead><tbody id="analyticsRows"></tbody></table></div>
+        <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="sessions">CONNECTIONS</th><th data-i18n="activeListeners">ACTIVE CONNECTIONS</th><th data-i18n="listeningTime">CONNECTION TIME</th><th data-i18n="averageSession">AVG. CONNECTION</th><th data-i18n="sessions24h">LAST 24 HOURS</th></tr></thead><tbody id="analyticsRows"></tbody></table></div>
         <div class="section-head"><h2 data-i18n="dailyTrend">Daily listening trend</h2></div>
-        <div class="panel table-panel"><table><thead><tr><th data-i18n="day">DAY</th><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="listeningTime">LISTENING TIME</th></tr></thead><tbody id="analyticsDailyRows"></tbody></table></div>
+        <p class="muted" data-i18n="analyticsDailyWindow">Daily trend: UTC calendar dates including today. Full duration is assigned to the session start date, so totals can differ from the rolling summary.</p>
+        <div class="panel table-panel"><table><thead><tr><th data-i18n="day">DAY</th><th data-i18n="station">STATION</th><th data-i18n="sessions">CONNECTIONS</th><th data-i18n="listeningTime">CONNECTION TIME</th></tr></thead><tbody id="analyticsDailyRows"></tbody></table></div>
       </section>
     </div>
   </main>
