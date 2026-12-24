@@ -57,7 +57,7 @@ jobs:
           test "$(git rev-parse HEAD^1)" = '4e476e23fc7f391c3804bad6f23d4b7ccbd4e6d9'
           git config user.name "Wayline integration fixture"
           git config user.email "fixture@example.invalid"
-          for commit in 39ae778e3e7fe6e7f0b2d33ffe3c43d09e83c554 a0c5dbb059de085d30cff2964cc8fbae0bbb60bb 0d05265a8f0e1dcbb1b6e9c532e77bd2d7881d95; do
+          for commit in 39ae778e3e7fe6e7f0b2d33ffe3c43d09e83c554 e5c90db5c9fb45b1f2311df3e279daeb0a7b856b 0d05265a8f0e1dcbb1b6e9c532e77bd2d7881d95; do
             git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
             git merge --no-ff --no-edit "$commit"
             git merge-base --is-ancestor "$commit" HEAD
