@@ -1,0 +1,35 @@
+name: Admin browser acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/admin-browser.yml"
+      - "scripts/admin_browser_acceptance.py"
+      - "apps/web/admin.html"
+      - "apps/web/css/admin.css"
+      - "apps/web/js/dashboard.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wayline-admin-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  admin:
+    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'jarvis/r2-abort-track-on-cancel' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record exact dashboard and browser
+        run: |
+          git log -1 --format='%H %P %T'
+          python3 --version
+          google-chrome --version
+      - name: Real local-demo dashboard with no API or media
+        run: python3 scripts/admin_browser_acceptance.py
