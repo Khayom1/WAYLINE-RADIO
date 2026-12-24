@@ -14,17 +14,27 @@ function slice(start, stop) {
   return collector.slice(from, to);
 }
 
-test('a valid collected RSS item is staged for review and is not sent to enabled TTS', async () => {
+const atomNamespace = 'http://www.w3.org/2005/Atom';
+for (const variant of ['RSS', 'default Atom', 'atom:', 'news:']) test(
+  'a collected '+variant+' item is staged for review and is not sent to enabled TTS', async () => {
   const table = schema.match(/CREATE TABLE IF NOT EXISTS information_items \(([\s\S]*?)\n\);/);
   assert.ok(table);
   const status = table[1].match(/status\s+VARCHAR\(16\)\s+NOT NULL\s+DEFAULT '([^']+)'/);
   assert.equal(status?.[1], 'pending');
   const source = { id:'fixture-source',company_id:'fixture-company', name:'Test feed',
     original_language:'tg',feed_url:'https://feed.example.invalid/news.xml' };
-  const xml = '<rss version="2.0"><channel><title>Fixture feed</title><item>' +
+  const rss = '<rss version="2.0"><channel><title>Fixture feed</title><item>' +
     '<guid>item-1</guid><title>Хабари роҳ</title><description>Роҳ кушода аст.</description>' +
     '<link>https://feed.example.invalid/item-1</link>' +
     '<pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>';
+  const prefix = variant.endsWith(':') ? variant : '';
+  const el = (name, body) => '<'+prefix+name+'>'+body+'</'+prefix+name+'>';
+  const updated = '2026-12-23T05:00:00+05:00';
+  const xml = variant === 'RSS' ? rss : '<'+prefix+'feed xmlns'+(prefix ? ':'+prefix.slice(0,-1) : '')+'="'+atomNamespace+'">'+
+    el('id','urn:fixture:feed')+el('title','Fixture feed')+el('updated',updated)+el('author',el('name','Fixture'))+
+    el('entry',el('id','urn:fixture:item-1')+el('title','Хабари роҳ')+el('summary','Роҳ кушода аст.')+el('updated',updated)+
+    '<'+prefix+'link rel="alternate" href="https://feed.example.invalid/item-1"/>')+'</'+prefix+'feed>';
+  const expectedId = variant === 'RSS' ? 'item-1' : 'urn:fixture:item-1';
   const rows = [], updates = [], claims = [], requests = [], messages = [];
   const db = {
     async query(sql) {
@@ -78,7 +88,7 @@ test('a valid collected RSS item is staged for review and is not sent to enabled
   await run.processApprovedAudio();
   await run.collectFeeds(); // Repeated feed does not introduce a second review row.
   assert.deepEqual(requests,[source.feed_url,source.feed_url]);
-  assert.deepEqual(rows,[{ status:'pending',params:[source.company_id,source.id,'item-1','Хабари роҳ',
+  assert.deepEqual(rows,[{ status:'pending',params:[source.company_id,source.id,expectedId,'Хабари роҳ',
     'Роҳ кушода аст.','tg','https://feed.example.invalid/item-1','2026-12-23T00:00:00.000Z'] }]);
   assert.deepEqual(updates,[[source.id],[source.id]]);
   assert.deepEqual(claims,[]);
@@ -96,7 +106,8 @@ test('plain text, blank and HTML responses record failures; valid empty RSS and 
     '  <!-- proxy response --><HTML lang="en"><body>Temporarily unavailable</body></HTML>',
     '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>Maintenance</body></html>',
     '<?xml version="1.0"?><rss version="2.0"><channel><title>Fixture</title></channel></rss>',
-    '<!-- <html> is a comment --><feed xmlns="http://www.w3.org/2005/Atom"><title>Empty Atom</title></feed>'];
+    '<!-- <html> is a comment --><feed xmlns="http://www.w3.org/2005/Atom"><title>Empty Atom</title></feed>',
+    '<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:id>urn:fixture:empty</a:id><a:title>Empty Atom</a:title><a:updated>2026-12-23T00:00:00Z</a:updated></a:feed>'];
   const client = {
     async query(sql,params) {
       if (sql.includes('last_error=$1')) {
@@ -135,8 +146,8 @@ test('plain text, blank and HTML responses record failures; valid empty RSS and 
     assert.equal(cleared.length,0);
     assert.deepEqual(approved,before);
   }
-  await collect(); await collect();
+  await collect(); await collect(); await collect();
   assert.equal(log.length,5);
-  assert.deepEqual(cleared,[[src.id],[src.id]]);
+  assert.deepEqual(cleared,[[src.id],[src.id],[src.id]]);
   assert.deepEqual(approved,before);
 });

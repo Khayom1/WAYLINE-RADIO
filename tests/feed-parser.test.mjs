@@ -167,3 +167,57 @@ test('HTML-like text in legitimate feed metadata does not reject RSS, Atom or RD
   assert.equal(parseFeed(atom)[0].id, 'atom');
   assert.equal(parseFeed(rdf)[0].title, 'RDF update');
 });
+
+const atomNs = 'http://www.w3.org/2005/Atom';
+
+test('Atom recognizes mixed namespace bindings, ignores extensions, and restores scoped bindings', () => {
+  const xml = '<a:feed xmlns:a="'+atomNs+'" xmlns="'+atomNs+'" xmlns:x="urn:fixture:foreign">'+
+    '<x:entry><id>urn:fixture:foreign</id><title>Foreign extension</title></x:entry>'+
+    '<entry xmlns=""><id>urn:fixture:reset</id><title>Reset namespace</title></entry>'+
+    '<a:entry xmlns:a="urn:fixture:foreign"><a:title>Rebound entry</a:title></a:entry>'+
+    '<x:extension><a:entry><a:title>Nested entry</a:title></a:entry></x:extension>'+
+    '<entry><id>urn:fixture:real</id><x:title>Foreign title</x:title>'+
+      '<a:title xmlns:a="urn:fixture:foreign">Rebound title</a:title>'+
+      '<title xmlns="">Reset title</title><a:title data-note="a > b">Actual title</a:title>'+
+      '<summary><![CDATA[News <b>update</b>]]></summary>'+
+      '<a:updated>2026-12-23T05:00:00+05:00</a:updated>'+
+      '<a:link rel="self" href="https://feeds.example.invalid/atom"/>'+
+      '<x:link href="https://foreign.example.invalid/"/>'+
+      '<b:link xmlns:b="'+atomNs+'" rel="alternate" href="/article?lang=tg&amp;v=1"/>'+
+    '</entry>'+
+    '<a:entry><a:id>urn:fixture:next</a:id><a:title>Next</a:title></a:entry></a:feed>';
+  assert.deepEqual(parseFeed(xml, 25, 'https://feeds.example.invalid/atom'), [
+    {id:'urn:fixture:real', title:'Actual title', description:'News update',
+      link:'https://feeds.example.invalid/article?lang=tg&v=1', published_at:'2026-12-23T00:00:00.000Z'},
+    {id:'urn:fixture:next', title:'Next', description:'',link:'',published_at:null}
+  ]);
+});
+
+test('standalone Atom Entry uses its declared namespace and never accepts foreign root entries', () => {
+  const xml = '<entry xmlns="http://www.w3.org/2005/At&#111;m"><id>urn:fixture:standalone</id><title>Standalone</title><content>Report</content><link href="javascript:alert(1)"/></entry>';
+  assert.deepEqual(parseFeed(xml), [{id:'urn:fixture:standalone',title:'Standalone',description:'Report',link:'',published_at:null}]);
+  assert.deepEqual(parseFeed('<feed xmlns="urn:fixture:foreign"><entry><id>foreign</id><title>Foreign</title></entry></feed>'), []);
+});
+
+test('Atom item and output bounds survive namespace-aware extraction', () => {
+  const entries = Array.from({ length: 1000 }, (_, i) =>
+    '<a:entry><a:id>'+i+'</a:id><a:title>'+('X'.repeat(700))+'</a:title><a:summary>Summary</a:summary></a:entry>').join('');
+  const xml = '<a:feed xmlns:a="'+atomNs+'"><a:entry/>'+entries+'</a:feed>';
+  assert.ok(Buffer.byteLength(xml,'utf8') < 1_500_000);
+  const result = parseFeed(xml, 7);
+  assert.equal(result.length,7);
+  assert.equal(result[0].id,'0');
+  assert.equal(result.at(-1).id,'6');
+  assert.equal(result[0].title.length,500);
+});
+
+test('explicit Atom malformed nesting fails instead of silently clearing the source error', () => {
+  const xml = '<a:feed xmlns:a="'+atomNs+'"><a:entry><a:title>Unfinished</a:title></a:feed>';
+  assert.throws(()=>parseFeed(xml),/mismatched Atom elements/);
+});
+
+test('explicit Atom nesting is bounded independently of feed byte length', () => {
+  const xml = '<a:feed xmlns:a="'+atomNs+'">'+'<extension>'.repeat(300)+'</extension>'.repeat(300)+'</a:feed>';
+  assert.ok(Buffer.byteLength(xml,'utf8') < 1_500_000);
+  assert.throws(()=>parseFeed(xml),{name:'RangeError',message:/element nesting limit/});
+});
