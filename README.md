@@ -4,6 +4,8 @@
 
 WAYLINE RADIO is designed around separate company stations (starting with CNU Radio and ETL Radio), a listener-friendly installable web app, a central control panel, an RSS information intake pipeline, and documented music-rights checks.
 
+> **Current control-center limitation:** Full-script local testing with a simulated DOM found a missing membership-management helper that throws during dashboard initialization. This is not a verified production outage. Administration steps below describe the intended workflow; the dashboard startup and account-scope safeguards must be repaired and verified before relying on it.
+
 ## Product capabilities in this repository
 
 - Three interface/content languages: Tajik (`tg`), Russian (`ru`) and English (`en`).
@@ -17,7 +19,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
-- Company-scoped audience analytics with daily listening trends, active-listener counts, selectable 7/14/30-day windows and formula-safe CSV export.
+- Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 
 ## Run locally with Docker
 
@@ -32,7 +34,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 docker compose exec api npm run create-admin
 ```
 
-7. Open `https://YOUR_DOMAIN/` for the listener and `https://YOUR_DOMAIN/admin` for the control center. Select **Connect API** and sign in using the administrator credentials. Caddy requests and renews the public TLS certificate when DNS and firewall configuration are correct. The control center also offers an isolated local demo mode.
+7. Open `https://YOUR_DOMAIN/` for the listener and `https://YOUR_DOMAIN/admin` for the control center. Select **Connect API** and sign in using the administrator credentials. Caddy requests and renews the public TLS certificate when DNS and firewall configuration are correct. The code includes an isolated local demo mode; see the current control-center limitation above.
 
 ## Mobile / Termux development
 
@@ -44,9 +46,13 @@ Create an RSS/Atom source through `POST /api/v1/admin/sources`. The collector ru
 
 ## Live radio streaming
 
-The repository now includes Icecast, an FFmpeg broadcaster worker, private audio storage and a same-origin stream proxy. Each active station receives its own mount using its station slug. Upload a track through the administration panel; the broadcaster polls every 15 seconds and only sends active tracks whose rights metadata passes the server-side policy and whose managed audio file exists. Supported formats are MP3, M4A, AAC, WAV, FLAC, OGG and WebM, with a 30 MB upload limit. External audio URLs are metadata only; the integrated broadcaster does not fetch or relay them.
+The repository now includes Icecast, an FFmpeg broadcaster worker, private audio storage and a same-origin stream proxy. Each active station receives its own mount using its station slug. Once the administration panel has been verified, upload a track through it. The broadcaster polls every 15 seconds and only sends active tracks whose rights metadata passes the server-side policy and whose managed audio file exists. Supported formats are MP3, M4A, AAC, WAV, FLAC, OGG and WebM, with a 30 MB upload limit. External audio URLs are metadata only; the integrated broadcaster does not fetch or relay them.
 
 The public player uses /stream/STATION-SLUG, so Icecast port 8000 does not need to be exposed publicly. Caddy handles HTTPS. Follow docs/BROADCASTING.md and set PUBLIC_DOMAIN to a real DNS name before deploying to the internet. The initial seeded stations are cnu-radio and etl-radio.
+
+## Interpreting listener analytics
+
+The stream endpoint records successful upstream HTTP connections without verifying that audio payload was forwarded. A connection is not a unique listener, a confirmed audible playback, or a verified person. Active counts are estimates based on connection state. Summary periods use rolling windows; daily trends use UTC calendar dates, and a completed session's duration is attributed to its start date. These different time boundaries can produce different totals near midnight.
 
 ## Deployment boundaries
 
@@ -71,7 +77,7 @@ Company permissions are resolved from the selected company's membership, not onl
 - `GET /api/v1/public/stations/:slug` — one active station.
 - `GET /api/v1/public/announcements` — approved, scheduled and published announcements whose scheduled time has arrived, including publication/schedule timestamps and available TTS languages.
 - `POST /api/v1/auth/login` — sign in and receive a signed session.
-- `GET /api/v1/admin/analytics?days=7` — company-scoped listener analytics (1–30 days).
+- `GET /api/v1/admin/analytics?days=7` — company-scoped stream-connection analytics (rolling 1–30 days and UTC daily trends).
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
@@ -93,4 +99,4 @@ Maintainer and original project author: **Khayom Abdurahmonov**. The software is
 
 ### Team access
 
-The control center includes company-scoped member management and seven-day single-use invitation links. Invitation email delivery is manual: copy the generated link and send it through a trusted channel.
+The API implements company-scoped member management and seven-day single-use invitation links; the current control-center limitation applies to the browser workflow. Invitation email delivery is manual: copy the generated link and send it through a trusted channel.

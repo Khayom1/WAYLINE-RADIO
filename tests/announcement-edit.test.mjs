@@ -20,7 +20,7 @@ test('announcement translations are updated through the company-scoped PATCH rou
   assert.match(server, /expires_at must be later than the current time and scheduled publication time/);
   assert.match(server, /WHERE id=\$10 AND company_id=\$11 AND xmin::text=\$12 RETURNING \*/);
   assert.match(server, /rebuildTts=hasTranslations\|\|\(!\['approved','scheduled'\]\.includes\(old\.rows\[0\]\.status\)&&\['approved','scheduled'\]\.includes\(d\.status\)\)/);
-  assert.match(server, /audio_files=CASE WHEN \$15 THEN '\{\}'::jsonb ELSE audio_files END/);
+  assert.match(server, /audio_files=CASE WHEN \$14 THEN '\{\}'::jsonb ELSE audio_files END/);
 });
 
 test('the administration panel exposes editing only for draft and cancelled announcements', () => {
