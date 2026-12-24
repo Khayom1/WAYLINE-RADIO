@@ -6,3 +6,10 @@ The collector fetches configured HTTPS RSS/Atom feeds and inserts new stories in
 Atom 1.0 feeds and standalone entries support the standard namespace under default or arbitrary bound prefixes. Foreign extension entries and fields do not become articles. Valid empty feeds remain healthy; obvious HTML maintenance pages and malformed explicit Atom nesting are reported as collection errors. Existing byte and item limits remain in effect, and the explicit Atom parser also caps nesting at 256 elements. None of these parsing operations authorizes automatic publication.
 
 TTS jobs are claimed with database leases and processed through a bounded, fair queue. Information items and announcements are interleaved so a busy feed cannot starve announcements. Set `TTS_CONCURRENCY` to 1–3 (default 2) to control parallel provider requests per collector. Each job remains independently leased, retried with persistent backoff, and discarded if its source row changes while synthesis is in flight.
+
+## Rights-aware programming preview
+
+The standalone queue preview module (`src/queue-preview.js`) plans track choices
+from validated weekly-programming requests at explicitly supplied UTC start
+instants. It does not start the broadcaster, produce audio, persist a schedule,
+or report a planned track as playing. See [queue preview contract](../../docs/QUEUE_PREVIEW.md).
