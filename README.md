@@ -71,7 +71,7 @@ Company permissions are resolved from the selected company's membership, not onl
 - `GET /api/v1/public/stations/:slug` — one active station.
 - `GET /api/v1/public/announcements` — approved, scheduled and published announcements whose scheduled time has arrived, including publication/schedule timestamps and available TTS languages.
 - `POST /api/v1/auth/login` — sign in and receive a signed session.
-- `GET /api/v1/admin/analytics?days=7` — company-scoped listener analytics (1–30 days).
+- `GET /api/v1/admin/analytics?days=7` — company-scoped stream connection analytics (1–30 days), with historical and forwarding-started counts distinguished; not unique people or confirmed playback.
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation

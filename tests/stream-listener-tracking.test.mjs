@@ -6,11 +6,16 @@ const server = await readFile(new URL('../apps/api/src/server.js', import.meta.u
 const migration = await readFile(new URL('../database/migrations/005_listener_analytics.sql', import.meta.url), 'utf8');
 const heartbeatMigration = await readFile(new URL('../database/migrations/008_listener_heartbeat.sql', import.meta.url), 'utf8');
 
-test('successful public stream sessions are recorded and closed when the response ends', () => {
-  assert.match(server, /INSERT INTO station_listen_sessions\(station_id\) VALUES\(\$1\) RETURNING id/);
-  assert.match(server, /UPDATE station_listen_sessions SET ended_at=NOW\(\) WHERE id=\$1 AND ended_at IS NULL/);
-  assert.match(server, /res\.once\('close',finalizeListener\)/);
-  assert.match(server, /res\.once\('finish',finalizeListener\)/);
+test('the public stream uses first-forwarded payload tracking and explicitly measured rows', async () => {
+  const lifecycle = await readFile(new URL('../apps/api/src/forwarded-listener.js', import.meta.url), 'utf8');
+  assert.match(server, /pipeForwardedListener\(audioStream,res,/);
+  assert.match(server, /INSERT INTO station_listen_sessions\(station_id,started_at,measurement_kind\) VALUES\(\$1,\$2,'payload_forwarded'\) RETURNING id/);
+  assert.match(server, /UPDATE station_listen_sessions SET ended_at=\$2 WHERE id=\$1 AND ended_at IS NULL/);
+  assert.match(lifecycle, /response\.once\('close',finalizeListener\)/);
+  assert.match(lifecycle, /response\.once\('finish',finalizeListener\)/);
+  const kind=await readFile(new URL('../database/migrations/016_listener_measurement_kind.sql',import.meta.url),'utf8');
+  assert.match(kind,/DEFAULT 'legacy_connection'/);
+  assert.match(kind,/CHECK \(measurement_kind IN \('legacy_connection','payload_forwarded'\)\)/);
 });
 
 test('listener session records are station-scoped and indexed by start time', () => {

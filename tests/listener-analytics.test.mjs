@@ -42,3 +42,10 @@ test('daily analytics includes zero-activity days for every station in the reque
   assert.match(server, /COUNT\(ls\.id\)::int AS sessions/);
   assert.match(server, /COALESCE\(SUM\(EXTRACT\(EPOCH FROM \(ls\.ended_at-ls\.started_at\)\)\),0\)/);
 });
+
+test('summary and daily distinguish forwarding-started from historical connection rows', () => {
+  assert.equal((server.match(/measurement_kind='payload_forwarded'\)\:\:int AS payload_sessions/g)||[]).length,2);
+  assert.equal((server.match(/measurement_kind='legacy_connection'\)\:\:int AS legacy_connection_sessions/g)||[]).length,2);
+  assert.match(docs,/payload_sessions/);
+  assert.match(docs,/legacy_connection_sessions/);
+});

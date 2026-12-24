@@ -170,6 +170,7 @@ test('CSV labels the rolling summary and UTC calendar trend without changing the
   assert.match(csv,/"Daily period","7 UTC calendar dates including today"/);
   assert.match(csv,/"Duration attribution","Full completed session duration assigned to its start date"/);
   assert.match(csv,/"Active listeners","Estimated from recent heartbeats with local fallback"/);
+  assert.match(csv,/"Connection definition","New records start at first server-forwarded payload; historical rows may include empty connections. Not unique people or confirmed playback."/);
   assert.match(csv,/"Station A","3","1","900","300","2"/);
   assert.match(csv,/"2026-12-23","Station A","2","600"/);
 });
