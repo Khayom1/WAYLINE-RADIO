@@ -170,11 +170,16 @@ def test_modal(driver, origin):
     driver.click("#apiConnect")
     wait_for(lambda:driver.js("return document.querySelector('#apiLoginDialog').open && document.activeElement.id==='apiLoginEmail'"),
              "native login dialog and email focus")
+    order = ["apiLoginEmail", "apiLoginPassword", "apiLoginCancel", "submit"]
+    index = 0
     for reverse in (False, True):
         for _ in range(6):
             key(driver, "\ue004", reverse)
-            verify(driver.js("return document.querySelector('#apiLoginDialog').contains(document.activeElement)"),
-                   "native modal confines keyboard focus")
+            index = (index + (-1 if reverse else 1)) % len(order)
+            focus = driver.js("""const e=document.activeElement;return {inside:document.querySelector('#apiLoginDialog').contains(e),
+                focused:document.hasFocus(),name:e.id||e.type||e.tagName}""")
+            verify(focus["inside"] and focus["focused"] and focus["name"]==order[index],
+                   f"native modal confines keyboard focus in order: expected {order[index]}, got {focus}")
     key(driver, "\ue00c")
     wait_for(lambda:driver.js("return !document.querySelector('#apiLoginDialog').open"), "Escape closes modal")
     verify(driver.js("return document.activeElement.id==='apiConnect'"), "Escape returns focus to Connect API")
@@ -200,6 +205,8 @@ def test_drawer(driver,origin):
     driver.click("#menuBtn")
     verify(driver.js("return document.querySelector('#sidebar').classList.contains('open') && document.querySelector('#menuBtn').getAttribute('aria-expanded')==='true'"),
            "drawer opens and reports expanded")
+    verify(driver.js("return document.querySelector('#sidebar .nav-item.active')===document.activeElement"),
+           "opening drawer focuses current navigation item")
     driver.js("document.querySelector('#sidebar .nav-item[data-page=overview]').focus()")
     verify(driver.js("return document.querySelector('#sidebar').contains(document.activeElement)"),
            "open drawer navigation can receive focus")
@@ -207,6 +214,24 @@ def test_drawer(driver,origin):
     verify(driver.js("return !document.querySelector('#sidebar').classList.contains('open') && document.querySelector('#menuBtn').getAttribute('aria-expanded')==='false' && document.activeElement.id==='menuBtn'"),
            "Escape closes drawer and restores menu focus")
     verify(closed_excluded,"closed mobile drawer is excluded from keyboard tab order")
+    driver.click("#menuBtn")
+    wait_for(lambda:driver.js("return Math.abs(document.querySelector('#sidebar').getBoundingClientRect().left)<1"),
+             "drawer opening transition completes")
+    driver.click("#sidebar .nav-item[data-page=library]")
+    verify(driver.js("return !document.querySelector('#sidebar').classList.contains('open') && document.activeElement.id==='menuBtn' && document.querySelector('#menuBtn').getAttribute('aria-expanded')==='false'"),
+           "drawer navigation closes and restores focus")
+    driver.click("#menuBtn")
+    viewport(driver,1000)
+    wait_for(lambda:driver.js("return !document.querySelector('#sidebar').classList.contains('open') && getComputedStyle(document.querySelector('#sidebar')).visibility==='visible'"),
+             "desktop sidebar visible without stale open state")
+    driver.js("document.querySelector('#sidebar .nav-item.active').focus()")
+    verify(driver.js("return document.querySelector('#sidebar').contains(document.activeElement)"),
+           "desktop navigation is focusable")
+    viewport(driver,360)
+    wait_for(lambda:driver.js("return getComputedStyle(document.querySelector('#sidebar')).visibility==='hidden' && document.querySelector('#menuBtn').getAttribute('aria-expanded')==='false'"),
+             "resize back to mobile keeps drawer closed")
+    verify(driver.js("return !document.querySelector('#sidebar').contains(document.activeElement)"),
+           "hidden drawer does not retain focused desktop navigation")
 
 
 def test_viewports(driver,origin):

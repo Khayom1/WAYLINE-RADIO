@@ -320,7 +320,7 @@ function renderAnalytics(){
  $('analyticsDailyRows').innerHTML=daily.map(item=>'<tr><td>'+escape(item.day)+'</td><td>'+escape(item.station_name)+'</td><td>'+Number(item.sessions||0)+'</td><td>'+Math.floor(Number(item.listening_seconds||0)/3600)+'h '+Math.floor((Number(item.listening_seconds||0)%3600)/60)+'m</td></tr>').join('')||'<tr><td colspan="4" class="muted">'+escape(emptyLabel)+'</td></tr>';
 }
 function render(){setOptions();renderOverview();renderCompanies();renderStations();renderTracks();renderSources();renderAnnouncements();renderTeam();renderActivity();renderAnalytics();document.documentElement.lang=lang;document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tr(k))el.textContent=tr(k);});$('pageTitle').textContent=tr(activePage==='library'?'library':activePage);$('languageSelect').value=lang;const readOnly=Boolean(remote)&&!canEdit(),notice=$('companyReadOnlyNotice');notice.hidden=!readOnly;notice.textContent=readOnly?tr('viewerReadOnlyNotice'):'';document.querySelectorAll('[data-action]').forEach(button=>{const action=button.dataset.action,teamAction=['add-invitation','revoke-invitation','remove-member','change-member-role','load-more-activity'].includes(action),allowed=teamAction?canManageMembers():action==='add-company'?canCreateCompany():action==='export-analytics'?true:canEdit();const demoUpload=!remote&&action==='upload-track-audio';if(action!=='export-analytics')button.disabled=!allowed||demoUpload;if(action==='add-company')button.hidden=!canCreateCompany();if(demoUpload)button.title=tr('demoTrackUploadUnavailable');else if(!allowed)button.title=action==='add-company'?'Platform administrator role required.':readOnly?tr('viewerReadOnly'):'This account has read-only access.';else button.removeAttribute('title');});if(!remote){$('apiConnect').textContent='Connect API';$('modeLabel').textContent=tr('localMode');$('modeLabel').classList.remove('connected');}updateModeLabels();}
-function navigate(page){if((page==='team'||page==='activity')&&!canManageMembers()){toast('Company administrator role required.');return;}activePage=page;if(page==='analytics'&&remote)refreshAnalytics();if((page==='overview'||page==='stations')&&remote)refreshStations();if(page==='overview'&&remote)refreshHealth();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('pageTitle').textContent=tr(page==='library'?'library':page);$('sidebar').classList.remove('open');$('menuBtn').setAttribute('aria-expanded','false');}
+function navigate(page){if((page==='team'||page==='activity')&&!canManageMembers()){toast('Company administrator role required.');return;}activePage=page;if(page==='analytics'&&remote)refreshAnalytics();if((page==='overview'||page==='stations')&&remote)refreshStations();if(page==='overview'&&remote)refreshHealth();document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.nav-item').forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('pageTitle').textContent=tr(page==='library'?'library':page);closeMobileDrawer();}
 async function addCompany(){const name=prompt('Company name:');if(!name?.trim())return;if(remote){try{await api('/api/v1/admin/companies','POST',{name:name.trim()});const c=await api('/api/v1/admin/companies');remote.companies=c.companies;await refreshRemote();toast('Company created');}catch(e){toast(e.message);}return;}const id='c-'+Date.now(),slug=name.trim().normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'company-'+id.slice(2);if(state.companies.some(c=>c.slug===slug)){toast('Company already exists');return;}state.companies.push({id,name:name.trim().slice(0,80),slug});state.stations.push({id:'s-'+Date.now(),companyId:id,name:name.trim()+' Radio',slug:slug+'-radio',streamUrl:'',active:true});save();toast('Company and station created');}
 let trackFormRevision=0, rejectedTrackDraft=null;
 function clearTrackFormDraft(){trackFormRevision++;rejectedTrackDraft=null;}
@@ -550,18 +550,36 @@ async function setAnnouncementExpiry(id){
 }
 async function action(b){const id=b.dataset.id,a=b.dataset.action;if(['add-invitation','revoke-invitation','remove-member','change-member-role'].includes(a)&&!canManageMembers()){toast('Company administrator role required.');return;}if(a==='load-more-activity')return loadMoreActivity();if((a==='retry-info-tts'||a==='retry-announcement-tts')&&!canEdit()){toast(tr('viewerReadOnly'));return;}if(a==='retry-info-tts')return retryTts(id,'info');if(a==='retry-announcement-tts')return retryTts(id,'announcement');if(a==='add-invitation')return addInvitation();if(a==='revoke-invitation')return revokeInvitation(id);if(a==='remove-member')return removeMember(id);if(a==='change-member-role')return changeMemberRole(id);if(a==='add-company'&&!canCreateCompany()){toast('Platform administrator role required.');return;}if(a!=='add-company'&&a!=='export-analytics'&&!canEdit()){toast(tr('viewerReadOnly'));return;}if(a==='export-analytics')return exportAnalyticsCsv();if(a==='add-company')return addCompany();if(a==='add-track')return addTrack();if(a==='edit-track')return editTrack(id);if(a==='edit-station')return editStation(id);if(a==='add-source')return addSource();if(a==='add-announcement')return addAnnouncement();if(a==='edit-announcement')return editAnnouncement(id);if(a==='schedule-announcement')return scheduleAnnouncement(id);if(a==='set-announcement-priority')return setAnnouncementPriority(id);if(a==='set-announcement-expiry')return setAnnouncementExpiry(id);if(a==='cancel-announcement')return cancelAnnouncement(id);if(a==='upload-track-audio'){if(!remote){toast(tr('demoTrackUploadUnavailable'));return;}const picker=$('trackAudioFile');picker.dataset.trackId=id;picker.value='';picker.click();return;}if(a==='edit-stream'){const s=state.stations.find(x=>x.id===id);if(!s)return;const url=prompt('Public stream URL (https:// or http://):',s.streamUrl||s.stream_url||'');if(url===null)return;if(url){try{const parsed=new URL(url);if(parsed.protocol!=='https:'||!parsed.hostname||parsed.username||parsed.password)throw new Error();}catch{toast('Enter a public HTTPS URL without credentials');return;}}try{if(remote)await api('/api/v1/admin/stations/'+id,'PATCH',{stream_url:url.trim()||null});else s.streamUrl=url.trim();if(remote)await refreshRemote();else save();toast('Stream URL saved. Test it in listener app.');}catch(e){toast(e.message);}}if(a==='delete-track'){if(!confirm('Archive this track?'))return;try{if(remote)await api('/api/v1/admin/tracks/'+id,'DELETE');else state.tracks=state.tracks.filter(x=>x.id!==id);if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='toggle-source'){const s=state.sources.find(x=>x.id===id);if(!s)return;try{if(remote)await api('/api/v1/admin/sources/'+id,'PATCH',{is_enabled:!s.enabled});else s.enabled=!s.enabled;if(remote)await refreshRemote();else save();}catch(e){toast(e.message);}}if(a==='approve-info'||a==='reject-info'){const status=a==='approve-info'?'approved':'rejected';try{const item=state.items.find(x=>x.id===id);if(!item)return;const translations={};if(status==='approved'){for(const l of ['tg','ru','en']){const useOriginal=item.original_language===l;const title=useOriginal?item.title:prompt('Title ('+l.toUpperCase()+'):',item['title_'+l]||'');if(title===null)return;const body=useOriginal?item.body:prompt('Text ('+l.toUpperCase()+'):',item['body_'+l]||'');if(body===null)return;translations['title_'+l]=title||'';translations['body_'+l]=body||'';}if(!['tg','ru','en'].every(l=>translations['title_'+l].trim()&&translations['body_'+l].trim())){toast(tr('announcementTranslationsRequired'));return;}}if(remote)await api('/api/v1/admin/information/'+id,'PATCH',{status,row_version:item.row_version,...translations});else Object.assign(item,translations,{status});if(remote)await refreshRemote();else save();}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}if(a==='approve-announcement'){const item=state.announcements.find(x=>x.id===id);if(!item)return;if(!['tg','ru','en'].every(l=>(item['title_'+l]||'').trim()&&(item['body_'+l]||'').trim())){toast(tr('announcementTranslationsRequired'));return;}try{if(remote)await api('/api/v1/admin/announcements/'+id,'PATCH',{status:'approved',row_version:item.row_version});else item.status='approved';if(remote)await refreshRemote();else save();toast(tr('announcementApproved'));}catch(e){if(remote&&e.status===409)void refreshRemote();toast(e.message);}}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.page)navigate(b.dataset.page);if(b.dataset.go)navigate(b.dataset.go);if(b.dataset.action)action(b);});
-$('menuBtn').addEventListener('click',()=>{const open=$('sidebar').classList.toggle('open');$('menuBtn').setAttribute('aria-expanded',String(open));});
-document.addEventListener('click',e=>{
+// The mobile drawer is a disclosure, not a modal. Hidden links must not receive focus.
+function closeMobileDrawer(restore=false){
+  const sidebar=$('sidebar'),menu=$('menuBtn');
+  if(sidebar.classList.contains('open')&&(restore||sidebar.contains(document.activeElement)))menu.focus();
+  sidebar.classList.remove('open');
+  menu.setAttribute('aria-expanded','false');
+}
+$('menuBtn').addEventListener('click',()=>{
+  const sidebar=$('sidebar'),menu=$('menuBtn');
+  if(sidebar.classList.contains('open')){closeMobileDrawer(true);return;}
+  sidebar.classList.add('open');
+  menu.setAttribute('aria-expanded','true');
+  (sidebar.querySelector('.nav-item.active')||sidebar.querySelector('.nav-item'))?.focus();
+});
+const mobileDrawerMedia=window.matchMedia?.('(max-width:720px)');
+mobileDrawerMedia?.addEventListener?.('change',e=>{
   const sidebar=$('sidebar');
-  if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||$('menuBtn').contains(e.target))return;
+  // On desktop the sidebar is permanent. Returning to mobile never reopens a stale drawer.
+  if(e.matches&&sidebar.contains(document.activeElement))$('menuBtn').focus();
   sidebar.classList.remove('open');
   $('menuBtn').setAttribute('aria-expanded','false');
 });
+document.addEventListener('click',e=>{
+  const sidebar=$('sidebar');
+  if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||$('menuBtn').contains(e.target))return;
+  closeMobileDrawer();
+});
 document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||!$('sidebar').classList.contains('open'))return;
-  $('sidebar').classList.remove('open');
-  $('menuBtn').setAttribute('aria-expanded','false');
-  $('menuBtn').focus();
+  if(e.key!=='Escape'||$('apiLoginDialog').open||!$('sidebar').classList.contains('open'))return;
+  closeMobileDrawer(true);
 });
 
 $('companySelect').addEventListener('change',changeCompany);
@@ -571,7 +589,23 @@ $('languageSelect').addEventListener('change',e=>{lang=['en','ru','tg'].includes
 $('analyticsRetry').addEventListener('click',()=>{if(remote&&currentAnalyticsView()?.error)void refreshAnalytics();});
 $('trackSearch').addEventListener('input',renderTracks);$('categoryFilter').addEventListener('change',renderTracks);$('analyticsRange').addEventListener('change',e=>{const value=Number(e.target.value);analyticsDays=[7,14,30].includes(value)?value:7;if(remote)refreshAnalytics();});$('analyticsStationFilter').addEventListener('change',chooseAnalyticsStation);
  $('trackAudioFile').addEventListener('change',async e=>{const file=e.target.files?.[0],id=e.target.dataset.trackId;if(!file||!id||!remote)return;const extension=file.name.split('.').pop().toLowerCase();try{const response=await fetch(apiBase()+'/api/v1/admin/tracks/'+encodeURIComponent(id)+'/audio',{method:'POST',headers:{authorization:'Bearer '+remote.token,'x-company-id':selectedCompany(),'content-type':file.type||'application/octet-stream','x-audio-filename':'track.'+extension},body:file,signal:AbortSignal.timeout(300000)});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||'Audio upload failed ('+response.status+')');await refreshRemote();toast('Audio uploaded. The broadcaster will start when rights are cleared.');}catch(error){toast(error.message);}finally{e.target.value='';}});
-function openLoginDialog(){const dialog=$('apiLoginDialog');if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');setTimeout(()=>$('apiLoginEmail').focus(),50);}
+function openLoginDialog(){
+  const dialog=$('apiLoginDialog');
+  if(dialog.open)return;
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  $('apiLoginEmail').focus();
+}
+$('apiLoginDialog').addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
+  const dialog=$('apiLoginDialog');
+  if(!dialog.open)return;
+  const controls=[...dialog.querySelectorAll('input:not([disabled]),button:not([disabled])')].filter(el=>el.tabIndex>=0&&el.getClientRects().length);
+  const first=controls[0],last=controls[controls.length-1];
+  if(!first)return;
+  // Native modal makes the page inert; explicit boundary wrap also keeps focus out of browser chrome.
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+});
  $('apiLoginForm').addEventListener('submit',e=>{e.preventDefault();connect($('apiLoginEmail').value.trim(),$('apiLoginPassword').value);});
  $('apiLoginCancel').addEventListener('click',()=>$('apiLoginDialog').close());
  $('apiLoginDialog').addEventListener('click',e=>{if(e.target===$('apiLoginDialog'))$('apiLoginDialog').close();});
