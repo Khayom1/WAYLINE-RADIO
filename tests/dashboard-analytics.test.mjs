@@ -148,3 +148,14 @@ test('a malformed success is shown as a load failure rather than a zero audience
   assert.equal(f.$('analyticsSessions').textContent,'—');
   assert.equal(f.$('analyticsRetry').hidden,false);
 });
+
+test('analytics discloses distinct summary and UTC day scopes in all supported UI languages',()=>{
+  assert.match(html,/data-i18n="analyticsSummaryWindow"/);
+  assert.match(html,/data-i18n="analyticsDailyWindow"/);
+  const labels=vm.runInNewContext(dashboard.slice(dashboard.indexOf('const dict='),dashboard.indexOf('function loadLocal'))+'\n(dict)',{});
+  for(const code of ['en','ru','tg']){
+    assert.ok(labels[code].analyticsSummaryWindow.length>30);
+    assert.ok(labels[code].analyticsDailyWindow.includes('UTC'));
+    assert.notEqual(labels[code].analyticsSummaryWindow,labels[code].analyticsDailyWindow);
+  }
+});

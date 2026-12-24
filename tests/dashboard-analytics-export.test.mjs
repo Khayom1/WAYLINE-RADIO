@@ -95,6 +95,8 @@ test('switching periods retains a chosen station and does not widen the CSV',asy
   await f.view.action(f.exportButton);
   const csv=await f.downloads[0].blob.text();
   assert.match(csv,/Station A/); assert.doesNotMatch(csv,/Station B/);
+  assert.match(csv,/"Summary period","Rolling 14 days from query time"/);
+  assert.match(csv,/"Daily period","14 UTC calendar dates including today"/);
 });
 
 test('missing station requires an explicit new choice instead of exporting all stations',async()=>{
@@ -150,4 +152,24 @@ test('a failed new period and successful explicit retry preserve the same select
   assert.equal(f.$('analyticsStationFilter').value,'a');
   assert.equal(f.$('analyticsSessions').textContent,'5');
   assert.equal(f.exportButton.disabled,false);
+});
+
+test('CSV labels the rolling summary and UTC calendar trend without changing the reported metrics',async()=>{
+  const f=fixture(),first=f.view.refreshAnalytics();
+  f.requests[0].resolve({
+    stations:[{id:'a',name:'Station A',sessions:3,active_listeners:1,listening_seconds:900,average_session_seconds:300,sessions_24h:2}],
+    daily:[{station_id:'a',station_name:'Station A',day:'2026-12-23',sessions:2,listening_seconds:600}]
+  });
+  await first;
+  // The rolling window can include sessions before the first UTC calendar day.
+  assert.equal(f.$('analyticsSessions').textContent,'3');
+  assert.match(f.$('analyticsDailyRows').innerHTML,/<td>2<\/td>/);
+  await f.view.action(f.exportButton);
+  const csv=await f.downloads[0].blob.text();
+  assert.match(csv,/"Summary period","Rolling 7 days from query time"/);
+  assert.match(csv,/"Daily period","7 UTC calendar dates including today"/);
+  assert.match(csv,/"Duration attribution","Full completed session duration assigned to its start date"/);
+  assert.match(csv,/"Active listeners","Estimated from recent heartbeats with local fallback"/);
+  assert.match(csv,/"Station A","3","1","900","300","2"/);
+  assert.match(csv,/"2026-12-23","Station A","2","600"/);
 });

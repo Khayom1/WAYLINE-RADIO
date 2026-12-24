@@ -17,7 +17,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
-- Company-scoped audience analytics with daily listening trends, active-listener counts, selectable 7/14/30-day windows and formula-safe CSV export.
+- Company-scoped audience insights: rolling 7/14/30-day summaries, UTC calendar-day listening trends, estimated active connections, station filtering and formula-safe CSV export. The report explains its different time windows and assigns full completed-session duration to the start date.
 
 ## Run locally with Docker
 
