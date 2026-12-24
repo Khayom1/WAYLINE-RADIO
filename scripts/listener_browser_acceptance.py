@@ -64,7 +64,7 @@ class Driver:
                 "browserName": "chrome", "goog:chromeOptions": {"binary": chrome,
                 "args": ["--headless=new", "--window-size=1280,800", "--no-first-run",
                          "--disable-background-networking", "--disable-sync",
-                         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+                         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
                          f"--user-data-dir={work / 'profile'}"],
                 "prefs": {"download.default_directory": str(work / "downloads"),
                           "download.prompt_for_download": False}},
