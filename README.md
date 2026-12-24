@@ -17,7 +17,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
-- Company-scoped audience analytics with daily listening trends, active-listener counts, selectable 7/14/30-day windows and formula-safe CSV export.
+- Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 
 ## Run locally with Docker
 
@@ -48,6 +48,10 @@ The repository now includes Icecast, an FFmpeg broadcaster worker, private audio
 
 The public player uses /stream/STATION-SLUG, so Icecast port 8000 does not need to be exposed publicly. Caddy handles HTTPS. Follow docs/BROADCASTING.md and set PUBLIC_DOMAIN to a real DNS name before deploying to the internet. The initial seeded stations are cnu-radio and etl-radio.
 
+## Interpreting listener analytics
+
+The stream endpoint records successful upstream HTTP connections without verifying that audio payload was forwarded. A connection is not a unique listener, a confirmed audible playback, or a verified person. Active counts are estimates based on connection state. Summary periods use rolling windows; daily trends use UTC calendar dates, and a completed session's duration is attributed to its start date. These different time boundaries can produce different totals near midnight.
+
 ## Deployment boundaries
 
 This repository provides the software and Docker deployment files, not a hosted radio service. A real public broadcast still requires a Linux server with Docker Compose, a domain and working DNS, reachable ports 80/443, valid secrets, audio content and legally sufficient rights for each recording and territory. No music catalog or music rights are supplied. Operators remain responsible for license verification, backups, server monitoring and compliance with local rules. RSS stories and announcements remain review content. When TTS is configured, the listener PWA can automatically play due announcement audio after a listener starts the radio, using the selected language and ducking the music locally. This overlay is browser-side: direct Icecast clients and external stream apps still receive the music-only source. Voice synthesis requires a separately configured TTS provider key.
@@ -71,7 +75,7 @@ Company permissions are resolved from the selected company's membership, not onl
 - `GET /api/v1/public/stations/:slug` — one active station.
 - `GET /api/v1/public/announcements` — approved, scheduled and published announcements whose scheduled time has arrived, including publication/schedule timestamps and available TTS languages.
 - `POST /api/v1/auth/login` — sign in and receive a signed session.
-- `GET /api/v1/admin/analytics?days=7` — company-scoped listener analytics (1–30 days).
+- `GET /api/v1/admin/analytics?days=7` — company-scoped stream-connection analytics (rolling 1–30 days and UTC daily trends).
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
