@@ -57,7 +57,10 @@ test('listener integrates the queue, optional auto-play control, music ducking a
   const worker = await readFile(new URL('../apps/web/sw.js', import.meta.url), 'utf8');
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.match(player, /selectAnnouncementCandidates\(announcements/);
-  assert.match(player, /music\.volume=Math\.min\(music\.volume,0\.22\)/);
+  assert.match(player, /const target=Math\.min\(before,0\.22\)/);
+  assert.match(player, /if\(before!==target\)music\.volume=target/);
+  assert.match(player, /return music\.volume===target/);
+  assert.match(player, /if\(!duckMusicVolume\(music\)\)\{blockAnnouncementMix\(\);return;\}/);
   assert.match(player, /announcementPlayedIds/);
   assert.match(player, /announcementRetryDelayMs/);
   assert.match(html, /id="announcementAutoPlay"/);

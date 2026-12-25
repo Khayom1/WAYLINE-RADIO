@@ -42,3 +42,5 @@ jobs:
         run: python3 scripts/listener_announcement_acceptance.py .
       - name: Exact legacy HTML and guarded new player
         run: python3 scripts/listener_mixed_acceptance.py .
+      - name: Synthetic native DOM volume readback guard (no audio)
+        run: python3 scripts/listener_mix_acceptance.py .

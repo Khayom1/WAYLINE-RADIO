@@ -131,13 +131,13 @@ function fixture(managed = false, locale = null) {
       clearTimeout(timer){ timers.delete(timer); },
       addEventListener(name, fn){ handlers.set('window:' + name, fn); },
     },
-    syncMediaSession(){}, activeAnnouncement(){return null;},
+    syncMediaSession(){}, activeAnnouncement(){return null;}, autoAnnouncementsEnabled(){return true;},
     loadAnnouncements(){ announcementLoads++; }, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
     renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
-    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null," +
+    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,announcementMixBlocked=false," +
     "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
     'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
     source.slice(source.indexOf('  function stationLinkHint('), source.indexOf('  const favoriteKey=')) + stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
