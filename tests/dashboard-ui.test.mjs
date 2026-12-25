@@ -23,8 +23,8 @@ test('local information approval requires complete Tajik, Russian and English ve
 
 test('local track rights reject impossible expiry dates instead of accepting normalized dates', () => {
   assert.match(source, /function validDateOnly\(value\)/);
-  assert.match(source, /date\.getUTCFullYear\(\)===year&&date\.getUTCMonth\(\)===month-1&&date\.getUTCDate\(\)===day/);
-  assert.match(source, /if\(expiry&&\(!validDateOnly\(expiry\)\|\|expiry<new Date\(\)\.toISOString\(\)\.slice\(0,10\)\)\)/);
+  assert.match(source, /date\.toISOString\(\)\.slice\(0,10\)===value/);
+  assert.match(source, /expiry===undefined\|\|\(expiry!==null&&expiry<new Date\(\)\.toISOString\(\)\.slice\(0,10\)\)/);
 });
 
 
@@ -115,6 +115,8 @@ test('feed source health becomes stale after 24 hours and exposes a translated f
 test('admin API preserves HTTP status, refreshes stale edits and loads company audit activity', () => {
   assert.match(dashboard, /error\.status=response\.status/);
   const refreshes = [...dashboard.matchAll(/if\(remote&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/g)];
-  assert.equal(refreshes.length, 8);
+  assert.equal(refreshes.length, 7);
+  const schedule=dashboard.slice(dashboard.indexOf('async function scheduleAnnouncement('),dashboard.indexOf('async function cancelAnnouncement('));
+  assert.match(schedule,/if\(scopeCurrent\(\)\)\{if\(ticket\.connection&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/);
   assert.match(dashboard, /api\/v1\/admin\/audit-logs\?limit=50&offset=0/);
 });

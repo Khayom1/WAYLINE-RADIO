@@ -4,7 +4,7 @@
 
 WAYLINE RADIO is designed around separate company stations (starting with CNU Radio and ETL Radio), a listener-friendly installable web app, a central control panel, an RSS information intake pipeline, and documented music-rights checks.
 
-> **Control-center validation:** The unreleased dashboard repair restores the missing membership-management helper and fences asynchronous account/company results, sign-in cancellation, explicit invitation-link presentation, and audio file selection. Local synthetic regression checks pass; native browser acceptance and the full integration gate are still required. Until this repair is verified and merged, current main retains the documented startup limitation. No production outage or live upload has been verified.
+> **Control-center validation:** The unreleased dashboard repair restores the missing membership-management helper and fences asynchronous account/company results, sign-in cancellation, explicit invitation-link presentation, and audio file selection. The follow-on also corrects ordinary license-date validation and announcement scheduling: the schedule prompt specifies device-local time, skipped or ambiguous local times and invalid expiry ordering are refused, and the exact company, selected record and version are rechecked before scheduling. The rights display accepts canonical date-only or exact UTC-midnight serialization; it does not certify a legal license or server timezone parity. Local synthetic regression checks pass; fresh browser acceptance and the full integration gate are still required. Until this repair is verified and merged, current main retains the documented startup limitation. No production outage or live upload has been verified.
 
 ## Product capabilities in this repository
 

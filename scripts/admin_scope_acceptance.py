@@ -170,14 +170,23 @@ def main():
                     if(location.search==='?synthetic=1'){
                       sessionStorage.setItem('wayline-radio:api-session:v1',JSON.stringify({
                         token:'synthetic-not-a-credential',companies:[{id:'fiction',name:'Fixture company',slug:'fixture',role:'company_admin'}],user:{role:'user'}}));
+                      const rights={license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'Synthetic',license_proof_url:'https://fixture.invalid/proof',rights_holder:'Synthetic',audio_file_path:'uploads/11111111-1111-4111-8111-111111111111.mp3'};
+                      const trackOne={id:'one',title:'Fixture one',artist:'Fixture',...rights,license_expires_at:'2090-01-05'};
+                      const trackTwo={id:'two',title:'Fixture two',artist:'Fixture',...rights,license_expires_at:'2090-02-30'};
+                      const announcement={id:'fixture-notice',status:'draft',row_version:'9',title_tg:'Матн',body_tg:'Намуна',title_ru:'Текст',body_ru:'Пример',title_en:'Text',body_en:'Example'};
                       window.fetch=async (url,options={})=>{
                         const path=new URL(url,location.href).pathname;
                         const method=options.method||'GET';
-                        fixtureCalls.push({path,method,company:options.headers?.['x-company-id'],size:options.body?.size});
+                        const body=typeof options.body==='string'?JSON.parse(options.body):null;
+                        fixtureCalls.push({path,method,company:options.headers?.['x-company-id'],size:options.body?.size,body});
+                        if(method==='PATCH'&&path==='/api/v1/admin/announcements/fixture-notice'){
+                          Object.assign(announcement,body,{row_version:'10'});
+                          return new Response('{}',{status:200});
+                        }
                         const payload={
-                          '/api/v1/admin/tracks':{tracks:[{id:'one',title:'Fixture one',artist:'Fixture'},{id:'two',title:'Fixture two',artist:'Fixture'}]},
+                          '/api/v1/admin/tracks':{tracks:[trackOne,trackTwo]},
                           '/api/v1/admin/stations':{stations:[]},'/api/v1/admin/sources':{sources:[]},
-                          '/api/v1/admin/information':{items:[]},'/api/v1/admin/announcements':{announcements:[]},
+                          '/api/v1/admin/information':{items:[]},'/api/v1/admin/announcements':{announcements:[announcement]},
                           '/api/v1/admin/members':{members:[]},'/api/v1/admin/invitations':{invitations:[]},
                           '/api/v1/admin/audit-logs':{events:[],has_more:false}
                         }[path]||{};
@@ -203,6 +212,17 @@ def main():
                 verify(driver.js("return fixtureErrors.length===0 && !document.querySelector('#teamNav').hidden"),"full synthetic scoped dashboard initializes")
                 driver.click('[data-page="library"]')
                 wait_for(lambda:driver.js("return document.querySelectorAll('[data-action=upload-track-audio]').length===2"),"synthetic tracks ready")
+                verify(driver.js("""const rows=[...document.querySelectorAll('#trackRows tr')];return rows.find(r=>r.innerText.includes('Fixture one')).innerText.includes('Eligible')&&rows.find(r=>r.innerText.includes('Fixture two')).innerText.includes('Blocked');"""),"ordinary valid date and impossible date get distinct rights labels")
+                cdp(driver,"Emulation.setTimezoneOverride",{"timezoneId":"Asia/Dushanbe"})
+                driver.click('[data-page="announcements"]')
+                wait_for(lambda:driver.js("return !!document.querySelector('[data-action=schedule-announcement][data-id=fixture-notice]')"),"synthetic announcement ready")
+                driver.js("window.prompt=()=> '2090-01-05T08:00'")
+                driver.click('[data-action="schedule-announcement"][data-id="fixture-notice"]')
+                wait_for(lambda:driver.js("return fixtureCalls.filter(x=>x.method==='PATCH').length===1"),"one intercepted synthetic schedule")
+                verify(driver.js("""const [p]=fixtureCalls.filter(x=>x.method==='PATCH');return p.path==='/api/v1/admin/announcements/fixture-notice'&&p.company==='fiction'&&p.body.status==='scheduled'&&p.body.row_version==='9'&&p.body.scheduled_at==='2090-01-05T03:00:00.000Z';"""),"device local Dushanbe date maps to exact UTC and scoped row version")
+                wait_for(lambda:driver.js("return document.querySelector('#modeLabel').classList.contains('connected')"),"synthetic schedule refresh")
+                driver.click('[data-page="library"]')
+                wait_for(lambda:driver.js("return document.querySelectorAll('[data-action=upload-track-audio]').length===2"),"synthetic tracks remain ready")
                 cdp(driver,"Page.enable",{})
                 cdp(driver,"Page.setInterceptFileChooserDialog",{"enabled":True})
                 driver.click('[data-action="upload-track-audio"][data-id="one"]')
