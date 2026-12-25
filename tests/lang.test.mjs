@@ -6,7 +6,7 @@ function fixture(src,lang,announcements){
  let markup='',writes=0,audio=null,fetches=[];
  const list={get innerHTML(){return markup},set innerHTML(value){markup=value;writes++;audio=value.includes('<audio')?{identity:writes,playing:false}:null;}};
  const section={classList:{add(){},remove(){}}};
- const sandbox={lang,selected:{company_slug:'fixture',company_id:'fixture-id'},announcementRequestSequence:0,wantsPlayback:false,
+ const sandbox={lang,selected:{company_slug:'fixture',company_id:'fixture-id'},announcementRequestSequence:0,wantsPlayback:false,stationHint:null,
  announcementSessionStartedAt:null,KEY:'fixture',localStorage:{getItem(){throw Error('no demo reads')}},
  $:name=>name==='messageList'?list:section,tx:()=>({tg:'Гӯш кардан',ru:'Слушать',en:'Listen'})[lang],
  escape:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),

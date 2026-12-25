@@ -143,12 +143,14 @@ class CatalogHandler(http.server.SimpleHTTPRequestHandler):
         if path.startswith("/stream/") or "/audio/" in path:
             self.send_error(403, "Media disabled in this fixture")
         elif path == "/api/v1/public/stations":
-            if self.server.catalog_fail:
+            if getattr(self.server, "catalog_fail", False):
                 self.send_error(503, "Synthetic catalog outage")
             else:
                 self.send_json({"stations": self.server.stations})
         elif path == "/api/v1/public/announcements":
-            self.server.announcement_companies.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("company_slug", []))
+            companies = getattr(self.server, "announcement_companies", None)
+            if companies is not None:
+                companies.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("company_slug", []))
             self.send_json({"announcements": []})
         elif path.startswith("/api/"):
             self.send_error(404)
