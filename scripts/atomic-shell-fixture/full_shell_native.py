@@ -116,6 +116,25 @@ def main():
                        not any(k.endswith(":fullsafe-a") for k in cache_keys(driver)) and
                        {"wayline-radio-shell-v4","fixture-unrelated"}.issubset(cache_keys(driver)),
                        "normal activation preserves unrelated and legacy but retires prior atomic revision")
+                # The new exact linked listener must never choose the first station
+                # or attach media merely because a public station fragment is present.
+                srv.stations=[
+                    {"slug":"other","name":"Other fixture","company_slug":"other-co","company_name":"Other","description":"Synthetic","stream_url":"","is_live":False},
+                    {"slug":"linked","name":"Linked fixture","company_slug":"linked-co","company_name":"Linked","description":"Synthetic","stream_url":"/stream/linked","is_live":True}
+                ]
+                srv.announcement_companies.clear()
+                driver.goto(srv.origin+"/#station=linked-co/linked")
+                wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent==='Linked fixture' && !document.querySelector('#playButton').disabled"),"B exact linked station")
+                wait_for(lambda:["linked-co"] in srv.announcement_companies,"only linked company feed")
+                verify(all(x==["linked-co"] for x in srv.announcement_companies) and
+                       driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src')"),
+                       "B linked selection is exact, company-scoped and media-free")
+                driver.js("location.hash='#station=other-co/linked'")
+                wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent.includes('unavailable or ambiguous') && document.querySelector('#playButton').disabled"),"B wrong-company link rejected")
+                verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src')"),"B wrong-company link never attaches media")
+                srv.stations=[]
+                driver.goto(srv.origin+"/")
+                wait_for(lambda:listener_ready(driver),"B normal empty catalog remains available")
                 driver.goto(srv.origin+"/admin")
                 wait_for(lambda:admin_ready(driver),"B admin ready")
                 verify("/fullsafe-b/" in current_bundle(driver),"B admin source graph is coherent")

@@ -3,12 +3,15 @@
 The repository's normal CI checks individual pull requests. The composition
 diagnostic additionally combines the exact current main testing prerequisite (already integrated) and
 listener/control drafts with the broadcaster candidate in a disposable checkout.
+The legacy analytics set retains the older exact listener and analytics drafts;
+the current UI set instead combines the latest station-link and date-handling
+drafts without the held analytics migration. Both sets are isolated.
 All merges in this workflow are local to that runner; no branch, deployment,
 release, approval, or database outside the job is modified.
 
 The workflow logs the actual checkout and resulting tree, runs the full Node
-unit and policy suite on versions 22 and 24, then checks the exact analytics SQL
-against a fresh disposable PostgreSQL 16 fixture. It upgrades from the
+unit and policy suite on versions 22 and 24, then checks advisory-lock loss against fresh disposable PostgreSQL 16. The legacy
+analytics set additionally checks the exact analytics SQL against that fixture. It upgrades from the
 pre-measurement schema with a synthetic legacy row, preserves that row, verifies
 the new measurement-kind constraint and migration checksums, inserts synthetic
 forwarding-started records, validates aggregate partition and duration, stale
@@ -31,5 +34,10 @@ lock is initially denied, lock loss, an unconfirmed first stop, a later positive
 child exit and no local reconciliation during drain. A different replica can
 acquire the advisory lock while the old child is still alive; the fixture
 explicitly observes this boundary without starting a second output. It is not
-physical mount fencing or a live broadcast. Native PostgreSQL execution of the
-revised fixture is pending.
+physical mount fencing or a live broadcast. Native PostgreSQL execution has passed for the prior pinned diagnostic; the new
+current-UI composition requires its own exact run. No physical receiver proof.
+
+The atomic shell diagnostic also pins the latest current UI source graph, builds
+separate content-addressed listener and admin bundles, and exercises selection-only
+station fragments on the fixture. Its generated assets and service worker are not
+production deployment artifacts.

@@ -16,6 +16,8 @@ class Server(http.server.ThreadingHTTPServer):
         self.graphs = {}
         self.assets = {}
         self.requests = []
+        self.stations = []
+        self.announcement_companies = []
         self.release = "fullsafe-a"
         self.corrupt = None
         self.missing = None
@@ -53,7 +55,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path=="/sw.js":
             return self.respond(200,worker,MIME[".js"],worker=True)
         if path in ("/api/v1/public/stations","/api/v1/public/announcements"):
-            data=json.dumps({"stations":[]} if path.endswith("stations") else {"announcements":[]}).encode()
+            if path.endswith("announcements"):
+                self.server.announcement_companies.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("company_slug", []))
+            data=json.dumps({"stations":self.server.stations} if path.endswith("stations") else {"announcements":[]}).encode()
             return self.respond(200,data,"application/json")
         if path.startswith(("/api/","/stream/","/invite")) or "/audio/" in path:
             return self.respond(403,b"Fixture denies all private API, invite and media.")
