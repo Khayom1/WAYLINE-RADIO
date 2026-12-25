@@ -13,9 +13,21 @@ def blob(path):
 def materialize(root,site):
  shutil.copytree(root/"apps"/"web",site)
  assert blob(root/"tests/fixtures/radio-legacy-listener.html")=="cc32809da162bf0afe6c6deb8fa0d4e1e34dd271"
- assert blob(site/"index.html")=="5f42350a8d8bae4e331aabcdb3ae3f9cbec55880"
+ assert blob(site/"index.html")=="e9158282e9929c3a45a91620d77471fb85e85b8a"
  assert blob(site/"js/player.js")=="051cc73c9aaae9439a19797a638d96cfe4310911"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
+ # New HTML deliberately receives the exact old player at its own relative path.
+ reverse=site/"reverse"
+ reverse.mkdir()
+ shutil.copyfile(site/"index.html",reverse/"index.html")
+ shutil.copytree(site/"js",reverse/"js")
+ shutil.copytree(site/"css",reverse/"css")
+ shutil.copytree(site/"assets",reverse/"assets")
+ shutil.copyfile(site/"manifest.webmanifest",reverse/"manifest.webmanifest")
+ old=root/"tests/fixtures/radio-legacy-player.js"
+ assert blob(old)=="d4be20ec99b4c9e46df1efa417b5e1a8b72a43cb"
+ shutil.copyfile(old,reverse/"js/player.js")
+
 def check(driver,server,origin):
  driver.call("POST","/goog/cdp/execute",{"cmd":"Network.enable","params":{}})
  driver.call("POST","/goog/cdp/execute",{"cmd":"Network.setBlockedURLs","params":{"urls":["*fonts.googleapis.com*","*fonts.gstatic.com*","*/stream/*","*/audio/*"]}})
@@ -36,6 +48,13 @@ def check(driver,server,origin):
  verify(driver.js("return document.querySelector('#playButton').disabled&&document.querySelector('#announcementAutoPlay').disabled&&document.querySelector('#playerMessage').getAttribute('role')==='status'"),"controls and accessible status")
  verify(driver.js("return window.fixture")==dict(api=0,play=0,writes=0,registration=0,interval=0,errors=0),"incompatible shell initiates no API/media/storage/poll/registration")
  verify(not any(p.startswith('/api/') or p.startswith('/stream/') for p in server.requests),"no server API/stream call in mismatch")
+ # Reverse mismatch: new HTML must reject the legacy entry point before it can
+ # ignore a recognized fragment or select the wrong public station.
+ driver.goto(origin+"/reverse/index.html#station=alpha-co/alpha")
+ wait_for(lambda:"/reverse/js/player.js" in server.requests,"legacy module response requested")
+ verify(driver.js("return document.querySelector('#playButton').disabled && !document.querySelector('.station-card') && document.querySelector('#playerMessage').textContent.includes('reload online')"),"reverse mismatch remains visibly unavailable")
+ verify(driver.js("return ['api','play','writes','registration','interval'].every(k=>window.fixture[k]===0)"),"SRI-blocked old module initiates no API/media/storage/poll/registration")
+ verify(not any(p.startswith('/api/') or p.startswith('/stream/') for p in server.requests),"reverse mismatch no server API or stream call")
  # New matching shell normal catalog handling, with all synthetic stream URLs empty.
  driver.goto(origin+"/index.html")
  wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"matching markup catalog")

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
 const raw=fs.readFileSync(new URL('../apps/web/js/player.js',import.meta.url),'utf8'), code=raw.slice(raw.indexOf('(() => {'));
 const old=fs.readFileSync(new URL('./fixtures/radio-legacy-listener.html',import.meta.url),'utf8'),fresh=fs.readFileSync(new URL('../apps/web/index.html',import.meta.url),'utf8');
@@ -23,4 +24,13 @@ test('missing status nodes still produce an accessible instruction and no initia
 });
 test('matching exact new shell starts ordinary public station request and timers',async()=>{
  const f=fixture(fresh);assert.doesNotThrow(f.run);await new Promise(setImmediate);assert.equal(f.calls.api,1);assert.equal(f.calls.timers,2);assert.notEqual(f.nodes.get('playerMessage').textContent,words.en);
+});
+
+test('new listener entry integrity pins exact current module and rejects exact old module',()=>{
+ const integrity=fresh.match(/<script type="module" src="js\/player.js" integrity="(sha256-[A-Za-z0-9+/=]+)" crossorigin="anonymous"><\/script>/)?.[1];
+ const digest=text=>'sha256-'+createHash('sha256').update(text).digest('base64');
+ const prior=fs.readFileSync(new URL('./fixtures/radio-legacy-player.js',import.meta.url));
+ assert.ok(integrity);assert.equal(integrity,digest(raw));assert.notEqual(integrity,digest(prior));
+ assert.match(fresh,/<button id="playButton"[^>]* disabled>/);
+ assert.match(fresh,/Player loading. If unavailable, reload online/);
 });
