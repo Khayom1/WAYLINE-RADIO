@@ -5,12 +5,13 @@ owner_root="$(git rev-parse --show-toplevel)"
 r1=da233ad4e19041d2b37dd1a7bbdb98e429d94fe4
 r2=ddcb3b6bc51aa6f79abe265bedcc6ad9449df4c3
 main=fb3f58be583c8dd4d32a32b67dfa794e02cf28a6
-prior=49ca10d5435d586a6bf0646469e0a2b25b326999
-test "$(git rev-parse HEAD^1)" = "$main"
-test "$(git rev-parse HEAD^2^1)" = "$prior"
-# Only diagnostic files may differ from prior R3 candidate.
-test "$(git diff --name-only "$prior" HEAD | wc -l)" -eq 9
-test -z "$(git diff --name-only "$prior" HEAD | grep -Ev '^(.github/workflows/atomic-shell-diagnostic.yml|scripts/atomic-shell-fixture/[^/]+)$' || true)"
+# Exact recovered rights candidate; this follow-up fixes only CI fixture plumbing.
+prior=9db2de234363eb5676594137b439c0c2cbcea38b
+test "$(git rev-parse HEAD^1)" = "$main" || { echo "Unexpected main parent" >&2; exit 1; }
+test "$(git rev-parse HEAD^2^1)" = "$prior" || { echo "Unexpected R3 parent" >&2; exit 1; }
+expected="$(printf '%s\n' scripts/atomic-shell-fixture/prepare.sh tests/fixtures/broadcaster-before-rights.txt tests/rights-fence.test.mjs | LC_ALL=C sort)"
+actual="$(git diff --no-renames --name-only "$prior" HEAD | LC_ALL=C sort)"
+test "$actual" = "$expected" || { printf 'Unexpected fixture-only delta:\n%s\n' "$actual" >&2; exit 1; }
 git log -1 --format='%H %P %T'
 for commit in "$r1" "$r2" "$main"; do
     git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"

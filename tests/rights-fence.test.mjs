@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {EventEmitter} from 'node:events';
 import { resolve } from 'node:path';
@@ -10,7 +11,10 @@ import * as fence from '../apps/worker/src/rights-fence.js';
 
 const cutoff=Date.parse('2030-01-02T00:00:00Z');
 const source=fs.readFileSync(new URL('../apps/worker/src/broadcaster.js',import.meta.url),'utf8');
-const original=fs.readFileSync(new URL('../apps/worker/src/broadcaster.original.js',import.meta.url),'utf8');
+// Exact historical #12 broadcaster, kept as inert test text (never imported).
+const originalBytes=fs.readFileSync(new URL('./fixtures/broadcaster-before-rights.txt',import.meta.url));
+assert.equal(createHash('sha1').update('blob '+originalBytes.length+'\0').update(originalBytes).digest('hex'),'dcf65714d387f9a84c5c9094fbe5fb44cf54713d');
+const original=originalBytes.toString('utf8');
 const idA='11111111-1111-4111-8111-111111111111',idB='22222222-2222-4222-8222-222222222222';
 const row=(id=idA,slug='a',company='tenant-a',date='2030-01-01')=>({id,station_slug:slug,company_id:company,is_active:true,license_verified:true,
  commercial_allowed:true,streaming_allowed:true,license_type:'Synthetic permission',license_proof_url:'https://fixture.invalid/proof',rights_holder:'Synthetic',
