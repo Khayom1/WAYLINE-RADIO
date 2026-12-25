@@ -13,8 +13,8 @@ def blob(path):
 def materialize(root,site):
  shutil.copytree(root/"apps"/"web",site)
  assert blob(root/"tests/fixtures/radio-legacy-listener.html")=="cc32809da162bf0afe6c6deb8fa0d4e1e34dd271"
- assert blob(site/"index.html")=="3a49e8a385ef550ef3c80422e68f67bff186f200"
- assert blob(site/"js/player.js")=="c2b3db6e693a033acb1618a8893464990d7fe5f5"
+ assert blob(site/"index.html")=="5f42350a8d8bae4e331aabcdb3ae3f9cbec55880"
+ assert blob(site/"js/player.js")=="051cc73c9aaae9439a19797a638d96cfe4310911"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
 def check(driver,server,origin):
  driver.call("POST","/goog/cdp/execute",{"cmd":"Network.enable","params":{}})
