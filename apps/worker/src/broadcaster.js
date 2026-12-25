@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
-import { canBroadcastTrack } from '../../api/src/policy.js';
+import { createRightsClock, cutoffReached, earliestCutoff, normalizeRightsSnapshot, priorStillAuthorized, createDeadlineGuard } from './rights-fence.js';
 import { ffconcatFile, icecastOutputArgs, resolveManagedAudioFile, safeMount, stopChild } from './broadcast-policy.js';
 import { playlistSignature, shuffleTracks } from './playlist-policy.js';
 import { waitForIdle } from './shutdown-policy.js';
@@ -30,6 +30,9 @@ const PROGRESS_TIMEOUT_MS = Number.isFinite(PROGRESS_TIMEOUT_RAW)
   : DEFAULT_FFMPEG_PROGRESS_TIMEOUT_MS;
 const PROGRESS_STATS_PERIOD_SECONDS = 5;
 const jobs = new Map();
+const rightsNow = createRightsClock();
+let catalogEpoch=0;
+const expiredAtRead=new Map();
 let busy = false;
 let stopping = false;
 let timer;
@@ -89,7 +92,7 @@ async function stopJob(slug, { releaseLock = true } = {}) {
     const task = (async () => {
       const stopped = await terminateJobChild(job);
       if (!stopped) throw new Error('FFmpeg child for /' + slug + ' did not stop; retaining broadcaster lock.');
-      job.progressMonitor?.stop();
+      job.progressMonitor?.stop();job.rightsGuard?.observe();job.rightsGuard?.close();
       await rm(job.playlist, { force: true }).catch(() => {});
       if (job.releaseOnStop && jobs.get(slug) === job)
         await lockManager.release(slug).catch(error => console.error('Unable to release broadcaster lock for', slug, error.message));
@@ -134,6 +137,16 @@ function startJob(slug, tracks, playlist, signature, restartAttempt = 0) {
   const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
   const job = { child, playlist, signature, restartAttempt, startedAt: Date.now(), lastExitAt: 0, nextRestartAt: 0, exitRecorded: false, progressMonitor: null, progressStopPromise: null, progressStalled: false, lastProgress: null, recordExit: null };
   jobs.set(slug, job);
+  job.installedRights=tracks.map(({id,company,audio_file_path,cutoff})=>({id,company,audio_file_path,cutoff}));
+  job.rightsGuard=createDeadlineGuard({
+    cutoff:earliestCutoff(tracks),now:rightsNow,isCurrent:()=>jobs.get(slug)===job,
+    onExpire(){
+      expiredAtRead.set(slug,Math.max(expiredAtRead.get(slug)??0,catalogEpoch));
+      publishReadiness('unknown');
+    },
+    stop:()=>stopJob(slug)
+  });
+  job.rightsGuard.observe();
   let spawned = false;
   let childError = false;
   const recordExit = () => {
@@ -228,19 +241,45 @@ async function tick() {
       return;
     }
     await mkdir(PLAYLIST_DIR, { recursive: true });
+    // Bind the request epoch before query dispatch, so an expiry observed
+    // while its response is delayed cannot admit that earlier snapshot.
+    const readEpoch=++catalogEpoch;
     const result = await pool.query(
-      'SELECT s.slug AS station_slug, t.* FROM stations s JOIN companies c ON c.id=s.company_id JOIN tracks t ON t.company_id=s.company_id WHERE s.is_active=true AND c.is_active=true AND t.is_active=true AND t.audio_file_path IS NOT NULL ORDER BY s.slug, t.created_at, t.id'
+      "SELECT s.slug AS station_slug, t.id, t.company_id, t.is_active, t.license_verified, t.commercial_allowed, t.streaming_allowed, t.license_type, t.license_proof_url, t.rights_holder, t.audio_file_path, CASE WHEN t.license_expires_at IS NULL THEN NULL WHEN t.license_expires_at BETWEEN DATE '0001-01-01' AND DATE '9999-12-31' THEN to_char(t.license_expires_at,'YYYY-MM-DD') ELSE 'invalid' END AS license_expires_at FROM stations s JOIN companies c ON c.id=s.company_id JOIN tracks t ON t.company_id=s.company_id WHERE s.is_active=true AND c.is_active=true AND t.is_active=true AND t.audio_file_path IS NOT NULL ORDER BY s.slug,t.created_at,t.id"
     );
+    const observed=normalizeRightsSnapshot(result.rows,rightsNow());
+    for(const [slug,fence] of expiredAtRead)if(fence<readEpoch&&!jobs.has(slug))expiredAtRead.delete(slug);
+    // Stop known missing/revoked/changed installed rights before any file IO.
+    // Keep the same child/lock on uncertain stop, and do not extend deadlines.
+    const invalidations=[];
+    for(const [slug,job] of jobs){
+      // Preserve a stronger expiry fence even when a same-read revocation
+      // stop is about to begin or finish.
+      job.rightsGuard.observe();
+      const rows=observed.get(slug);
+      if(!priorStillAuthorized(job.installedRights,rows)){
+        job.rightsInvalid=true;
+        // A confirmed adverse snapshot permanently retires this installed
+        // authority, even if the old cutoff was perpetual. Retry local stop
+        // independently of subsequent query success, and require another read.
+        expiredAtRead.set(slug,Math.max(expiredAtRead.get(slug)??0,readEpoch));
+        job.rightsGuard.invalidate();
+        invalidations.push(stopJob(slug));
+      }else{
+        const keys=new Set(job.installedRights.map(x=>x.id));
+        job.rightsGuard.tighten(earliestCutoff(rows.filter(x=>keys.has(x.id))));
+      }
+    }
+    await Promise.allSettled(invalidations);
     const grouped = new Map();
-    let hasEligibleMetadata = false;
-    for (const track of result.rows) {
-      const slug = String(track.station_slug || '');
-      if (!safeMount(slug) || !canBroadcastTrack(track).allowed) continue;
-      hasEligibleMetadata = true;
-      const audio = await resolveManagedAudioFile(track.audio_file_path, MEDIA_DIR);
-      if (!audio) { console.error('Rejected unsafe or unavailable managed audio file for track', track.id); continue; }
-      if (!grouped.has(slug)) grouped.set(slug, []);
-      grouped.get(slug).push({ id: track.id, file: audio.file });
+    const hasEligibleMetadata=observed.size>0;
+    for (const [slug, rows] of observed) {
+      for(const track of rows){
+        const audio=await resolveManagedAudioFile(track.audio_file_path, MEDIA_DIR);
+        if(!audio)continue;
+        if(!grouped.has(slug))grouped.set(slug,[]);
+        grouped.get(slug).push({...track,file:audio.file});
+      }
     }
 
     for (const [slug, tracks] of grouped) {
@@ -248,20 +287,25 @@ async function tick() {
         if (lockLossPromise) await lockLossPromise;
         return;
       }
+      if((expiredAtRead.get(slug)??0)>=readEpoch||cutoffReached(earliestCutoff(tracks),rightsNow()))continue;
       const signature = playlistSignature(tracks);
       const list = shuffleTracks(tracks).map(item => item.file);
       const current = jobs.get(slug);
       const ownsLock = lockManager.has(slug);
-      if (current?.progressStalled && current.child && current.child.exitCode === null && current.child.signalCode === null) {
+      if (jobs.get(slug)===current && current?.progressStalled && current.child && current.child.exitCode === null && current.child.signalCode === null) {
         await requestStalledChildStop(slug, current, current.recordExit);
         if (current.child && current.child.exitCode === null && current.child.signalCode === null) continue;
       }
-      const alive = current?.child && current.child.exitCode === null && current.child.signalCode === null;
+      if(current?.rightsInvalid||current?.rightsGuard?.expired){
+        try{await stopJob(slug,{releaseLock:false});}catch{continue;}
+        if((expiredAtRead.get(slug)??0)>=readEpoch)continue;
+      }
+      const alive = jobs.get(slug)===current&&current?.child && current.child.exitCode === null && current.child.signalCode === null;
       if (current?.signature === signature && alive && ownsLock) continue;
-      if (current?.signature === signature && !alive && ownsLock && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
+      if (jobs.get(slug)===current && current?.signature === signature && !alive && ownsLock && current.nextRestartAt && Date.now() < current.nextRestartAt) continue;
       const restartAttempt = current?.signature === signature ? current.restartAttempt : 0;
       // Keep ownership while replacing a playlist or restarting its FFmpeg child.
-      if (current) await stopJob(slug, { releaseLock: false });
+      if (jobs.get(slug)===current&&current) await stopJob(slug, { releaseLock: false });
       if (lockLossDraining || lockLossPromise || stopping) {
         if (lockLossPromise) await lockLossPromise;
         return;
@@ -279,7 +323,8 @@ async function tick() {
       const playlist = resolve(PLAYLIST_DIR, slug + '.' + randomUUID() + '.ffconcat');
       const temporary = playlist + '.tmp';
       const ownsStart = () => {
-        const owned = !stopping && !lockLossDraining && !lockLossPromise && !lockManager.lost && lockManager.has(slug);
+        const owned = !stopping && !lockLossDraining && !lockLossPromise && !lockManager.lost && lockManager.has(slug)&&
+          (expiredAtRead.get(slug)??0)<readEpoch&&!cutoffReached(earliestCutoff(tracks),rightsNow());
         if (!owned && !stopping) publishReadiness('unknown');
         return owned;
       };
@@ -292,6 +337,7 @@ async function tick() {
         renamed = true;
         if (!ownsStart()) return;
         startJob(slug, tracks, playlist, signature, restartAttempt);
+        if((expiredAtRead.get(slug)??0)<readEpoch)expiredAtRead.delete(slug);
       } finally {
         // A synchronous spawn failure may leave no job; never remove a file
         // associated with a child that was actually registered.
@@ -313,7 +359,7 @@ async function tick() {
       let active = 0;
       for (const slug of grouped.keys()) {
         const job = jobs.get(slug);
-        if (job && !job.progressStalled && job.child?.exitCode === null &&
+        if (job && !job.rightsInvalid && !job.rightsGuard?.expired && !cutoffReached(job.rightsGuard.deadline,rightsNow()) && !job.progressStalled && job.child?.exitCode === null &&
             job.child.signalCode === null && lockManager.has(slug)) active++;
       }
       publishReadiness(!hasEligibleMetadata ? 'noEligible'

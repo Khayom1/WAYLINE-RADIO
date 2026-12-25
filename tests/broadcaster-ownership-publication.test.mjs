@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import * as rights from '../apps/worker/src/rights-fence.js';
 const source=readFileSync(new URL('../apps/worker/src/broadcaster.js',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('const BROADCAST_READINESS'),source.indexOf('let shutdownPromise;'));
 function fixture(lossAt=null,mode='loss'){
  const writes=[],renames=[],removes=[],starts=[],messages=[],held=new Set(),jobs=new Map();
- const ctx={jobs,stopping:false,busy:false,lockLossPromise:null,lockLossDraining:false,PLAYLIST_DIR:'/synthetic',MEDIA_DIR:'/synthetic',randomUUID:()=> 'fixture-uuid-0001',
-  pool:{async query(){return {rows:[{station_slug:'fixture',id:'synthetic',audio_file_path:'opaque'}]}}},
+ const ctx={...rights,rightsNow:()=>Date.parse('2026-12-25T00:00:00Z'),expiredAtRead:new Map(),catalogEpoch:0,jobs,stopping:false,busy:false,lockLossPromise:null,lockLossDraining:false,PLAYLIST_DIR:'/synthetic',MEDIA_DIR:'/synthetic',randomUUID:()=> 'fixture-uuid-0001',
+  pool:{async query(){return {rows:[{station_slug:'fixture',id:'synthetic',company_id:'fixture-owner',audio_file_path:'uploads/11111111-1111-4111-8111-111111111111.mp3',is_active:true,license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'Synthetic',license_proof_url:'https://fixture.invalid/proof',rights_holder:'Fixture',license_expires_at:null}]}}},
   safeMount:()=>true,canBroadcastTrack:()=>({allowed:true}),resolveManagedAudioFile:async()=>({file:'opaque'}),
   playlistSignature:()=> 'signature',shuffleTracks:tracks=>tracks,resolve:(d,f)=>d+'/'+f,ffconcatFile:()=> 'synthetic playlist',mkdir:async()=>{},
   lockManager:{lost:false,heldMounts:held,has:s=>held.has(s),verify:async()=>true,acquire:async s=>{held.add(s);return true;},release:async s=>held.delete(s)},
   async writeFile(path){writes.push(path);if(lossAt==='write'){if(mode==='failure')throw Error('write failure');interrupt();}},
   async rename(from,to){renames.push([from,to]);if(lossAt==='rename'){if(mode==='failure')throw Error('rename failure');interrupt();}},
   async rm(path){removes.push(path);},
-  startJob(slug,tracks,path,signature){if(lossAt==='spawn'&&mode==='failure')throw Error('spawn failure');starts.push({slug,path,owned:held.has(slug),stopping:ctx.stopping});jobs.set(slug,{playlist:path,signature,child:{exitCode:null,signalCode:null}});},
+  startJob(slug,tracks,path,signature){if(lossAt==='spawn'&&mode==='failure')throw Error('spawn failure');starts.push({slug,path,owned:held.has(slug),stopping:ctx.stopping});jobs.set(slug,{playlist:path,signature,installedRights:tracks,rightsGuard:{deadline:null,expired:false,observe(){},tighten(){}},child:{exitCode:null,signalCode:null}});},
   async stopJob(){throw Error('unexpected stop');},
   console:{info(...a){messages.push(a)},error(...a){messages.push(a)}}
  };

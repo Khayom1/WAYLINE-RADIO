@@ -6,6 +6,8 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 
 > **Current control-center limitation:** Full-script local testing with a simulated DOM found a missing membership-management helper that throws during dashboard initialization. This is not a verified production outage. Administration steps below describe the intended workflow; the dashboard startup and account-scope safeguards must be repaired and verified before relying on it.
 
+> **Broadcaster development draft:** The worker candidate adds canonical UTC license-date handling, an independent stop deadline for each installed playlist, and pre-file-read invalidation of observed revoked or changed rights. This is not a deployed receiver-side guarantee. Synthetic worker tests and selected existing regressions passed locally; full hosted CI, native PostgreSQL and receiver enforcement are still required.
+
 ## Product capabilities in this repository
 
 - Three interface/content languages: Tajik (`tg`), Russian (`ru`) and English (`en`).

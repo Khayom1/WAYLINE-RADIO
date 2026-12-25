@@ -1,3 +1,4 @@
+import * as rights from '../apps/worker/src/rights-fence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -24,7 +25,7 @@ function fixture(children,{failFirst=false}={}){
   async release(slug){assert.ok(children.find(([id])=>id===slug)[1].exitCode!==null||children.find(([id])=>id===slug)[1].signalCode!==null,'real child exits before lock release');calls.push('release-'+slug);held.delete(slug);return true},
   async close(){assert.equal(jobs.size,0);calls.push('close-locks');held.clear()}
  };
- const env={jobs,busy:false,stopping:false,timer:1,console:{error(){},info(){}},pool:{async query(){calls.push('query');return {rows:[]}},async end(){calls.push('end-pool')}},
+ const env={...rights,rightsNow:()=>0,catalogEpoch:0,expiredAtRead:new Map(),jobs,busy:false,stopping:false,timer:1,console:{error(){},info(){}},pool:{async query(){calls.push('query');return {rows:[]}},async end(){calls.push('end-pool')}},
   heartbeat:{async stop(){calls.push('stop-heartbeat')}},createBroadcastLockManager(_pool,opts){cb=opts.onConnectionLost;return lock},
   async stopChild(child){calls.push('stop-attempt');if(fail){fail=false;return false;}return realStopChild(child,{graceMs:35,forceWaitMs:1000})},
   async rm(){calls.push('remove-playlist')},async mkdir(){},publishReadiness(x){calls.push('ready-'+x)},PLAYLIST_DIR:'/synthetic',MEDIA_DIR:'/synthetic',clearInterval(){},async waitForIdle(check){assert.equal(check(),false)},

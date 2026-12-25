@@ -101,3 +101,28 @@ A lost PostgreSQL lock session invalidates every station lock held by that repli
 The broadcaster requests machine-readable FFmpeg progress on stdout every five seconds. A bounded parser keeps only known progress fields and caps its partial-line buffer; stderr remains reserved for diagnostic output. If no complete progress record arrives within the configured timeout, the worker stops that FFmpeg child and lets the existing bounded restart backoff recover the mount. The PostgreSQL station lock is retained until the child exit/close is confirmed, so a stalled process cannot be replaced by a second local publisher while it may still be alive.
 
 Set `BROADCAST_PROGRESS_TIMEOUT_MS` to an integer from 15000 to 300000 milliseconds (default 45000 milliseconds, or 45 seconds). Values outside that range are clamped by the worker; non-numeric values fall back to 45000. Keep this comfortably above the five-second progress reporting period. Repeated watchdog restarts should be investigated through the broadcaster and Icecast logs, network health and host resource pressure rather than increasing the timeout without evidence.
+
+
+## Rights invalidation and deadlines (development candidate)
+
+The worker reads PostgreSQL DATE as canonical YYYY-MM-DD text (NULL stays
+NULL; invalid, out-of-range and infinite dates are denied). The inclusive
+license date ends at the next UTC midnight. When a playlist has any known
+finite cutoff, its earliest cutoff becomes a non-extendable local deadline.
+A separate bounded timer requests stop even while a catalog query is blocked
+or fails. A successful catalog observation that removes, revokes or changes
+any installed track's authority also retires that exact source before other
+filesystem awaits. Contradictory duplicate authority is quarantined. A
+new source requires a subsequent admitted catalog request, not a response
+that was already in flight when authority was retired; unconfirmed child
+termination retains the lock and retries independently.
+
+The effective local clock does not move backward during an observed process
+lifetime. This is a local worker safeguard, not a durable shared database
+clock, receiver-side physical cutoff, proof of continuous sink ownership,
+or guarantee of instantaneous silence at the boundary. Native PostgreSQL,
+actual receiver/transport behavior, worker restarts and complete deployment
+acceptance are not established by the local simulations. No real streams
+or licensed music were used in the local tests. A database failure still
+cannot establish new revocation information; previously known deadlines
+and already observed adverse snapshots remain sticky.

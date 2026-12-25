@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import { canBroadcastTrack } from '../apps/api/src/policy.js';
+import * as rights from '../apps/worker/src/rights-fence.js';
 
 const worker = readFileSync(new URL('../apps/worker/src/broadcaster.js', import.meta.url), 'utf8');
 const end = worker.indexOf('\nlet shutdownPromise;');
@@ -10,12 +10,13 @@ const start = worker.indexOf('const BROADCAST_READINESS = {');
 const previousStart = worker.indexOf('async function tick()');
 assert.ok(previousStart >= 0 && end > previousStart);
 
-function fixture({ eligible = track => ({ allowed: track.approved }) } = {}) {
+function fixture({ rightsTime=()=>Date.parse('2026-12-23T23:59:59.999Z') } = {}) {
   const readiness = [], held = new Set(), localLaunches = [], changes = [];
   const jobs = new Map(), available = new Set();
   let nextPlaylist = 0;
   let rows = [], unavailable = false, denied = false, lockVerified = true;
   const ctx = {
+    ...rights,rightsNow:rightsTime,expiredAtRead:new Map(),catalogEpoch:0,
     busy: false, stopping: false, lockLossPromise: null, lockLossDraining: false, jobs, PLAYLIST_DIR: '/fixture', MEDIA_DIR: '/fixture',
     pool: { async query(){
       if (unavailable) throw new Error('synthetic database unavailable');
@@ -23,7 +24,7 @@ function fixture({ eligible = track => ({ allowed: track.approved }) } = {}) {
     } },
     randomUUID: () => 'fixture-' + (++nextPlaylist), rm: async () => {},
     resolve: (directory, file) => directory + '/' + file,
-    safeMount: slug => Boolean(slug), canBroadcastTrack: eligible,
+    safeMount: slug => Boolean(slug),
     resolveManagedAudioFile: async file => available.has(file) ? { file } : null,
     playlistSignature: tracks => JSON.stringify(tracks), shuffleTracks: tracks => tracks,
     ffconcatFile: list => list, mkdir: async () => {},
@@ -38,11 +39,15 @@ function fixture({ eligible = track => ({ allowed: track.approved }) } = {}) {
     startJob(slug, tracks, playlist, signature){
       localLaunches.push(slug);
       changes.push(['start', slug, held.has(slug)]);
-      jobs.set(slug, { signature, child: { exitCode: null, signalCode: null } });
+      const job={signature,installedRights:tracks,child:{exitCode:null,signalCode:null}};
+      jobs.set(slug,job);
+      job.rightsGuard=rights.createDeadlineGuard({cutoff:rights.earliestCutoff(tracks),now:rightsTime,isCurrent:()=>jobs.get(slug)===job,
+        onExpire:()=>{ctx.expiredAtRead.set(slug,ctx.catalogEpoch);},stop:()=>ctx.stopJob(slug),setTimer:()=>0,clearTimer(){}});
+      job.rightsGuard.observe();
     },
     async stopJob(slug, { releaseLock = true } = {}){
       changes.push(['stop', slug, releaseLock]);
-      jobs.delete(slug);
+      jobs.get(slug)?.rightsGuard.close();jobs.delete(slug);
       if (releaseLock) held.delete(slug);
     },
     console: {
@@ -59,21 +64,22 @@ function fixture({ eligible = track => ({ allowed: track.approved }) } = {}) {
     denyLock(value){ denied = value; },
     dbUnavailable(value){ unavailable = value; },
     lockVerified(value){ lockVerified = value; },
+    async observeRights(){for(const job of jobs.values())job.rightsGuard.observe();await new Promise(setImmediate);},
   };
 }
 
 const track = (station_slug, audio_file_path, approved = true) =>
-  ({ id: 'synthetic', station_slug, audio_file_path, approved });
+  ({ id: station_slug, station_slug, company_id:station_slug, audio_file_path, is_active:true,license_verified:approved,commercial_allowed:true,streaming_allowed:true,license_type:'Synthetic agreement',license_proof_url:'https://proof.example.invalid/catalog',rights_holder:'Synthetic owner',license_expires_at:null });
 
 test('poll reports distinct known states only when they change; failure recovers without indicating a public mount', async () => {
   const f = fixture();
-  f.setRows([track('station-a', '/opaque-a', false)]);
+  f.setRows([track('station-a', 'uploads/11111111-1111-4111-8111-111111111111.mp3', false)]);
   await f.tick();
   await f.tick();
   assert.equal(f.localLaunches.length, 0);
-  f.setRows([track('station-a', '/opaque-a')]);
+  f.setRows([track('station-a', 'uploads/11111111-1111-4111-8111-111111111111.mp3')]);
   await f.tick();
-  f.available.add('/opaque-a');
+  f.available.add('uploads/11111111-1111-4111-8111-111111111111.mp3');
   f.denyLock(true);
   await f.tick();
   assert.equal(f.localLaunches.length, 0);
@@ -97,12 +103,12 @@ test('poll reports distinct known states only when they change; failure recovers
 
 test('mixed ownership has a distinct aggregate message and does not expose fixture identifiers', async () => {
   const f = fixture();
-  f.available.add('/opaque-a');
-  f.available.add('/opaque-b');
-  f.setRows([track('station-a', '/opaque-a')]);
+  f.available.add('uploads/11111111-1111-4111-8111-111111111111.mp3');
+  f.available.add('uploads/22222222-2222-4222-8222-222222222222.mp3');
+  f.setRows([track('station-a', 'uploads/11111111-1111-4111-8111-111111111111.mp3')]);
   await f.tick();
   f.denyLock(true);
-  f.setRows([track('station-a', '/opaque-a'), track('station-b', '/opaque-b')]);
+  f.setRows([track('station-a', 'uploads/11111111-1111-4111-8111-111111111111.mp3'), track('station-b', 'uploads/22222222-2222-4222-8222-222222222222.mp3')]);
   await f.tick();
   f.lockVerified(false);
   await f.tick();
@@ -114,11 +120,11 @@ test('mixed ownership has a distinct aggregate message and does not expose fixtu
   assert.ok(f.readiness.every(message => !/opaque|station-[ab]/.test(message)));
 });
 
-test('a failed poll at UTC license expiry does not reconcile; the next success updates each affected mount once', async () => {
+test('local rights expiration drains affected mounts despite failed poll; next fresh read admits lawful remainder', async () => {
   let now = new Date('2026-12-23T23:59:59.999Z');
-  const f = fixture({ eligible: row => canBroadcastTrack(row, now) });
+  const f = fixture({ rightsTime:()=>now.getTime() });
   const row = (id, slug, path, expiry) => ({
-    id, station_slug: slug, audio_file_path: path, license_expires_at: expiry,
+    id, station_slug: slug, company_id:slug, audio_file_path: path, license_expires_at: expiry,
     is_active: true, license_verified: true, commercial_allowed: true, streaming_allowed: true,
     license_type: 'Synthetic agreement', license_proof_url: 'https://proof.example.invalid/catalog',
     rights_holder: 'Synthetic owner',
@@ -142,19 +148,18 @@ test('a failed poll at UTC license expiry does not reconcile; the next success u
 
   now = new Date('2026-12-24T00:00:00.000Z');
   f.dbUnavailable(true);
-  await f.tick();
-  assert.deepEqual(f.changes, []);
-  assert.deepEqual([...f.held], ['station-a', 'station-b']);
+  await f.observeRights();await f.tick();
+  assert.deepEqual(f.changes,[['stop','station-a',true],['stop','station-b',true]]);
+  assert.deepEqual([...f.held], []);
   assert.equal(f.readiness.at(-1), 'poll unavailable; local stream readiness is unknown');
+  f.changes.length=0;
 
   f.dbUnavailable(false);
   await f.tick();
   assert.deepEqual(f.changes, [
-    ['stop', 'station-a', false],
     ['write', '/fixture/station-a.fixture-3.ffconcat.tmp', [backup]],
     ['rename', '/fixture/station-a.fixture-3.ffconcat.tmp', '/fixture/station-a.fixture-3.ffconcat'],
     ['start', 'station-a', true],
-    ['stop', 'station-b', true],
   ]);
   assert.deepEqual([...f.held], ['station-a']);
   assert.equal(f.jobs.has('station-b'), false);

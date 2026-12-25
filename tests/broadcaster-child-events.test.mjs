@@ -1,3 +1,4 @@
+import * as rights from '../apps/worker/src/rights-fence.js';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ function fixture() {
   child.stdout.setEncoding = child.stderr.setEncoding = () => {};
   const jobs = new Map(), records = [];
   let transitions = 0, released = 0, spawnOptions = null;
-  const env = {
+  const env = { ...rights,rightsNow:()=>0,catalogEpoch:0,expiredAtRead:new Map(),
     jobs, process: { env: { ICECAST_SOURCE_PASSWORD: 'fixture secret' } },
     ICECAST_HOST: 'fixture.invalid', ICECAST_PORT: 9000, SOURCE_PASSWORD: 'fixture secret', BITRATE: '64k',
     PROGRESS_STATS_PERIOD_SECONDS: 5, PROGRESS_TIMEOUT_MS: 20000,
@@ -38,7 +39,7 @@ function fixture() {
     console: { log(){}, warn(...args){ records.push(args); }, error(...args){ records.push(args); } },
   };
   const result = vm.runInNewContext(functions + '\n({startJob,stopJob});', env);
-  result.startJob('fixture', [{id:'synthetic'}], '/fixture/play', 'key');
+  result.startJob('fixture', [{id:'synthetic',company:'fixture',audio_file_path:'inert',cutoff:null}], '/fixture/play', 'key');
   return { ...result, child, jobs, records, transitions: () => transitions, released: () => released, spawnOptions };
 }
 

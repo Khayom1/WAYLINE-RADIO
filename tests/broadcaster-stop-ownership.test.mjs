@@ -1,3 +1,4 @@
+import * as rights from '../apps/worker/src/rights-fence.js';
 import assert from 'node:assert/strict';import {test} from 'node:test';import vm from 'node:vm';import {EventEmitter} from 'node:events';import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../apps/worker/src/broadcaster.js',import.meta.url),'utf8');
 const functions=source.slice(source.indexOf('function requestStalledChildStop('),source.indexOf('const BROADCAST_READINESS'));
@@ -5,7 +6,7 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
  const child=new EventEmitter();child.exitCode=null;child.signalCode=null;child.stdout=new EventEmitter();child.stdout.setEncoding=()=>{};
  const jobs=new Map(),stops=[],releases=[],removes=[],records=[];let monitorStops=0,restarts=0,monitor;
- const ctx={jobs,process:{env:{}},ICECAST_HOST:'fixture.invalid',ICECAST_PORT:9000,SOURCE_PASSWORD:'fixture',BITRATE:'64k',PROGRESS_STATS_PERIOD_SECONDS:5,PROGRESS_TIMEOUT_MS:20000,
+ const ctx={ ...rights,rightsNow:()=>0,catalogEpoch:0,expiredAtRead:new Map(),jobs,process:{env:{}},ICECAST_HOST:'fixture.invalid',ICECAST_PORT:9000,SOURCE_PASSWORD:'fixture',BITRATE:'64k',PROGRESS_STATS_PERIOD_SECONDS:5,PROGRESS_TIMEOUT_MS:20000,
  icecastOutputArgs:()=>[],spawn:()=>child,createFfmpegProgressMonitor:o=>(monitor=o,{start(){},stop(){monitorStops++},write(){}}),
  nextBroadcastRestartAttempt:a=>{restarts++;return a+1},broadcastRestartDelayMs:()=>1000,
  stopChild(c){assert.equal(c,child);return new Promise(resolve=>stops.push(resolve))},
@@ -13,7 +14,7 @@ function fixture(){
  console:{log(){},warn(...a){records.push(a)},error(...a){records.push(a)}}
  };
  const api=vm.runInNewContext(functions+'\n({startJob,stopJob,requestStalledChildStop})',ctx);
- api.startJob('station',[{id:'fixture'}],'/fixture/own-playlist','sig');child.emit('spawn');
+ api.startJob('station',[{id:'fixture',company:'fixture',audio_file_path:'inert',cutoff:null}],'/fixture/own-playlist','sig');child.emit('spawn');
  const job=jobs.get('station');
  return {...api,jobs,job,stops,releases,removes,child,monitorStops:()=>monitorStops,restarts:()=>restarts,
   watchdog:()=>monitor.onStall({elapsedMs:20000,lastProgress:null}),
