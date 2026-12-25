@@ -188,7 +188,8 @@ def main():
                           '/api/v1/admin/stations':{stations:[]},'/api/v1/admin/sources':{sources:[]},
                           '/api/v1/admin/information':{items:[]},'/api/v1/admin/announcements':{announcements:[announcement]},
                           '/api/v1/admin/members':{members:[]},'/api/v1/admin/invitations':{invitations:[]},
-                          '/api/v1/admin/audit-logs':{events:[],has_more:false}
+                          '/api/v1/admin/audit-logs':{events:[],has_more:false},
+                          '/api/v1/health':{ok:true,streaming_ready:true,workers:{collector:{status:'healthy'},broadcaster:{status:'healthy'}}}
                         }[path]||{};
                         // Synthetic transport: never forward a request or transmit a file.
                         return new Response(JSON.stringify(method==='GET'?payload:{error:'Synthetic upload intercepted'}),{status:method==='GET'?200:400});
@@ -213,6 +214,24 @@ def main():
                 driver.click('[data-page="library"]')
                 wait_for(lambda:driver.js("return document.querySelectorAll('[data-action=upload-track-audio]').length===2"),"synthetic tracks ready")
                 verify(driver.js("""const rows=[...document.querySelectorAll('#trackRows tr')];return rows.find(r=>r.innerText.includes('Fixture one')).innerText.includes('Eligible')&&rows.find(r=>r.innerText.includes('Fixture two')).innerText.includes('Blocked');"""),"ordinary valid date and impossible date get distinct rights labels")
+                # Verify actual browser DOM wording across the three UI locales.
+                driver.click('[data-page="rights"]')
+                for lang,reason,badge in (
+                    ("en","License expired or invalid expiry date","Blocked"),
+                    ("ru","Лицензия истекла или дата недействительна","Заблокировано"),
+                    ("tg","Муҳлати иҷозатнома гузаштааст ё сана нодуруст аст","Манъ шудааст")):
+                    driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",lang)
+                    verify(driver.js("return document.querySelector('#blockedRows').innerText.includes(arguments[0]) && document.querySelector('#trackRows').innerText.includes(arguments[1])",reason,badge),"localized rights evidence "+lang)
+                driver.click('[data-page="overview"]')
+                driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
+                wait_for(lambda:driver.js("return document.querySelector('#readinessList').innerText.includes('API responded')"),"synthetic health observation received")
+                for lang,labels in (
+                    ("en",["API responded","Streaming HTTP reachable","Recent heartbeat","Not checked"]),
+                    ("ru",["API ответил","HTTP сервера доступен","Недавний сигнал","Не проверено"]),
+                    ("tg",["API ҷавоб дод","HTTP-и сервер дастрас","Сигнали нав","Санҷида нашудааст"])):
+                    driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",lang)
+                    verify(driver.js("const text=document.querySelector('#readinessList').innerText;return arguments[0].every(label=>text.includes(label));",labels),"localized health observation without playback claim "+lang)
+                driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
                 cdp(driver,"Emulation.setTimezoneOverride",{"timezoneId":"Asia/Dushanbe"})
                 driver.click('[data-page="announcements"]')
                 wait_for(lambda:driver.js("return !!document.querySelector('[data-action=schedule-announcement][data-id=fixture-notice]')"),"synthetic announcement ready")
