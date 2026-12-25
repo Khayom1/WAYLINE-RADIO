@@ -41,3 +41,10 @@ The atomic shell diagnostic also pins the latest current UI source graph, builds
 separate content-addressed listener and admin bundles, and exercises selection-only
 station fragments on the fixture. Its generated assets and service worker are not
 production deployment artifacts.
+
+The current UI pin includes the listener-only fixture repair for the extracted
+language harness and the browser catalog defaults; it changes no listener
+runtime source. The preceding current UI composition failed eight language
+harness cases on both Node versions, while its atomic Chromium/HTTP diagnostic
+passed. The revised pins require a fresh exact composition and browser run;
+previous test results do not certify this new candidate.

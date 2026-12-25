@@ -66,7 +66,7 @@ jobs:
               pins=(e5c90db5c9fb45b1f2311df3e279daeb0a7b856b 90fbd5048e7e2104f5eab7e73b56892941ba041f)
               ;;
             current-ui)
-              pins=(26ed76dfb565029cae922bf4f20c7ecf32677e60 46a977b5ed26e27a2342568a3db9254fdbc899af)
+              pins=(6285aff697be4451ad4073a1d3666dd30efcf01d 46a977b5ed26e27a2342568a3db9254fdbc899af)
               ;;
             *) exit 1 ;;
           esac
