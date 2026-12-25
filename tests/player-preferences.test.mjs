@@ -42,7 +42,7 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null,fulfilledRadioAttempt=null,confirmedRadioAttempt=null;',
     'let selected={slug:"fixture",name:"Fixture Radio",streamUrl:"https://radio.invalid/stream",company_slug:"fixture-company"},lang='+JSON.stringify(lang)+',currentAnnouncement=null,announcementQueue='+
       (feed ? '[]' : '[{id:"fixture-message",title_en:"Fixture announcement",title_tg:"Эълони намунавӣ",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1);/)[1]+';',
-    'let announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
+    'let stationHint=null,announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
     slice('  async function cancelResponseBody(', '  function setStation(s)'),
     slice('  async function playRadio()', "  if('mediaSession' in navigator)"),
     slice('  function autoAnnouncementsEnabled()', '  function resetAnnouncementState()'),

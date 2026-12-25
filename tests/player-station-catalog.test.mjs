@@ -11,12 +11,12 @@ const slice = (begin, end) => {
   return source.slice(a,b);
 };
 
-function fixture(local = [], store = new Map(), denied = false) {
+function fixture(local = [], store = new Map(), denied = false, hash = "") {
   let confirmed = true;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
-  const begin = source.includes('  function markCatalogUnavailable(')
+  const begin = source.includes("  window.addEventListener('hashchange'") ? "  window.addEventListener('hashchange'" : source.includes('  function markCatalogUnavailable(')
     ? '  function markCatalogUnavailable(' : '  async function refreshStationStatus(';
   const refresh = slice(begin, '  function autoAnnouncementsEnabled(');
   const requests = [], nodes = new Map(), timers = new Map(), listeners = new Map(), events = new Map();
@@ -34,11 +34,11 @@ function fixture(local = [], store = new Map(), denied = false) {
     $, AbortSignal, localStations: () => local,
     localStorage:{getItem:k=>store.get(k)??null,setItem(k,v){if(denied)throw Error("denied");store.set(k,v);}},
     document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
-    window: {setInterval(fn,ms){ timers.set(ms,fn); },confirm(){return confirmed;}},
+    navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){return confirmed;}},
     loadAnnouncements(){ announcementLoads++; },
     async cancelResponseBody(response) { await response.body.cancel(); },
     audio: { src:'fixture', paused:true, load(){}, play(){ plays++; this.paused=false; }, pause(){ this.paused=true; } },
-    fetch() { return new Promise((resolve,reject) => requests.push({resolve,reject})); },
+    fetch(url,options) { return new Promise((resolve,reject) => requests.push({resolve,reject,url,options})); },
     console: {info(){}},
     selection() { selections++; }, clearing() { clears++; },
     updatePlayerState(){}, clearReconnect(){}, retryRadio(){ plays++; },
@@ -55,6 +55,9 @@ function fixture(local = [], store = new Map(), denied = false) {
     startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
   return {
     ...fx, requests, audio: sandbox.audio, store,
+    hash(value){sandbox.window.location.hash=value;listeners.get("window:hashchange")();},
+    offline(){sandbox.navigator.onLine=false;},
+    select(slug){events.get("stationCards:click")({target:{closest(selector){return selector==="[data-slug]"?{dataset:{slug}}:null;}}});},
     search(value){ $('stationSearch').value=value;events.get('stationSearch:input')(); },
     only(value){ $('favoritesOnly').checked=value;events.get('favoritesOnly:change')(); },
     favorite(station){events.get('stationCards:click')({target:{closest(selector){return selector==='[data-favorite]'?{dataset:{favorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
@@ -267,4 +270,75 @@ test('clear and remove preserve durable preferences independently of search and 
   assert.match(f.manager(),/No saved favorites/);assert.equal(f.selected().slug,'dushanbe');
   const reopened=fixture([],store);await ready(reopened);reopened.only(true);assert.equal(reopened.cards(),'');
   assert.equal(reopened.counts()[2],0);
+});
+
+const linkedAlpha={...alpha,company_slug:"alpha-co"}, linkedBeta={...beta,company_slug:"beta-co"};
+
+test("selection-only link opens exact catalog station, never first station or playback",async()=>{
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();assert.equal(f.selected(),null);
+    f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    assert.equal(f.selected().slug,"beta");assert.equal(f.selected().company_slug,"beta-co");
+    assert.equal(f.counts()[2],0);assert.equal(f.requests[0].options.cache,"no-store");
+});
+test("linked catalog failure cannot select a saved demo, then exact retry can resolve",async()=>{
+    const f=fixture([linkedAlpha,linkedBeta],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();f.bad(0);await load;
+    assert.equal(f.selected(),null);assert.doesNotMatch(f.cards(),/Alpha FM|Beta FM/);
+    assert.match(f.status(),/linked station/i);
+    const retry=f.refreshStationStatus();f.ok(1,[linkedAlpha,linkedBeta]);await retry;
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+for(const [name,hint,items] of [
+    ["missing","#station=beta-co/beta",[linkedAlpha]],
+    ["wrong company","#station=beta-co/beta",[linkedAlpha,{...linkedBeta,company_slug:"other"}]],
+    ["duplicate","#station=beta-co/beta",[linkedAlpha,linkedBeta,{...linkedBeta}]],
+    ["cross-company duplicate","#station=beta-co/beta",[linkedBeta,{...linkedBeta,company_slug:"other"}]],
+    ["malformed","#station=https://invalid.example/stream",[linkedAlpha,linkedBeta]],
+    ["encoded","#station=beta-co/%62eta",[linkedAlpha,linkedBeta]],
+    ["oversize","#station=beta-co/"+"x".repeat(81),[linkedAlpha,linkedBeta]],
+]){
+    test("linked "+name+" selects no station and leaves a deliberate choice",async()=>{
+        const f=fixture([],new Map(),false,hint);const load=f.loadStations();f.ok(0,items);await load;
+        assert.equal(f.selected(),null);assert.match(f.status(),/linked station|station link/i);
+        if(items.some(x=>x.slug==="alpha")){f.select("alpha");assert.equal(f.selected().slug,"alpha");}
+        assert.equal(f.counts()[2],0);
+    });
+}
+test("linked refresh cannot silently change company or reuse failed catalog",async()=>{
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    const fail=f.refreshStationStatus();f.bad(1);await fail;assert.equal(f.selected(),null);
+    const retry=f.refreshStationStatus();f.ok(2,[linkedAlpha,{...linkedBeta,company_slug:"other"}]);await retry;
+    assert.equal(f.selected(),null);assert.equal(f.counts()[2],0);
+});
+
+test("fragment change while old catalog is in flight clears selection and ignores old result",async()=>{
+    const f=fixture([],new Map(),false,"#station=alpha-co/alpha");
+    const old=f.loadStations();f.hash("#station=beta-co/beta");assert.equal(f.selected(),null);
+    f.ok(0,[linkedAlpha,linkedBeta]);await old;assert.equal(f.selected(),null);
+    assert.equal(f.requests.length,2);f.ok(1,[linkedAlpha,linkedBeta]);await new Promise(setImmediate);
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+test("changing the fragment after linked selection clears it before the new verified read",async()=>{
+    const f=fixture([],new Map(),false,"#station=alpha-co/alpha");
+    let load=f.loadStations();f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    f.hash("#station=beta-co/beta");assert.equal(f.selected(),null);
+    f.ok(1,[linkedAlpha,linkedBeta]);await new Promise(setImmediate);
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+test("linked catalog malformed rows and observed offline result fail closed",async()=>{
+    for(const rows of [[linkedBeta,null],[linkedBeta,{slug:"",name:null,company_slug:"beta-co"}]]){
+        const f=fixture([],new Map(),false,"#station=beta-co/beta");const load=f.loadStations();f.ok(0,rows);await load;
+        assert.equal(f.selected(),null);assert.match(f.status(),/Could not verify/);
+    }
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");const load=f.loadStations();f.offline();f.ok(0,[linkedBeta]);await load;
+    assert.equal(f.selected(),null);assert.equal(f.counts()[2],0);
+});
+
+test("station slug generated from a maximum-length company slug is supported",async()=>{
+    const company="a".repeat(70),slug=company+"-radio";
+    const f=fixture([],new Map(),false,"#station="+company+"/"+slug);
+    const load=f.loadStations();f.ok(0,[linkedAlpha,{...linkedBeta,slug,company_slug:company}]);await load;
+    assert.equal(f.selected().slug,slug);assert.equal(f.counts()[2],0);
 });

@@ -31,14 +31,17 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     ru:{control:'Панель управления ↗',tagline:'ТВОЯ ДОРОГА. ТВОЁ РАДИО.',headline:'Оставайтесь на связи в пути.',intro:'Выберите радиостанцию своей компании.',streamNotConfigured:'ПОТОК НЕ НАСТРОЕН',selectStation:'ВЫБЕРИТЕ СТАНЦИЮ',companyRadio:'Радио компании',radioPlayer:'РАДИОПЛЕЕР',nowPlaying:'ВЫБРАННАЯ СТАНЦИЯ',chooseStation:'Выберите станцию',streamStatus:'Для воспроизведения нужен реальный URL аудиопотока.',noStream:'URL потока не настроен',explore:'МУЗЫКА',categories:'Музыкальные категории',companyUpdates:'НОВОСТИ КОМПАНИИ',latestMessages:'Последние сообщения',footerNote:'Корпоративная радиосеть',adminLink:'Администрирование',play:'Включить радио',pause:'Пауза',noStations:'Станции не найдены',streamReady:'ПОТОК ДОСТУПЕН',streamConfigured:'ПОТОК НАСТРОЕН',streamPlaying:'ПОТОК ВОСПРОИЗВОДИТСЯ',streamError:'Не удаётся воспроизвести звук. Проверьте подключение и снова нажмите «Воспроизвести».',streamReconnecting:'Соединение потеряно. Повторное подключение…',deviceOffline:'Устройство не в сети. Повторное подключение возобновится после восстановления связи.',playbackError:'Не удалось запустить звук. Нажмите «Воспроизвести» или выберите другую станцию.',playbackBlocked:'Браузер заблокировал звук. Снова нажмите «Воспроизвести».',playbackUnsupported:'Браузер не поддерживает этот аудиоформат. Выберите другую станцию.',streamOffline:'СТАНЦИЯ СЕЙЧАС НЕ В ЭФИРЕ',autoAnnouncements:'Автоматически воспроизводить объявления',announcementPlaying:'В эфире объявление компании',listenAudio:'Прослушать объявление'},
     tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'РАДИОИ ИНТИХОБШУДА',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Садо ҳоло намебарояд. Пайвастро санҷед ва боз «Пахш»-ро занед.',streamReconnecting:'Пайваст қатъ шуд. Аз нав пайваст шуда истодааст…',deviceOffline:'Интернет қатъ аст. Пас аз барқарор шудани пайвастшавӣ аз нав мепайвандад.',playbackError:'Садо оғоз нашуд. Тугмаи «Пахш»-ро бори дигар занед ё радиои дигар интихоб кунед.',playbackBlocked:'Браузер садоро манъ кард. Тугмаи «Пахш»-ро бори дигар занед.',playbackUnsupported:'Ин браузер ин формати садоро намехонад. Радиои дигар интихоб кунед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД',autoAnnouncements:'Эълонҳоро худкор пахш кардан',announcementPlaying:'Эълони ширкат пахш мешавад',listenAudio:'Гӯш кардани эълон'}
   };
+  Object.assign(i18n.en,{hintLoading:"Checking linked station…",hintInvalid:"This station link is invalid. Choose a station from the available list.",hintMissing:"The linked station is unavailable or ambiguous. Choose another station.",hintFailed:"Could not verify the linked station. Reconnect to try again."});
   Object.assign(i18n.en,{
     catalogLoading:'Loading stations…',catalogEmpty:'No stations are available right now.',catalogFailed:'Could not load stations. Check your connection.',
     catalogDemo:'Showing saved demo stations; live availability is not confirmed.',catalogStale:'Could not refresh stations. Showing the last available list.'
   });
+  Object.assign(i18n.ru,{hintLoading:"Проверяем станцию по ссылке…",hintInvalid:"Ссылка на станцию недействительна. Выберите станцию из списка.",hintMissing:"Станция по ссылке недоступна или неоднозначна. Выберите другую станцию.",hintFailed:"Не удалось проверить станцию по ссылке. Восстановите подключение."});
   Object.assign(i18n.ru,{
     catalogLoading:'Загружаем станции…',catalogEmpty:'Сейчас нет доступных станций.',catalogFailed:'Не удалось загрузить станции. Проверьте подключение.',
     catalogDemo:'Показаны сохранённые демостанции. Доступность эфира не подтверждена.',catalogStale:'Не удалось обновить станции. Показан последний доступный список.'
   });
+  Object.assign(i18n.tg,{hintLoading:"Радиои пайвандшуда санҷида мешавад…",hintInvalid:"Пайванди радио нодуруст аст. Радиоро аз рӯйхат интихоб кунед.",hintMissing:"Радиои пайвандшуда дастрас нест ё номуайян аст. Радиои дигар интихоб кунед.",hintFailed:"Радиои пайвандшуда тасдиқ нашуд. Пайвастро барқарор кунед."});
   Object.assign(i18n.tg,{
     catalogLoading:'Радиостансияҳо бор шуда истодаанд…',catalogEmpty:'Ҳоло радиостансияе дастрас нест.',catalogFailed:'Радиостансияҳо бор нашуданд. Пайвастро санҷед.',
     catalogDemo:'Радиостансияҳои намоишии захирашуда нишон дода шудаанд. Пахши зинда тасдиқ нашудааст.',catalogStale:'Рӯйхат нав нашуд. Рӯйхати охирини дастрас нишон дода шудааст.'
@@ -66,6 +69,35 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(lang==='tg')return count+' радиостансия';
     return count+' '+(count===1?'station':'stations');
   }
+  function stationLinkHint(hash){
+    if(typeof hash!=='string'||(hash!=='#station'&&!hash.startsWith('#station=')))return null;
+    const match=/^#station=([a-z0-9](?:[a-z0-9-]{0,68}[a-z0-9])?)\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/.exec(hash);
+    return match&&match[0]===hash?{company:match[1],slug:match[2]}:{invalid:true};
+  }
+  let stationHint=stationLinkHint(typeof window==='undefined'?'':window.location?.hash||'');
+  let hintStatus=stationHint?(stationHint.invalid?'hintInvalid':'hintLoading'):null,stationCatalogEpoch=0;
+  function validLinkedCatalog(rows){
+    return Array.isArray(rows)&&rows.every(s=>s&&typeof s==='object'&&typeof s.slug==='string'&&typeof s.company_slug==='string'&&typeof s.name==='string');
+  }
+  function linkedStation(){
+    if(!stationHint||stationHint.invalid)return null;
+    const matches=stations.filter(s=>s?.slug===stationHint.slug);
+    return matches.length===1&&matches[0].company_slug===stationHint.company?matches[0]:null;
+  }
+  function resolveStationHint(){
+    if(!stationHint)return false;
+    const exact=linkedStation();
+    hintStatus=exact?null:stationHint.invalid?'hintInvalid':'hintMissing';
+    if(!exact){clearStation();return true;}
+    if(!selected){setStation(exact);return true;}
+    return false;
+  }
+  function denyLinkedCatalog(){
+    if(!stationHint)return false;
+    stations=[];catalogState='failed';hintStatus=stationHint.invalid?'hintInvalid':'hintFailed';
+    clearStation();return true;
+  }
+  function linkNetworkOffline(){return typeof navigator!=='undefined'&&navigator.onLine===false;}
   const favoriteKey='wayline-station-favorites-v1';
   let favorites=new Set(),favoriteRaw=null,favoriteRawKnown=false,favoriteInvalid=false,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null,lastFavoriteMarkup=null;
   function stationIdentity(s){
@@ -178,7 +210,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   function renderCatalogStatus(){
     const status=$('stationCatalogStatus'),key={loading:'catalogLoading',empty:'catalogEmpty',failed:'catalogFailed',demo:'catalogDemo',stale:'catalogStale'}[catalogState];
-    const message=key?tx(key):'';
+    const message=hintStatus?tx(hintStatus):key?tx(key):'';
     if(status.textContent!==message)status.textContent=message;
     const visible=visibleStations(),count=$('stationCount');
     const countText=stations.length?stationCountLabel(visible.length):'';
@@ -194,6 +226,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   async function cancelResponseBody(response){try{await response?.body?.cancel();}catch{}}
   function playableRadioUrl(){
     const url=selected?.streamUrl||selected?.stream_url||'';
+    if(stationHint&&(catalogState!=='ready'||linkNetworkOffline()||linkedStation()!==selected))return '';
     if(!url)return '';
     return url.startsWith('/stream/')?(selected.is_live===true?url:''):/^https?:\/\//i.test(url)?url:'';
   }
@@ -276,27 +309,33 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;
+    const epoch=stationCatalogEpoch;
     try{
       let apiAvailable=false;
       try{
-        const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
-        if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}else await cancelResponseBody(r);
+        const r=await fetch('/api/v1/public/stations',{cache:'no-store',redirect:'error',headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
+        if(r.ok){const d=await r.json();if(epoch!==stationCatalogEpoch)return;if(Array.isArray(d.stations)&&(!stationHint||validLinkedCatalog(d.stations))){stations=d.stations;apiAvailable=true;}}else await cancelResponseBody(r);
       }catch{}
+      if(epoch!==stationCatalogEpoch)return;
+      if(stationHint&&(!apiAvailable||linkNetworkOffline())){denyLinkedCatalog();return;}
       if(apiAvailable)catalogState=stations.length?'ready':'empty';
       else{
         stations=localStations();
         catalogState=stations.length?'demo':'failed';
       }
+      if(stationHint){resolveStationHint();return;}
       if(stations.length)setStation(stations[0]);else clearStation();
     }finally{
       stationRequestInFlight=false;
+      if(epoch!==stationCatalogEpoch&&!linkNetworkOffline())void refreshStationStatus();
     }
   }
   $('stationCards').addEventListener('click',e=>{
     const favorite=e.target.closest('[data-favorite]');
     if(favorite){toggleFavorite(favorite.dataset.favorite);return;}
     const b=e.target.closest('[data-slug]');if(!b)return;
-    const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);
+    const matches=stations.filter(x=>x.slug===b.dataset.slug);
+    if(matches.length===1){stationHint=null;hintStatus=null;setStation(matches[0]);}
   });
   loadFavorites();
   $('stationSearch')?.addEventListener('input',renderCards);
@@ -411,25 +450,37 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     playbackAttempt+=1;fulfilledRadioAttempt=null;confirmedRadioAttempt=null;
     pauseAnnouncementPlayback();scheduleReconnect();updatePlayerState();
   });
-  window.addEventListener('offline',()=>{clearReconnect();playbackAttempt+=1;pauseAnnouncementPlayback();detachRadio();updatePlayerState();});
-  window.addEventListener('online',()=>{if(wantsPlayback){reconnectAttempts=0;scheduleReconnect();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
+  window.addEventListener('offline',()=>{if(stationHint){stationCatalogEpoch++;denyLinkedCatalog();return;}clearReconnect();playbackAttempt+=1;pauseAnnouncementPlayback();detachRadio();updatePlayerState();});
+  window.addEventListener('online',()=>{if(stationHint){stationCatalogEpoch++;denyLinkedCatalog();void refreshStationStatus();return;}if(wantsPlayback){reconnectAttempts=0;scheduleReconnect();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
   $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);refreshAnnouncementLanguage();applyLang();loadAnnouncements();});
+  window.addEventListener('hashchange',()=>{
+    const next=stationLinkHint(window.location?.hash||'');
+    if(!next&&!stationHint)return;
+    stationCatalogEpoch++;stationHint=next;hintStatus=next?(next.invalid?'hintInvalid':'hintLoading'):null;
+    stations=[];catalogState='loading';clearStation();
+    if(!linkNetworkOffline())void loadStations();
+  });
   function markCatalogUnavailable(){
+    if(denyLinkedCatalog())return;
     if(catalogState!=='demo')catalogState=stations.length?'stale':'failed';
     renderCatalogStatus();
   }
   async function refreshStationStatus(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;
+    const epoch=stationCatalogEpoch;
     try{
-      const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
-      if(!response.ok){await cancelResponseBody(response);markCatalogUnavailable();return;}
+      const response=await fetch('/api/v1/public/stations',{cache:'no-store',redirect:'error',headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
+      if(!response.ok){await cancelResponseBody(response);if(epoch===stationCatalogEpoch)markCatalogUnavailable();return;}
       const data=await response.json();
-      if(!Array.isArray(data.stations)){markCatalogUnavailable();return;}
+      if(epoch!==stationCatalogEpoch)return;
+      if(stationHint&&linkNetworkOffline()){denyLinkedCatalog();return;}
+      if(!Array.isArray(data.stations)||(stationHint&&!validLinkedCatalog(data.stations))){markCatalogUnavailable();return;}
       stations=data.stations;
       catalogState=stations.length?'ready':'empty';
+      if(stationHint&&resolveStationHint())return;
       if(selected){
-        const current=stations.find(s=>s.slug===selected.slug);
+        const current=stationHint?linkedStation():stations.find(s=>s.slug===selected.slug);
         if(!current){clearStation();return;}
         const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'',wasManagedLive=selected.is_live===true;
         if(previousUrl!==url){setStation(current);return;}
@@ -443,8 +494,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         updatePlayerState();
       }
       renderCards();
-    }catch{markCatalogUnavailable();}finally{
+    }catch{if(epoch===stationCatalogEpoch)markCatalogUnavailable();}finally{
       stationRequestInFlight=false;
+      if(epoch!==stationCatalogEpoch&&!linkNetworkOffline())void loadStations();
     }
   }
   function autoAnnouncementsEnabled(){return $('announcementAutoPlay')?.checked!==false;}
@@ -577,21 +629,28 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const companySlug=selected?.company_slug||selected?.companySlug||'';
     const companyId=selected?.companyId||selected?.company_id||'';
     const list=$('messageList'), section=$('publicAnnouncements');
+    const detachManual=()=>{
+      for(const audio of list.querySelectorAll?.('audio')||[]){
+        try{audio.pause();}catch{}
+        try{audio.removeAttribute('src');}catch{}
+        try{audio.load();}catch{}
+      }
+    };
     if(!companySlug){
       announcementListMarkup='';announcementListCompany='';
       section.classList.add('hidden');
-      $('messageList').innerHTML='';
+      detachManual();$('messageList').innerHTML='';
       return;
     }
     if(companySlug!==announcementListCompany){
-      if(announcementListMarkup)list.innerHTML='';
+      if(announcementListMarkup){detachManual();list.innerHTML='';}
       announcementListMarkup='';announcementListCompany=companySlug;
       section.classList.add('hidden');
     }
     let announcements=[],apiAvailable=false;
     try{
       const response=await fetch('/api/v1/public/announcements?limit=30&company_slug='+encodeURIComponent(companySlug),{
-        headers:{accept:'application/json'},
+        cache:'no-store',redirect:'error',headers:{accept:'application/json'},
         signal:AbortSignal.timeout(10000)
       });
       if(response.ok){
@@ -599,7 +658,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}
       }else await cancelResponseBody(response);
     }catch{}
-    if(!apiAvailable){
+    if(apiAvailable&&stationHint)announcements=announcements.filter(a=>a?.company_slug===companySlug);
+    if(!apiAvailable&&!stationHint){
       try{
         const raw=JSON.parse(localStorage.getItem(KEY));
         const companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);
@@ -632,7 +692,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     }).join('');
     // An identical refresh must not replace a manually playing audio control.
     if(markup!==announcementListMarkup){
-      list.innerHTML=markup;announcementListMarkup=markup;
+      detachManual();list.innerHTML=markup;announcementListMarkup=markup;
     }
     section.classList[markup?'remove':'add']('hidden');
   }

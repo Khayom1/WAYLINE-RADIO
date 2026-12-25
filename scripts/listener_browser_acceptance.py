@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -142,8 +143,12 @@ class CatalogHandler(http.server.SimpleHTTPRequestHandler):
         if path.startswith("/stream/") or "/audio/" in path:
             self.send_error(403, "Media disabled in this fixture")
         elif path == "/api/v1/public/stations":
-            self.send_json({"stations": self.server.stations})
+            if self.server.catalog_fail:
+                self.send_error(503, "Synthetic catalog outage")
+            else:
+                self.send_json({"stations": self.server.stations})
         elif path == "/api/v1/public/announcements":
+            self.server.announcement_companies.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("company_slug", []))
             self.send_json({"announcements": []})
         elif path.startswith("/api/"):
             self.send_error(404)
@@ -206,6 +211,31 @@ def check_listener(driver, server, origin):
                 "params": {"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False}})
             dims=driver.js("return {viewport:innerWidth,scroll:document.documentElement.scrollWidth}")
             verify(dims["viewport"]==width and dims["scroll"]<=width, f"{language} at {width}px has no horizontal overflow: {dims}")
+    # Selection-only linked stations use the real browser fragment and a fresh public
+    # catalog. No click on Play; the fixture refuses every media request.
+    driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change'))")
+    alpha={**EN,"stream_url":"/stream/alpha","is_live":True}
+    server.stations=[TG,alpha]
+    server.announcement_companies.clear()
+    saved_favorites=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    driver.goto(origin + "/?linked-fixture=1#station=alpha-co/alpha")
+    wait_for(lambda: driver.js("return document.querySelector('#trackName').textContent===arguments[0]",EN["name"]),"exact linked station selected")
+    wait_for(lambda: ["alpha-co"] in server.announcement_companies,"only selected company announcement requested")
+    verify(all(company==["alpha-co"] for company in server.announcement_companies),"linked selection never requested another company")
+    verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && !document.querySelector('#playButton').disabled"),"linked Play available without attaching media")
+    driver.js("location.hash='#station=road/dushanbe'")
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"same-document fragment reselects exact verified station")
+    server.catalog_fail=True
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent.includes('Could not verify') && !document.querySelector('.station-card') && document.querySelector('#playButton').disabled"),"linked outage clears selection and disables Play")
+    server.catalog_fail=False
+    update_catalog(driver,server,[TG,alpha],TG["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"fresh catalog reselects without audio")
+    driver.js("location.hash='#station=other/alpha'")
+    wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent.includes('unavailable or ambiguous') && document.querySelector('#playButton').disabled"),"wrong-company link never selects another station")
+    driver.click('[data-slug="alpha"]')
+    verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0]",EN["name"]),"deliberate verified station choice still works")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==saved_favorites,"links leave favorites unchanged")
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src')"), "media remained idle")
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),
            "zero media requests to loopback fixture")
@@ -220,6 +250,8 @@ def run(root):
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(CatalogHandler,directory=work/"site"))
         server.stations=[TG,RU,EN]
         server.requests=[]
+        server.announcement_companies=[]
+        server.catalog_fail=False
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         driver=None

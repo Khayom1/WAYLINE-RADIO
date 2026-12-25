@@ -140,7 +140,7 @@ function fixture(managed = false, locale = null) {
     "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null," +
     "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
     'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
-    stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
+    source.slice(source.indexOf('  function stationLinkHint('), source.indexOf('  const favoriteKey=')) + stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
   return {
     ...exposed, audio, playResults, timers, handlers, document, saved, current:()=>sandbox.current, network: sandbox.navigator, catalogFetches:()=>catalogFetches,

@@ -21,6 +21,18 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
 - Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 
+### Selection-only station links (development follow-on)
+
+The draft listener can resolve a fragment such as `#station=example-company/example-station`
+against a fresh public catalog response. Both parts are public slugs, not private IDs,
+credentials, or stream URLs. The exact unique station is selected without starting audio.
+Invalid, unavailable, duplicate, or unverified links do not substitute another station
+or a saved demo; the listener can choose a station deliberately from a verified list.
+A catalog outage clears linked selection and requires a fresh verification and new Play.
+This is an internal development candidate; native browser and atomic shell upgrade
+validation are required before distributing station links. It does not publish a listener
+site or radio service.
+
 ## Run locally with Docker
 
 1. Copy `.env.example` to `.env`.
