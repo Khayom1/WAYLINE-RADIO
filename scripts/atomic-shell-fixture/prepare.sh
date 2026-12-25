@@ -2,11 +2,11 @@
 set -euo pipefail
 : "${FIXTURE_DIR:?}"
 owner_root="$(git rev-parse --show-toplevel)"
-r1=6285aff697be4451ad4073a1d3666dd30efcf01d
+r1=0def8a93c0a0aa99bef7f907ff9876ce96d6a99e
 r2=46a977b5ed26e27a2342568a3db9254fdbc899af
 main=fb3f58be583c8dd4d32a32b67dfa794e02cf28a6
 # Exact recovered rights candidate; this follow-up repins only diagnostic files and documentation.
-prior=bbc678382e612b7c115fd16a172c59c9d5367882
+prior=665225846acb6209071330cdd87e50a8552c0fc9
 test "$(git rev-parse HEAD^1)" = "$main" || { echo "Unexpected main parent" >&2; exit 1; }
 test "$(git rev-parse HEAD^2^1)" = "$prior" || { echo "Unexpected R3 parent" >&2; exit 1; }
 expected="$(printf '%s\n' .github/workflows/composed-validation.yml docs/COMPOSED_VALIDATION.md scripts/atomic-shell-fixture/prepare.sh | LC_ALL=C sort)"

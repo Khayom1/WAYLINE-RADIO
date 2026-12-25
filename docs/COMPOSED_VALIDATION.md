@@ -48,3 +48,10 @@ runtime source. The preceding current UI composition failed eight language
 harness cases on both Node versions, while its atomic Chromium/HTTP diagnostic
 passed. The revised pins require a fresh exact composition and browser run;
 previous test results do not certify this new candidate.
+
+The subsequent listener fixture-only pin updates two browser diagnostic source
+hashes without changing the player or shell assets. The listener draft then
+passed its exact standalone Node, Docker, security and Chromium diagnostics.
+The previous composition also passed both Node versions, isolated PostgreSQL
+and atomic browser tests. Fresh exact pin validation is required here; those
+prior runs are not evidence for this revision.
