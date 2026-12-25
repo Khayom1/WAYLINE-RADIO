@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=readFileSync(process.env.WAYLINE_RIGHTS_SOURCE || new URL('../apps/web/js/dashboard.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../apps/web/js/dashboard.js',import.meta.url),'utf8');
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
 const epoch=Date.parse('2027-01-01T00:00:00Z');
 class Clock extends Date {constructor(...args){super(...(args.length?args:[epoch]));}static now(){return epoch;}}

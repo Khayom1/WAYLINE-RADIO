@@ -88,8 +88,10 @@ test('admin station live state refreshes while overview or station management is
 
 test('overview reports API/database and Icecast readiness independently', () => {
   assert.match(dashboard, /api\('\/api\/v1\/health'\)/);
-  assert.match(dashboard, /health\?\.ok\?tr\('ready'\):tr\('unavailable'\)/);
-  assert.match(dashboard, /health\?\.streaming_ready\?tr\('ready'\):tr\('unavailable'\)/);
+  // Legacy health booleans are independent observations, not proof of public playback.
+  assert.match(dashboard, /health\?\.ok===true\?tr\('apiObserved'\):health\?\.ok===false\?tr\('unavailable'\):tr\('healthUnknown'\)/);
+  assert.match(dashboard, /health\?\.streaming_ready===true\?tr\('httpObserved'\):health\?\.streaming_ready===false\?tr\('unavailable'\):tr\('healthUnknown'\)/);
+  assert.match(dashboard, /\[tr\('publicPlayback'\),tr\('playbackUnchecked'\)\]/);
   assert.match(dashboard, /apiDatabase/);
   assert.match(dashboard, /streamingEngine/);
   assert.match(dashboard, /activePage==='overview'\)refreshHealth\(\)/);

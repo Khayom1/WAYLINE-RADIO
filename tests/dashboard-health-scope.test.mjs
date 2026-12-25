@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=readFileSync(process.env.WAYLINE_HEALTH_SOURCE || new URL('../apps/web/js/dashboard.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../apps/web/js/dashboard.js',import.meta.url),'utf8');
 const part=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
 function fixture(lang='en'){
  const callbacks=[],elements=new Map();
@@ -35,3 +35,22 @@ for(const [lang,values] of Object.entries({en:['API responded','Streaming HTTP r
   assert.doesNotMatch(draw(),/Live on Icecast|>Ready<|>Готово<|>Омода</);
  });
 }
+
+test('API and streaming HTTP evidence are independently mapped, explicit false vs unknown in separate rows',async()=>{
+ const {ctx,callbacks,draw}=fixture();
+ const row=(html,label)=>html.match(new RegExp('<strong>'+label+'</strong><small>([^<]*)</small>'))?.[1];
+ for(const [ok,stream,apiLabel,streamLabel] of [
+  [true,false,'API responded','Unavailable'],
+  [false,true,'Unavailable','Streaming HTTP reachable (legacy report)'],
+  [undefined,true,'No current report','Streaming HTTP reachable (legacy report)'],
+  [true,undefined,'API responded','No current report'],
+  [false,false,'Unavailable','Unavailable'],
+  ['true',1,'No current report','No current report']
+ ]){
+  const p=ctx.refresh();callbacks.at(-1).resolve({ok,streaming_ready:stream});await p;
+  const html=draw();
+  assert.equal(row(html,'API / database'),apiLabel);
+  assert.equal(row(html,'Streaming engine'),streamLabel);
+  assert.equal(row(html,'Public audio playback'),'Not checked');
+ }
+});
