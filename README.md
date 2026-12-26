@@ -18,6 +18,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Rights gate: music is not broadcast-eligible until a reviewer records the license, proof, commercial permission, streaming permission and valid term.
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
+- Optional immutable listener and operator shell packaging with digest-verified assets, exact revision paths and a default-off migration gate. See [shell migration](docs/SHELL_GRAPH_MIGRATION.md); production activation requires separate archive and rollout verification.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
 - Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 
@@ -81,6 +82,8 @@ Company permissions are resolved from the selected company's membership, not onl
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
+
+The December 26 [shell integration](https://github.com/Khayom1/WAYLINE-RADIO/pull/12) passed 488/488 Node tests on Node 22 and 24, CodeQL, 49 isolated Chromium assertions and 452 Docker/Caddy HTTP assertions plus seven invalid-startup refusals. The separately composed listener/operator fixture passed 600 Node tests; those additional draft features are not represented as merged. No actual audio playback, production migration, public broadcast or real device claim is made.
 
 Run syntax and policy tests locally:
 
