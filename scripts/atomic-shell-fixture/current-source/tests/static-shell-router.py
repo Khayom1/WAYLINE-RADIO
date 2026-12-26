@@ -76,7 +76,9 @@ def check_response(port,path,expected,cache,mime,method="GET",caddy=False):
     assert_eq(headers.get("content-length"),str(len(expected)),path+" length")
     assert_eq(headers.get("x-content-type-options"),"nosniff",path+" nosniff")
     assert "default-src 'self'" in headers.get("content-security-policy",""),path+" CSP"
-    if caddy: assert_eq(headers.get("strict-transport-security"),"max-age=31536000",path+" Caddy header")
+    if caddy:
+        assert_eq(headers.get("strict-transport-security"),"max-age=31536000",path+" Caddy HSTS")
+        assert_eq(headers.get("referrer-policy"),"strict-origin-when-cross-origin",path+" Caddy referrer policy")
     return headers
 
 def check_denial(port,path,status,method="GET",body=None):

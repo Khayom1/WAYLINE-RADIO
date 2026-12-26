@@ -43,13 +43,14 @@ copy_blob "$r1" apps/web/js/announcement-playout.js "$root/current/apps/web/js/a
 copy_blob "$r2" apps/web/js/dashboard.js "$root/current/apps/web/js/dashboard.js" 7969aa9c6688be91514efdbb6d9cf30223c13bd9
 (
   cd "$root/current"
-  for patch in server Dockerfile; do
+  for patch in server Dockerfile Caddyfile; do
     git apply --check "$source_dir/overlay/$patch.patch"
     git apply "$source_dir/overlay/$patch.patch"
   done
 )
 pin_local "$root/current/apps/api/src/server.js" 8af3b29e033090c80bc996022fe5318aa885538b
 pin_local "$root/current/Dockerfile" 1212fa8d247f85021c1830a86988c60151696987
+pin_local "$root/current/Caddyfile" bf0cd9f051e92dea2507df6c9eb673520ed42f46
 test ! -e "$root/current/apps/api/src/static-shell-graph.js"
 cp "$source_dir/overlay/static-shell-graph.js" "$root/current/apps/api/src/"
 pin_local "$root/current/apps/api/src/static-shell-graph.js" 0d6f51f0ee37b2493a18d10a9172763accc1a3d3
