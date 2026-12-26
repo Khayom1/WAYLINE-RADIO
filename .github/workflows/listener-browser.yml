@@ -44,3 +44,5 @@ jobs:
         run: python3 scripts/listener_mixed_acceptance.py .
       - name: Synthetic native DOM volume readback guard (no audio)
         run: python3 scripts/listener_mix_acceptance.py .
+      - name: Verified selection-only station link with delayed catalog (no media)
+        run: python3 scripts/listener_link_acceptance.py .

@@ -13,8 +13,8 @@ def blob(path):
 def materialize(root,site):
  shutil.copytree(root/"apps"/"web",site)
  assert blob(root/"tests/fixtures/radio-legacy-listener.html")=="cc32809da162bf0afe6c6deb8fa0d4e1e34dd271"
- assert blob(site/"index.html")=="cf67ae6bcd2feb2da9965e2feb893a6ba28bd600"
- assert blob(site/"js/player.js")=="f9920c2a2483ae01b1a027bf02e5c2b33567e9ea"
+ assert blob(site/"index.html")=="feec12161554742fdb09fbfaebace99312cecc46"
+ assert blob(site/"js/player.js")=="e89a5368128813b83c4ed8a7f8688cacd57edd64"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
  # New HTML deliberately receives the exact old player at its own relative path.
  reverse=site/"reverse"

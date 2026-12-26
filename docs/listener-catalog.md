@@ -70,3 +70,66 @@ properties with deterministic synthetic adapters inside a disposable local
 Chromium origin; media URLs are blocked and no native audio is played. This is
 not physical Safari, Android, audio-ducking or real-stream proof. The preceding
 immutable shell, production routing and receiver gates remain independent.
+
+## Verified public link display (next local candidate)
+
+The explicit **Show station link** control appears in the listener with
+English, Russian and Tajik labels. It reveals a read-only, selected field for
+manual copying only when the chosen station has a unique exact public
+company/slug identity in a verified online catalog. The generated link uses
+a same-origin immutable listener entry and the selection fragment; it never embeds
+the stream address, page query, credentials or a private identifier. It does
+not invoke clipboard, system share, media playback, or automatic navigation.
+Selection, observed outage, failed or ambiguous catalog evidence clears the
+display. A response started before an observed offline/online transition
+cannot grant link verification, even if the browser is online when it
+completes; a new current catalog response is required, and the user must
+explicitly reveal the link again.
+
+The proposed native synthetic fixture holds initial and refresh catalog
+responses separately, checks the distinctly named old response is actually
+processed while the new response remains withheld, and exercises manual
+selection, localized 320/360px layout, catalog failure, duplicate slug and
+no clipboard/share/play or media requests. The controlled connectivity events
+are synthetic, not proof of actual network behavior on physical devices.
+The current root alias is not a share target. The catalog must explicitly
+advertise a compatible immutable entry; absence or an invalid value disables
+link display without blocking ordinary station selection. The local Node suite and response-gating
+transport passed; Chromium acceptance for this next candidate has not yet run.
+
+### Foreground verification (next candidate)
+
+A verified public selection-only link is valid for display only while this
+listener document is active, visible and online. Hiding the document or
+receiving pagehide revokes the link immediately, clears the previously shown
+value and invalidates requests admitted before the transition. Responses
+started while hidden cannot grant verification after return. A pageshow or
+visible refresh must complete with a fresh valid public catalog before the
+Show control is enabled again; the value is never revealed automatically.
+This changes link-display authority, not the user's playback intent, and does
+not introduce clipboard, share or media operations. The native fixture uses
+synthetic visibility/page events and real delayed loopback HTTP responses;
+no actual BFCache, device background behavior or physical phone is yet proven.
+### Qualified link capability contract (next candidate)
+
+A successful current same-origin public stations response must be status 200,
+nonredirected, basic, network-only (Cache-Control: no-store), with exact
+X-Wayline-Station-Link-Entry: /_wayline-shell/<64 lowercase hex>/index.html.
+The entry is a public content-addressed listener route, not a private token.
+A missing/malformed capability (including root aliases, external URLs,
+queries, fragments or comma-joined values) does not grant link display.
+A changed or withdrawn capability removes any previous shown value without
+changing station selection or playback intent. Only an explicit Show click
+can reveal the current eligible link.
+
+Server-side advertising is a separate R3 prerequisite: exactly the active
+verified package must contain a selection-only compatible listener and all
+its pinned dependencies. Retained or missing qualified routes must resolve
+only their original verified package or fail explicitly, never redirect to
+an unqualified legacy root or a different revision. An old API must omit
+the header. The immutable route avoids the legacy-root wrong-selection
+hazard, but future retention and availability require actual deployment
+validation; no permanent availability promise. Synthetic native fixture
+directories are not descriptor-verified production routes. Actual mixed-fleet
+routing and Chromium acceptance remain pending. No real broadcast or media
+request is required or authorized by these checks.
