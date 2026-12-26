@@ -1,0 +1,358 @@
+import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announcement-playout.js';
+
+(() => {
+  'use strict';
+  const KEY='wayline-radio:workspace:v2', $=id=>document.getElementById(id);
+  const storageGet=key=>{try{return localStorage.getItem(key);}catch{return null;}};
+  const storageSet=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
+  const i18n={
+    en:{control:'Control center ↗',tagline:'YOUR ROAD. YOUR RADIO.',headline:'Stay connected wherever you go.',intro:'Choose your company station and listen on the road.',streamNotConfigured:'STREAM NOT CONFIGURED',selectStation:'SELECT YOUR STATION',companyRadio:'Company radio',radioPlayer:'RADIO PLAYER',nowPlaying:'NOW PLAYING',chooseStation:'Choose a station',streamStatus:'A real stream URL is required for audio playback.',noStream:'No stream URL configured',explore:'EXPLORE MUSIC',categories:'Music categories',companyUpdates:'COMPANY UPDATES',latestMessages:'Latest messages',footerNote:'Company radio network',adminLink:'Administration',play:'Play radio',pause:'Pause radio',noStations:'No stations available',streamReady:'STREAM READY',streamConfigured:'STREAM CONFIGURED',streamPlaying:'STREAM PLAYING',streamError:'Stream unavailable. Check the media server.',streamReconnecting:'Connection lost. Reconnecting automatically…',deviceOffline:'Device is offline. Reconnect will resume when online.',playbackError:'The stream could not be played. Check its URL and CORS settings.',streamOffline:'STATION CURRENTLY OFFLINE',autoAnnouncements:'Auto-play announcements',announcementPlaying:'Playing company announcement',listenAudio:'Listen to announcement'},
+    ru:{control:'Панель управления ↗',tagline:'ТВОЯ ДОРОГА. ТВОЁ РАДИО.',headline:'Оставайтесь на связи в пути.',intro:'Выберите радиостанцию своей компании.',streamNotConfigured:'ПОТОК НЕ НАСТРОЕН',selectStation:'ВЫБЕРИТЕ СТАНЦИЮ',companyRadio:'Радио компании',radioPlayer:'РАДИОПЛЕЕР',nowPlaying:'СЕЙЧАС В ЭФИРЕ',chooseStation:'Выберите станцию',streamStatus:'Для воспроизведения нужен реальный URL аудиопотока.',noStream:'URL потока не настроен',explore:'МУЗЫКА',categories:'Музыкальные категории',companyUpdates:'НОВОСТИ КОМПАНИИ',latestMessages:'Последние сообщения',footerNote:'Корпоративная радиосеть',adminLink:'Администрирование',play:'Включить радио',pause:'Пауза',noStations:'Станции не найдены',streamReady:'ПОТОК ДОСТУПЕН',streamConfigured:'ПОТОК НАСТРОЕН',streamPlaying:'ПОТОК ВОСПРОИЗВОДИТСЯ',streamError:'Поток недоступен. Проверьте медиасервер.',streamReconnecting:'Соединение потеряно. Повторное подключение…',deviceOffline:'Устройство не в сети. Повторное подключение возобновится после восстановления связи.',playbackError:'Не удалось воспроизвести поток. Проверьте URL и настройки CORS.',streamOffline:'СТАНЦИЯ СЕЙЧАС НЕ В ЭФИРЕ',autoAnnouncements:'Автоматически воспроизводить объявления',announcementPlaying:'В эфире объявление компании',listenAudio:'Прослушать объявление'},
+    tg:{control:'Панели идоракунӣ ↗',tagline:'РОҲИ ТУ. РАДИОИ ТУ.',headline:'Дар роҳ ҳамеша бохабар бош.',intro:'Радиостансияи ширкати худро интихоб кун.',streamNotConfigured:'ПАХШ ТАНЗИМ НАШУДААСТ',selectStation:'РАДИОРО ИНТИХОБ КУН',companyRadio:'Радиои ширкат',radioPlayer:'ПЛЕЕРИ РАДИО',nowPlaying:'ҲОЛО ПАХШ МЕШАВАД',chooseStation:'Радиоро интихоб кун',streamStatus:'Барои садои воқеӣ суроғаи пахши аудио лозим аст.',noStream:'Суроғаи пахш танзим нашудааст',explore:'МУСИҚӢ',categories:'Категорияҳои мусиқӣ',companyUpdates:'ХАБАРҲОИ ШИРКАТ',latestMessages:'Паёмҳои охирин',footerNote:'Шабакаи радиои ширкатҳо',adminLink:'Идоракунӣ',play:'Радиоро фаъол кун',pause:'Таваққуф',noStations:'Радиостансия ёфт нашуд',streamReady:'ПАХШ ОМОДА АСТ',streamConfigured:'ПАХШ ТАНЗИМ ШУДААСТ',streamPlaying:'ПАХШ ҶАРАЁН ДОРАД',streamError:'Пахш дастрас нест. Сервери медиаро санҷед.',streamReconnecting:'Пайваст қатъ шуд. Аз нав пайваст шуда истодааст…',deviceOffline:'Интернет қатъ аст. Пас аз барқарор шудани пайвастшавӣ аз нав мепайвандад.',playbackError:'Пахш иҷро нашуд. URL ва танзимоти CORS-ро санҷед.',streamOffline:'РАДИО ҲОЛО ПАХШ НАДОРАД',autoAnnouncements:'Эълонҳоро худкор пахш кардан',announcementPlaying:'Эълони ширкат пахш мешавад',listenAudio:'Гӯш кардани эълон'}
+  };
+  const savedLanguage=storageGet('wayline-language');
+  let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=1;
+  const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;
+  function localStations(){try{const data=JSON.parse(localStorage.getItem(KEY));return(data?.stations||[]).filter(s=>s.active!==false).map(s=>{const company=(data.companies||[]).find(c=>c.id===(s.companyId||s.company_id));return({...s,companyName:company?.name||s.companyName,company_slug:company?.slug||s.company_slug});});}catch{return[];}}
+  function stationCountLabel(count){
+    if(lang==='ru'){
+      const n=count%100,last=count%10;
+      const word=n>10&&n<20?'станций':last===1?'станция':last>=2&&last<=4?'станции':'станций';
+      return count+' '+word;
+    }
+    if(lang==='tg')return count+' радиостансия';
+    return count+' '+(count===1?'station':'stations');
+  }
+  function renderCards(){const box=$('stationCards');box.innerHTML=stations.map(s=>'<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+String(s.slug).replace(/["&<>]/g,'')+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>').join('')||'<p class="muted">'+tx('noStations')+'</p>';$('stationCount').textContent=stationCountLabel(stations.length);}
+  const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function cancelResponseBody(response){try{await response?.body?.cancel();}catch{}}
+  function syncMediaSession(){
+    if(!('mediaSession' in navigator))return;
+    const session=navigator.mediaSession,audio=$('radioAudio');
+    try{
+      session.metadata=selected&&typeof MediaMetadata==='function'
+        ?new MediaMetadata({title:currentAnnouncement?(currentAnnouncement['title_'+lang]||currentAnnouncement.title_en||currentAnnouncement.title_ru||currentAnnouncement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:currentAnnouncement?(selected.companyName||selected.company_name||'WAYLINE RADIO'):(selected.companyName||selected.company_name||'WAYLINE RADIO'),album:currentAnnouncement?'WAYLINE RADIO · Announcement':'WAYLINE RADIO'})
+        :null;
+      session.playbackState=!selected||audio.error?'none':audio.paused?'paused':'playing';
+    }catch{}
+  }
+  function updatePlayerState(){
+    if(!selected){syncMediaSession();return;}
+    const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
+    const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
+    const playing=!audio.paused&&!audio.error,ready=external||managedLive||wantsPlayback;
+    const chipStatus=audio.error?tx('streamOffline'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
+    $('playButton').disabled=!ready;
+    $('playButton').textContent=playing||wantsPlayback?'Ⅱ':'▶';
+    $('playButton').setAttribute('aria-label',playing||wantsPlayback?tx('pause'):tx('play'));
+    $('playerMessage').textContent=audio.error?tx('streamError'):playing?tx('streamPlaying'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
+    $('liveChip').classList.toggle('live',!audio.error&&(playing||managedLive));
+    $('liveChip').querySelector('span').textContent=chipStatus;
+    syncMediaSession();
+  }
+  function setStation(s){
+    playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();
+    selected=s;
+    const audio=$('radioAudio');
+    audio.pause();audio.removeAttribute('src');audio.load();
+    $('stationName').textContent=(s.name||'').toUpperCase();
+    $('trackName').textContent=s.name||tx('chooseStation');
+    $('trackArtist').textContent=s.description||tx('streamStatus');
+    const url=s.streamUrl||s.stream_url||'',managed=url.startsWith('/stream/');
+    if(url&&(!managed||s.is_live===true)){audio.src=url;audio.load();}
+    renderCards();
+    updatePlayerState();
+    loadAnnouncements();
+  }
+  function applyLang(){
+    document.documentElement.lang=lang;
+    document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});
+    $('languageSelect').value=lang;
+    if(selected){
+      $('stationName').textContent=(selected.name||'').toUpperCase();
+      $('trackName').textContent=selected.name||tx('chooseStation');
+      $('trackArtist').textContent=selected.description||tx('streamStatus');
+      updatePlayerState();
+    }
+    renderCards();
+  }
+  function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('noStations');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamOffline');renderCards();loadAnnouncements();}
+  async function loadStations(){
+    if(stationRequestInFlight)return;
+    stationRequestInFlight=true;
+    try{
+      let apiAvailable=false;
+      try{
+        const r=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
+        if(r.ok){const d=await r.json();if(Array.isArray(d.stations)){stations=d.stations;apiAvailable=true;}}else await cancelResponseBody(r);
+      }catch(e){console.info('Public API unavailable; using local demo station settings.');}
+      if(!apiAvailable)stations=localStations();
+      renderCards();
+      if(stations.length)setStation(stations[0]);else clearStation();
+    }finally{
+      stationRequestInFlight=false;
+    }
+  }
+  $('stationCards').addEventListener('click',e=>{const b=e.target.closest('[data-slug]');if(!b)return;const s=stations.find(x=>x.slug===b.dataset.slug);if(s)setStation(s);});
+  function clearReconnect(){
+    if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
+  }
+  function scheduleReconnect(){
+    const audio=$('radioAudio');
+    if(!wantsPlayback||!selected||!audio.src||reconnectTimer!==null)return;
+    if(!navigator.onLine){$('playerMessage').textContent=tx('deviceOffline');return;}
+    const baseDelay=Math.min(60000,1000*2**Math.min(reconnectAttempts,6));
+    // Spread listeners across the retry window to avoid synchronized reconnect bursts.
+    const delay=Math.floor(baseDelay*(0.5+Math.random()*0.5));
+    reconnectAttempts+=1;
+    $('playerMessage').textContent=tx('streamReconnecting');
+    reconnectTimer=window.setTimeout(async()=>{
+      reconnectTimer=null;
+      if(!wantsPlayback||!selected||!audio.src)return;
+      try{audio.load();await audio.play();}
+      catch{scheduleReconnect();}
+    },delay);
+  }
+  async function playRadio(){
+    const audio=$('radioAudio');
+    if(!selected||!audio.src)return;
+    const attempt=++playbackAttempt;
+    wantsPlayback=true;clearReconnect();reconnectAttempts=0;
+    if(announcementSessionStartedAt===null)announcementSessionStartedAt=Date.now();
+    try{
+      await audio.play();
+      if(attempt!==playbackAttempt)return;
+      updatePlayerState();
+      void loadAnnouncements();
+      void playNextAnnouncement();
+    }catch(error){
+      if(attempt!==playbackAttempt)return;
+      const retryable=error?.name==='AbortError'||(Boolean(audio.error)&&audio.error.code!==4&&error?.name!=='NotAllowedError'&&error?.name!=='NotSupportedError');
+      if(!retryable){wantsPlayback=false;clearReconnect();}
+      updatePlayerState();
+      $('playerMessage').textContent=tx('playbackError');
+      $('liveChip').classList.remove('live');
+      if(retryable&&wantsPlayback)scheduleReconnect();
+    }
+  }
+  function pauseRadio(){
+    playbackAttempt+=1;wantsPlayback=false;clearReconnect();pauseAnnouncementPlayback();
+    $('radioAudio').pause();
+    updatePlayerState();
+  }
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.setActionHandler('play',()=>{void playRadio();});}catch{}
+    try{navigator.mediaSession.setActionHandler('pause',pauseRadio);}catch{}
+  }
+  $('playButton').addEventListener('click',()=>{
+    if(wantsPlayback)pauseRadio();
+    else void playRadio();
+  });
+  $('radioAudio').addEventListener('error',()=>{
+    pauseAnnouncementPlayback();
+    updatePlayerState();
+    $('playerMessage').textContent=tx('streamError');
+    scheduleReconnect();
+  });
+  $('radioAudio').addEventListener('playing',()=>{
+    clearReconnect();reconnectAttempts=0;updatePlayerState();void playNextAnnouncement();
+  });
+  $('radioAudio').addEventListener('pause',()=>{pauseAnnouncementPlayback();updatePlayerState();});
+  window.addEventListener('offline',()=>{clearReconnect();pauseAnnouncementPlayback();if(wantsPlayback)$('playerMessage').textContent=tx('deviceOffline');});
+  window.addEventListener('online',()=>{if(wantsPlayback){reconnectAttempts=0;scheduleReconnect();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
+  $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);refreshAnnouncementLanguage();applyLang();loadAnnouncements();});
+  async function refreshStationStatus(){
+    if(stationRequestInFlight)return;
+    stationRequestInFlight=true;
+    try{
+      const response=await fetch('/api/v1/public/stations',{headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
+      if(!response.ok){await cancelResponseBody(response);return;}
+      const data=await response.json();
+      if(!Array.isArray(data.stations))return;
+      stations=data.stations;
+      if(selected){
+        const current=stations.find(s=>s.slug===selected.slug);
+        if(!current){clearStation();return;}
+        const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'',wasManagedLive=selected.is_live===true;
+        if(previousUrl!==url){setStation(current);return;}
+        selected=current;
+        $('stationName').textContent=(current.name||'').toUpperCase();
+        $('trackName').textContent=current.name||tx('chooseStation');
+        $('trackArtist').textContent=current.description||tx('streamStatus');
+        const managed=url.startsWith('/stream/'),audio=$('radioAudio');
+        if(managed&&current.is_live===true&&!wasManagedLive){if(!audio.src)audio.src=url;clearReconnect();audio.load();if(wantsPlayback)audio.play().catch(()=>scheduleReconnect());}
+        if(managed&&current.is_live!==true&&!audio.paused)audio.pause();
+        updatePlayerState();
+      }
+      renderCards();
+    }catch{}finally{
+      stationRequestInFlight=false;
+    }
+  }
+  function autoAnnouncementsEnabled(){return $('announcementAutoPlay')?.checked!==false;}
+  function clearAnnouncementRetry(){
+    if(announcementRetryTimer!==null){window.clearTimeout(announcementRetryTimer);announcementRetryTimer=null;}
+  }
+  function restoreMusicVolume(){
+    const music=$('radioAudio');
+    if(music)music.volume=radioVolumeBeforeAnnouncement;
+  }
+  function pauseAnnouncementPlayback(){
+    announcementPlaybackAttempt+=1;
+    clearAnnouncementRetry();
+    $('announcementAudio').pause();
+    restoreMusicVolume();
+  }
+  function resetAnnouncementState(){
+    pauseAnnouncementPlayback();
+    const audio=$('announcementAudio');
+    audio.removeAttribute('src');audio.load();
+    announcementSessionStartedAt=null;
+    announcementQueue=[];
+    announcementQueuedIds.clear();
+    announcementPlayedIds.clear();
+    currentAnnouncement=null;
+  }
+  function refreshAnnouncementLanguage(){
+    const audio=$('announcementAudio');
+    if(currentAnnouncement&&!audio.paused){
+      announcementQueue=announcementQueue.filter(item=>item.id===currentAnnouncement.id);
+      announcementQueuedIds.clear();announcementQueuedIds.add(currentAnnouncement.id);
+      return;
+    }
+    pauseAnnouncementPlayback();
+    currentAnnouncement=null;
+    announcementQueue=[];
+    announcementQueuedIds.clear();
+  }
+  function retryAnnouncement(item){
+    if(!item||currentAnnouncement!==item||item.retrying)return;
+    item.retrying=true;item.attempts=(Number(item.attempts)||0)+1;
+    currentAnnouncement=null;
+    const audio=$('announcementAudio');audio.pause();audio.removeAttribute('src');audio.load();
+    restoreMusicVolume();
+    if(item.attempts>5){
+      if(announcementQueue[0]?.id===item.id)announcementQueue.shift();
+      announcementQueuedIds.delete(item.id);announcementPlayedIds.add(item.id);
+      console.warn('Skipping announcement after repeated audio failures:',item.id);
+      window.setTimeout(()=>void playNextAnnouncement(),0);
+      return;
+    }
+    item.retryAt=Date.now()+announcementRetryDelayMs(item.attempts);
+    clearAnnouncementRetry();
+    announcementRetryTimer=window.setTimeout(()=>{
+      announcementRetryTimer=null;item.retrying=false;void playNextAnnouncement();
+    },item.retryAt-Date.now());
+  }
+  async function playNextAnnouncement(){
+    const music=$('radioAudio'),audio=$('announcementAudio');
+    if(!wantsPlayback||!selected||!autoAnnouncementsEnabled()||!navigator.onLine||music.paused||music.error)return;
+    if(currentAnnouncement){
+      if(!audio.paused)return;
+      const item=currentAnnouncement,attempt=++announcementPlaybackAttempt;
+      radioVolumeBeforeAnnouncement=music.volume;music.volume=Math.min(music.volume,0.22);
+      try{
+        await audio.play();
+        if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!wantsPlayback||!autoAnnouncementsEnabled()){
+          audio.pause();restoreMusicVolume();return;
+        }
+        $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
+      }catch{
+        if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);
+      }
+      return;
+    }
+    const item=announcementQueue[0];
+    if(!item)return;
+    if(item.retryAt>Date.now()){
+      if(announcementRetryTimer===null)announcementRetryTimer=window.setTimeout(()=>{
+        announcementRetryTimer=null;item.retrying=false;void playNextAnnouncement();
+      },item.retryAt-Date.now());
+      return;
+    }
+    item.retrying=false;currentAnnouncement=item;
+    const attempt=++announcementPlaybackAttempt;
+    audio.src='/api/v1/public/announcements/'+encodeURIComponent(item.id)+'/audio/'+lang;
+    audio.load();
+    radioVolumeBeforeAnnouncement=music.volume;music.volume=Math.min(music.volume,0.22);
+    try{
+      await audio.play();
+      if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!wantsPlayback||!autoAnnouncementsEnabled()){
+        audio.pause();restoreMusicVolume();return;
+      }
+      $('playerMessage').textContent=tx('announcementPlaying');syncMediaSession();
+    }catch{
+      if(attempt===announcementPlaybackAttempt&&currentAnnouncement===item)retryAnnouncement(item);
+    }
+  }
+  function completeAnnouncement(){
+    const item=currentAnnouncement;
+    if(!item)return;
+    if(announcementQueue[0]?.id===item.id)announcementQueue.shift();
+    announcementQueuedIds.delete(item.id);announcementPlayedIds.add(item.id);
+    currentAnnouncement=null;clearAnnouncementRetry();restoreMusicVolume();
+    updatePlayerState();void playNextAnnouncement();
+  }
+  async function loadAnnouncements(){
+    const requestSequence=++announcementRequestSequence;
+    const companySlug=selected?.company_slug||selected?.companySlug||'';
+    const companyId=selected?.companyId||selected?.company_id||'';
+    if(!companySlug){
+      $('publicAnnouncements').classList.add('hidden');
+      $('messageList').innerHTML='';
+      return;
+    }
+    let announcements=[],apiAvailable=false;
+    try{
+      const response=await fetch('/api/v1/public/announcements?limit=30&company_slug='+encodeURIComponent(companySlug),{
+        headers:{accept:'application/json'},
+        signal:AbortSignal.timeout(10000)
+      });
+      if(response.ok){
+        const data=await response.json();
+        if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}
+      }else await cancelResponseBody(response);
+    }catch{}
+    if(!apiAvailable){
+      try{
+        const raw=JSON.parse(localStorage.getItem(KEY));
+        const companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);
+        announcements=(raw?.announcements||[]).filter(a=>['approved','scheduled','published'].includes(a.status)&&(!a.scheduled_at||new Date(a.scheduled_at).getTime()<=Date.now())&&companyIds.includes(a.companyId||a.company_id));
+      }catch{}
+    }
+    // A station switch or language change can start a newer request while this
+    // one is waiting on the network. Never paint another company's messages.
+    if(requestSequence!==announcementRequestSequence||
+      companySlug!==(selected?.company_slug||selected?.companySlug||''))return;
+    if(apiAvailable&&wantsPlayback&&announcementSessionStartedAt!==null&&autoAnnouncementsEnabled()){
+      const seenIds=new Set([...announcementPlayedIds,...announcementQueuedIds]);
+      const candidates=selectAnnouncementCandidates(announcements,{language:lang,sessionStartedAt:announcementSessionStartedAt,now:Date.now(),seenIds,limit:20});
+      for(const item of candidates){announcementQueue.push({...item,attempts:0,retryAt:0,retrying:false});announcementQueuedIds.add(item.id);}
+      void playNextAnnouncement();
+    }
+    if(announcements.length){
+      $('publicAnnouncements').classList.remove('hidden');
+      $('messageList').innerHTML=announcements.slice(0,8).map(a=>{
+        const audioLanguages=Array.isArray(a.audio_languages)?a.audio_languages:[];
+        const audio=audioLanguages.includes(lang)&&a.id?'<audio controls preload="none" aria-label="'+escape(tx('listenAudio'))+'" src="/api/v1/public/announcements/'+encodeURIComponent(a.id)+'/audio/'+lang+'"></audio>':'';
+        return '<article class="message-card"><strong>'+escape(a['title_'+lang]||a.title_en||a.title_ru||a.title_tg)+'</strong><p>'+escape(a['body_'+lang]||a.body_en||a.body_ru||a.body_tg)+'</p><small>'+escape(a.company_name||'')+'</small>'+audio+'</article>';
+      }).join('');
+    }else{
+      $('publicAnnouncements').classList.add('hidden');
+      $('messageList').innerHTML='';
+    }
+  }
+  $('announcementAudio').addEventListener('ended',completeAnnouncement);
+  $('announcementAudio').addEventListener('error',()=>{if(currentAnnouncement)retryAnnouncement(currentAnnouncement);});
+  const announcementAutoPlay=$('announcementAutoPlay');
+  if(announcementAutoPlay){
+    announcementAutoPlay.checked=storageGet('wayline-announcement-autoplay')!=='false';
+    announcementAutoPlay.addEventListener('change',()=>{
+      storageSet('wayline-announcement-autoplay',announcementAutoPlay.checked?'true':'false');
+      if(announcementAutoPlay.checked)void playNextAnnouncement();
+      else pauseAnnouncementPlayback();
+    });
+  }
+  if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+  applyLang();loadStations();window.setInterval(()=>{if(!document.hidden)refreshStationStatus();},15000);window.setInterval(()=>{if(!document.hidden)loadAnnouncements();},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshStationStatus();loadAnnouncements();}});
+})();
