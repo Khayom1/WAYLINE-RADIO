@@ -2,7 +2,7 @@
 No database, audio, provider, receiver, or deployment; no real invite token.
 The local mode replaces only pg with a strict deny adapter.
 """
-import argparse, contextlib, hashlib, http.client, json, os, pathlib, shutil
+import argparse, base64, contextlib, hashlib, http.client, json, os, pathlib, shutil
 import socket, subprocess, tempfile, time, uuid
 
 FILES = ("index.html","admin.html","css/style.css","css/admin.css","js/player.js",
@@ -18,7 +18,39 @@ def assert_eq(actual, expected, label):
     if actual != expected:
         raise AssertionError(f"{label}: {actual!r} != {expected!r}")
 
+# Query the exact Caddy container from the isolated API container. Docker
+# internal networks need not support host port publication; none is requested.
+DOCKER_HTTP = r"""
+const http=require('node:http');
+const [host,port,path,method,input]=process.argv.slice(1);
+const body=input==='-'?null:Buffer.from(input,'base64');
+const headers={'Accept-Encoding':'identity','Host':'localhost'};
+if(body!==null){headers['Content-Type']='application/json';headers['Content-Length']=body.length;}
+const request=http.request({host,port:Number(port),path,method,headers},response=>{
+  let size=0;const chunks=[];
+  response.on('data',chunk=>{
+    size+=chunk.length;
+    if(size>3*1024*1024){request.destroy(new Error('Fixture response exceeds bound'));return;}
+    chunks.push(chunk);
+  });
+  response.on('end',()=>process.stdout.write(JSON.stringify([response.statusCode,response.headers,Buffer.concat(chunks).toString('base64')])));
+  response.on('error',error=>{console.error(error.message);process.exitCode=1;});
+});
+request.setTimeout(3000,()=>request.destroy(new Error('Fixture HTTP timed out')));
+request.on('error',error=>{console.error(error.message);process.exitCode=1;});
+request.end(body);
+"""
+class DockerEndpoint:
+    def __init__(self, client, caddy):
+        self.client=client;self.caddy=caddy
+    def request(self,path,method,body):
+        encoded=base64.b64encode(body).decode() if body is not None else "-"
+        result=docker_command("exec",self.client,"node","-e",DOCKER_HTTP,self.caddy,"80",path,method,encoded)
+        status,headers,payload=json.loads(result.stdout)
+        return status,headers,base64.b64decode(payload,validate=True)
+
 def issue(port, path, method="GET", body=None):
+    if isinstance(port,DockerEndpoint):return port.request(path,method,body)
     with contextlib.closing(http.client.HTTPConnection("127.0.0.1",port,timeout=3)) as c:
         headers={"Accept-Encoding":"identity","Host":"localhost"}
         if body is not None: headers["Content-Type"]="application/json"
@@ -31,7 +63,7 @@ def ready(port, timeout=15):
     while time.monotonic()<until:
         try:
             if issue(port,"/")[0]==200: return
-        except (OSError,http.client.HTTPException): pass
+        except (OSError,http.client.HTTPException,subprocess.CalledProcessError): pass
         time.sleep(.15)
     raise AssertionError("actual router did not start")
 
@@ -263,17 +295,17 @@ def docker_router(root, image, caddy_image, network, prefix, packages, archive, 
             assert "Startup failed: Error: "+expected_failure in docker_command("logs",api).stdout
             yield None
         else:
-            # Exact repository Caddyfile, HTTP loopback only in the fixture.
+            # Exact Caddyfile; no host port, no external network.
             docker_command("run","-d","--name",proxy,"--network",network,
-                           "--publish","127.0.0.1::80",
                            "--env","PUBLIC_DOMAIN=http://localhost",
                            "--mount",f"type=bind,src={root/'Caddyfile'},dst=/etc/caddy/Caddyfile,readonly",
                            caddy_image)
             names.append(proxy)
-            port_map=docker_command("port",proxy,"80/tcp").stdout.strip()
-            assert port_map.startswith("127.0.0.1:"),port_map
-            port=int(port_map.rsplit(":",1)[1]);ready(port,30)
-            yield port
+            for name in (api,proxy):
+                info=json.loads(docker_command("inspect","--format","{{json .HostConfig.PortBindings}}",name).stdout)
+                assert not info,"Fixture must not publish any host ports"
+            endpoint=DockerEndpoint(api,proxy);ready(endpoint,30)
+            yield endpoint
     except Exception:
         for name in names:
             print(docker_command("logs",name,check=False).stdout[-4000:])
@@ -300,6 +332,7 @@ def native(root, packages, archive, pin):
               docker_command("image","inspect","--format","{{json .RepoDigests}}",caddy_image).stdout.strip())
         print("API exact locally built image:",docker_command("image","inspect","--format","{{.Id}}",image).stdout.strip())
         docker_command("network","create","--internal",network)
+        assert json.loads(docker_command("network","inspect","--format","{{json .Internal}}",network).stdout) is True
         total=0
         # Directly exercise the baked-in /app-shell-graph in one stage.
         container_paths=[pathlib.Path(f"/fixture/graph-{i}") for i in range(len(packages))]
