@@ -26,11 +26,16 @@ test('matching exact new shell starts ordinary public station request and timers
  const f=fixture(fresh);assert.doesNotThrow(f.run);await new Promise(setImmediate);assert.equal(f.calls.api,1);assert.equal(f.calls.timers,2);assert.notEqual(f.nodes.get('playerMessage').textContent,words.en);
 });
 
-test('new listener entry integrity pins exact current module and rejects exact old module',()=>{
+test('new listener entry integrity pins exact current module and differs from historical bytes and inert marker',()=>{
  const integrity=fresh.match(/<script type="module" src="js\/player.js" integrity="(sha256-[A-Za-z0-9+/=]+)" crossorigin="anonymous"><\/script>/)?.[1];
  const digest=text=>'sha256-'+createHash('sha256').update(text).digest('base64');
- const prior=fs.readFileSync(new URL('./fixtures/radio-legacy-player.js',import.meta.url));
- assert.ok(integrity);assert.equal(integrity,digest(raw));assert.notEqual(integrity,digest(prior));
+ // Historical source blob d4be20ec... resides in Git history; the actual former
+ // SHA-256 was recorded from those exact bytes before replacing the unsafe executable fixture.
+ const historical='sha256-'+Buffer.from('bd39e7bcd2fce6ae1d35806eea912ad9addf769df62e788070124b629d963b8f','hex').toString('base64');
+ const marker=fs.readFileSync(new URL('./fixtures/radio-legacy-player.js',import.meta.url));
+ const context={window:{}};vm.runInNewContext(marker.toString('utf8'),context);
+ assert.deepEqual(context.window,{waylineStaleEntryExecuted:true});
+ assert.ok(integrity);assert.equal(integrity,digest(raw));assert.notEqual(integrity,historical);assert.notEqual(integrity,digest(marker));assert.notEqual(digest(marker),historical);
  assert.match(fresh,/<button id="playButton"[^>]* disabled>/);
  assert.match(fresh,/Player loading. If unavailable, reload online/);
 });

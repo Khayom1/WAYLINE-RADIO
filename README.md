@@ -4,7 +4,7 @@
 
 WAYLINE RADIO is designed around separate company stations (starting with CNU Radio and ETL Radio), a listener-friendly installable web app, a central control panel, an RSS information intake pipeline, and documented music-rights checks.
 
-> **Control-center validation:** The unreleased dashboard repair restores the missing membership-management helper and fences asynchronous account/company results, sign-in cancellation, explicit invitation-link presentation, and audio file selection. The follow-on also corrects ordinary license-date validation and announcement scheduling: the schedule prompt specifies device-local time, skipped or ambiguous local times and invalid expiry ordering are refused, and the exact company, selected record and version are rechecked before scheduling. The rights display accepts canonical date-only or exact UTC-midnight serialization; it does not certify a legal license or server timezone parity. Local synthetic regression checks pass; fresh browser acceptance and the full integration gate are still required. Until this repair is verified and merged, current main retains the documented startup limitation. No production outage or live upload has been verified.
+> **Control-center validation:** The main branch restores membership-management startup and fences asynchronous account and company results, sign-in cancellation, manual invitation-link copying, and file selection. License-date validation and device-local announcement scheduling reject invalid or ambiguous dates and stale records. The rights display accepts canonical date-only or exact UTC-midnight serialization; it does not certify a legal license or server timezone parity. [CI](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51795625945) passed 463/463 Node tests on both Node 22 and 24, with isolated Docker checks, and [Chromium acceptance](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51795625953) recorded ten passing assertions. These are synthetic checks of the merged source, not a deployed release, actual upload, physical-device validation or public playback.
 
 ## Product capabilities in this repository
 
@@ -18,6 +18,7 @@ WAYLINE RADIO is designed around separate company stations (starting with CNU Ra
 - Rights gate: music is not broadcast-eligible until a reviewer records the license, proof, commercial permission, streaming permission and valid term.
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
+- Optional immutable listener and operator shell packaging with digest-verified assets, exact revision paths and a default-off migration gate. See [shell migration](docs/SHELL_GRAPH_MIGRATION.md); production activation requires separate archive and rollout verification.
 - Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and a persistent opt-out; direct Icecast streams remain music-only.
 - Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 
@@ -46,7 +47,7 @@ Create an RSS/Atom source through `POST /api/v1/admin/sources`. The collector ru
 
 ## Live radio streaming
 
-The repository now includes Icecast, an FFmpeg broadcaster worker, private audio storage and a same-origin stream proxy. Each active station receives its own mount using its station slug. Once the administration panel has been verified, upload a track through it. The broadcaster polls every 15 seconds and only sends active tracks whose rights metadata passes the server-side policy and whose managed audio file exists. Supported formats are MP3, M4A, AAC, WAV, FLAC, OGG and WebM, with a 30 MB upload limit. External audio URLs are metadata only; the integrated broadcaster does not fetch or relay them.
+The repository now includes Icecast, an FFmpeg broadcaster worker, private audio storage and a same-origin stream proxy. Each active station receives its own mount using its station slug. Before uploading a track, verify your deployed administration panel and the recording's rights. The broadcaster polls every 15 seconds and only sends active tracks whose rights metadata passes the server-side policy and whose managed audio file exists. Supported formats are MP3, M4A, AAC, WAV, FLAC, OGG and WebM, with a 30 MB upload limit. External audio URLs are metadata only; the integrated broadcaster does not fetch or relay them.
 
 The public player uses /stream/STATION-SLUG, so Icecast port 8000 does not need to be exposed publicly. Caddy handles HTTPS. Follow docs/BROADCASTING.md and set PUBLIC_DOMAIN to a real DNS name before deploying to the internet. The initial seeded stations are cnu-radio and etl-radio.
 
@@ -81,6 +82,8 @@ Company permissions are resolved from the selected company's membership, not onl
 - `/api/v1/admin/*` — authenticated company-scoped administration.
 
 ## Validation
+
+The December 26 [shell integration](https://github.com/Khayom1/WAYLINE-RADIO/pull/12) passed 488/488 Node tests on Node 22 and 24, CodeQL, 49 isolated Chromium assertions and 452 Docker/Caddy HTTP assertions plus seven invalid-startup refusals. The separately composed listener/operator fixture passed 600 Node tests; those additional draft features are not represented as merged. No actual audio playback, production migration, public broadcast or real device claim is made.
 
 Run syntax and policy tests locally:
 

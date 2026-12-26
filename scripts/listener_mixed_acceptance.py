@@ -1,5 +1,5 @@
 """Native-ready mixed-shell acceptance. Synthetic catalog, no live media."""
-import argparse,functools,hashlib,http.server,shutil,tempfile,threading
+import argparse,base64,functools,hashlib,http.server,shutil,tempfile,threading
 from pathlib import Path
 from listener_browser_acceptance import CatalogHandler,Driver,TG,EN,wait_for,verify
 ROOT=Path(__file__).resolve().parent
@@ -16,7 +16,8 @@ def materialize(root,site):
  assert blob(site/"index.html")=="feec12161554742fdb09fbfaebace99312cecc46"
  assert blob(site/"js/player.js")=="e89a5368128813b83c4ed8a7f8688cacd57edd64"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
- # New HTML deliberately receives the exact old player at its own relative path.
+ # New HTML deliberately receives an inert stale-entry marker at the player path.
+ # The old executable renderer stays in Git history, not the test HTTP fixture.
  reverse=site/"reverse"
  reverse.mkdir()
  shutil.copyfile(site/"index.html",reverse/"index.html")
@@ -25,8 +26,14 @@ def materialize(root,site):
  shutil.copytree(site/"assets",reverse/"assets")
  shutil.copyfile(site/"manifest.webmanifest",reverse/"manifest.webmanifest")
  old=root/"tests/fixtures/radio-legacy-player.js"
- assert blob(old)=="d4be20ec99b4c9e46df1efa417b5e1a8b72a43cb"
+ assert blob(old)=="c9830238b4951f59588cb25a730a9d314672366d"
  shutil.copyfile(old,reverse/"js/player.js")
+ shutil.copyfile(old,site/"marker-control.js")
+ marker_digest=base64.b64encode(hashlib.sha256(old.read_bytes()).digest()).decode("ascii")
+ (site/"marker-control.html").write_text(
+  '<!doctype html><html lang="en"><meta charset="utf-8"><title>Inert marker control</title>'
+  '<script type="module" src="marker-control.js" integrity="sha256-'+marker_digest
+  +'" crossorigin="anonymous"></script></html>',encoding="utf-8")
 
 def check(driver,server,origin):
  driver.call("POST","/goog/cdp/execute",{"cmd":"Network.enable","params":{}})
@@ -48,12 +55,16 @@ def check(driver,server,origin):
  verify(driver.js("return document.querySelector('#playButton').disabled&&document.querySelector('#announcementAutoPlay').disabled&&document.querySelector('#playerMessage').getAttribute('role')==='status'"),"controls and accessible status")
  verify(driver.js("return window.fixture")==dict(api=0,play=0,writes=0,registration=0,interval=0,errors=0),"incompatible shell initiates no API/media/storage/poll/registration")
  verify(not any(p.startswith('/api/') or p.startswith('/stream/') for p in server.requests),"no server API/stream call in mismatch")
- # Reverse mismatch: new HTML must reject the legacy entry point before it can
- # ignore a recognized fragment or select the wrong public station.
+ # Positive control proves the same marker is executable when its integrity matches.
+ driver.goto(origin+"/marker-control.html")
+ wait_for(lambda:driver.js("return window.waylineStaleEntryExecuted===true"),"matched marker executes")
+ verify("/marker-control.js" in server.requests,"matched marker response requested")
+ verify(driver.js("return window.fixture")==dict(api=0,play=0,writes=0,registration=0,interval=0,errors=0),"matched inert marker has no other side effects")
+ # Reverse mismatch: new HTML must reject stale entry bytes, before any code executes.
  driver.goto(origin+"/reverse/index.html#station=alpha-co/alpha")
- wait_for(lambda:"/reverse/js/player.js" in server.requests,"legacy module response requested")
+ wait_for(lambda:"/reverse/js/player.js" in server.requests,"stale marker response requested")
  verify(driver.js("return document.querySelector('#playButton').disabled && !document.querySelector('.station-card') && document.querySelector('#playerMessage').textContent.includes('reload online')"),"reverse mismatch remains visibly unavailable")
- verify(driver.js("return ['api','play','writes','registration','interval'].every(k=>window.fixture[k]===0)"),"SRI-blocked old module initiates no API/media/storage/poll/registration")
+ verify(driver.js("return typeof window.waylineStaleEntryExecuted==='undefined' && ['api','play','writes','registration','interval'].every(k=>window.fixture[k]===0)"),"SRI-blocked stale marker does not execute or initiate API/media/storage/poll/registration")
  verify(not any(p.startswith('/api/') or p.startswith('/stream/') for p in server.requests),"reverse mismatch no server API or stream call")
  # New matching shell normal catalog handling, with all synthetic stream URLs empty.
  driver.goto(origin+"/index.html")
