@@ -90,8 +90,7 @@ test('Icecast source passwords are passed separately from the output URL', () =>
 
 test('broadcaster removes source credentials from the child environment and redacts diagnostics', () => {
   assert.match(broadcaster, /delete childEnv\.ICECAST_SOURCE_PASSWORD/);
-  assert.match(broadcaster, /stdio: \['ignore', 'pipe', 'ignore'\]/);
-  assert.doesNotMatch(broadcaster, /child\.stderr\.on\('data'/);
+  assert.match(broadcaster, /redactSecret\(errorText\.trim\(\)\.slice\(-600\), SOURCE_PASSWORD\)/);
   assert.match(broadcaster, /icecastOutputArgs\(\{ host: ICECAST_HOST, port: ICECAST_PORT, mount: slug, password: SOURCE_PASSWORD \}\)/);
   assert.match(broadcaster, /resolveManagedAudioFile\(track\.audio_file_path, MEDIA_DIR\)/);
   assert.doesNotMatch(broadcaster, /icecast:\/\/source:' \+ encodeURIComponent\(SOURCE_PASSWORD\)/);

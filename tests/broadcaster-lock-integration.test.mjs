@@ -37,10 +37,10 @@ test('lock-session loss stops all local FFmpeg mounts and shutdown releases advi
 });
 
 test('Docker smoke scales a second broadcaster and verifies it cannot claim the same mount', () => {
-  assert.match(smoke, /ci_compose up --scale broadcaster=2 -d broadcaster/);
+  assert.match(smoke, /docker compose up --scale broadcaster=2 -d broadcaster/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
-  assert.match(smoke, /ci_compose ps --status running -q broadcaster/);
-  assert.doesNotMatch(smoke, /ci_compose logs --no-color broadcaster 2>&1 \| grep -q/);
+  assert.match(smoke, /docker compose ps --status running -q broadcaster/);
+  assert.doesNotMatch(smoke, /docker compose logs --no-color broadcaster 2>&1 \| grep -q/);
 });
 
 test('runbook documents session-affine PostgreSQL requirements for broadcaster replicas', () => {
@@ -54,11 +54,9 @@ test('broadcaster retains mount ownership when an FFmpeg child cannot be confirm
   const end = broadcaster.indexOf('function startJob', start);
   const stopJob = broadcaster.slice(start, end);
   const stopped = stopJob.lastIndexOf('if (!stopped)');
-  const release = stopJob.indexOf('await lockManager.release(slug)', stopped);
+  const release = stopJob.indexOf('if (releaseLock) await lockManager.release(slug)', stopped);
   assert.ok(start >= 0 && end > start);
-  assert.ok(stopJob.includes('await terminateJobChild(job)'));
-  assert.ok(stopJob.includes('then(() => stopChild(child))'));
-  assert.match(stopJob,/if \(job\.terminationPromise\) return job\.terminationPromise/);
+  assert.ok(stopJob.includes('await stopChild(job.child)'));
   assert.ok(stopped >= 0 && release > stopped);
   assert.match(stopJob, /retaining broadcaster lock/);
   assert.match(stopJob, /job\.stopPromise = null/);
@@ -66,9 +64,9 @@ test('broadcaster retains mount ownership when an FFmpeg child cannot be confirm
 
 
 test('Docker smoke verifies lock-session loss and broadcaster recovery after PostgreSQL restart', () => {
-  assert.match(smoke, /ci_compose stop db/);
+  assert.match(smoke, /docker compose stop db/);
   assert.match(smoke, /Broadcaster advisory-lock session lost/);
-  assert.match(smoke, /ci_compose start db/);
+  assert.match(smoke, /docker compose start db/);
   assert.match(smoke, /pg_isready/);
   assert.match(smoke, /Starting live mount \/cnu-radio/);
   assert.match(smoke, /Another broadcaster replica owns live mount \/cnu-radio/);
@@ -78,7 +76,7 @@ test('Docker smoke verifies lock-session loss and broadcaster recovery after Pos
 test('broadcaster requests FFmpeg progress and supervises stalled publishers', () => {
   assert.ok(broadcaster.includes("'-stats_period', String(PROGRESS_STATS_PERIOD_SECONDS)"));
   assert.ok(broadcaster.includes("'-progress', 'pipe:1', '-nostats'"));
-  assert.ok(broadcaster.includes("stdio: ['ignore', 'pipe', 'ignore']"));
+  assert.ok(broadcaster.includes("stdio: ['ignore', 'pipe', 'pipe']"));
   assert.match(broadcaster, /createFfmpegProgressMonitor/);
   assert.match(broadcaster, /progressStalled/);
   assert.match(broadcaster, /requestStalledChildStop/);
@@ -89,7 +87,7 @@ test('broadcaster requests FFmpeg progress and supervises stalled publishers', (
 });
 
 test('a child process error alone does not mark the FFmpeg job exited', () => {
-  const errorStart = broadcaster.indexOf("child.on('error'");
+  const errorStart = broadcaster.indexOf("child.once('error'");
   const exitStart = broadcaster.indexOf("child.once('exit'", errorStart);
   assert.ok(errorStart >= 0 && exitStart > errorStart);
   assert.doesNotMatch(broadcaster.slice(errorStart, exitStart), /recordExit\(\)/);

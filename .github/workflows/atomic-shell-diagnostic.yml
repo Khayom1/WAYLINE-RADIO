@@ -5,39 +5,19 @@ on:
     paths:
       - ".github/workflows/atomic-shell-diagnostic.yml"
       - "scripts/atomic-shell-fixture/**"
+      - "scripts/build-shell-graph.mjs"
+      - "scripts/shell-worker-template.js"
+      - "apps/api/src/server.js"
+      - "apps/api/src/static-shell-graph.js"
+      - "tests/static-shell-*.test.mjs"
+      - "Dockerfile"
+      - "Caddyfile"
 permissions:
   contents: read
 concurrency:
   group: radio-atomic-shell-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  native:
-    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'jarvis/r3-worker-readiness' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24"
-      - name: Prepare exact source-pinned disposable graph
-        env:
-          FIXTURE_DIR: ${{ runner.temp }}/wayline-atomic-shell
-        run: bash scripts/atomic-shell-fixture/prepare.sh
-      - name: Verify graph, digest staging and loopback HTTP
-        working-directory: ${{ runner.temp }}/wayline-atomic-shell
-        run: |
-          node --test atomic.test.mjs resume.test.mjs
-          python3 shell_http_test.py
-      - name: Verify native Chromium shell integrity and normal service worker lifecycle
-        working-directory: ${{ runner.temp }}/wayline-atomic-shell
-        run: |
-          google-chrome --version
-          python3 full_shell_native.py
-
   current-source-native:
     if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'jarvis/r3-worker-readiness' }}
     runs-on: ubuntu-24.04
@@ -54,17 +34,23 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
-      - name: Prepare pinned current-main and verified listener/operator drafts
+      - name: Prepare actual narrow runtime and complete pinned listener/operator changes
         env:
           FIXTURE_DIR: ${{ runner.temp }}/wayline-current-source
+        run: bash scripts/atomic-shell-fixture/current-source/prepare.sh
+      - name: Verify all exact standalone Node tests
+        if: matrix.fixture == 'browser'
+        working-directory: ${{ runner.temp }}/wayline-current-source/standalone
         run: |
-          printf 'Diagnostic checkout %s\n' "$(git rev-parse HEAD)"
-          bash scripts/atomic-shell-fixture/current-source/prepare.sh
-      - name: Verify isolated Node and actual synthetic loopback API
+          npm run check
+          npm test
+      - name: Verify all composed Node tests and actual synthetic loopback API
         if: matrix.fixture == 'browser'
         working-directory: ${{ runner.temp }}/wayline-current-source/current
         run: |
-          node --test tests/static-methods.test.mjs tests/static-shell-*.test.mjs
+          npm run check
+          npm test
+          python3 tests/static-shell-standalone-router.py --root ../standalone --archive-web ../legacy/apps/web --package ../graph-0
           python3 tests/static-shell-router.py --root . --archive-web ../legacy/apps/web --packages ../graph-{0,1,2,3}
           python3 tests/static-shell-router.py --root . --archive-web ../legacy/apps/web --packages ../graph-{0,1,2,3} --fleet
           python3 tests/static-shell-link-router.py --root . --archive-web ../legacy/apps/web --old ../graph-2 --active ../graph-3

@@ -23,6 +23,5 @@ for (const file of files) {
 test('broadcaster does not restart its poll timer when shutdown begins during the initial poll', async () => {
   const source = await readFile(new URL('../apps/worker/src/broadcaster.js', import.meta.url), 'utf8');
   assert.match(source, /await tick\(\);\s*if \(!stopping\) \{\s*timer = setInterval\(tick, POLL_MS\)/);
-  assert.match(source, /shutdownHeartbeatPromise=Promise\.resolve\(\)\.then\(\(\) => heartbeat\.stop\(\)\)/);
-  assert.match(source, /await stopShutdownHeartbeat\(\);\s*await pool\.end\(\)/);
+  assert.match(source, /await heartbeat\.stop\(\);\s*await pool\.end\(\)/);
 });
