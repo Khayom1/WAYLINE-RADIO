@@ -1,10 +1,8 @@
 # Immutable listener and operator shell
 
-**Status:** narrow adoption candidate, disabled by default. No production
+**Status:** merged source, disabled by default. No production
 deployment, alias activation, receiver ownership, live broadcast, or client
-migration is authorized or demonstrated by these changes. The existing main
-README and the broadcaster, database, authentication, analytics and media
-logic are unchanged. This candidate intentionally excludes the broader R3
+migration is authorized or demonstrated by these changes. The migration does not change broadcaster, database, authentication, analytics or media logic outside the reviewed shell routing and catalog response. This candidate intentionally excludes the broader R3
 receiver, queue and broadcaster proposal. Its full source and previous
 diagnostics remain available in Git history at
 `564f18ae974776401f5ba0b66edccf3f300887d9`; none of that broad work is marked
@@ -85,14 +83,14 @@ passed 452 actual HTTP checks and seven invalid startup cases. The prior
 historical broad composition was not green. Those results validate the exact
 isolated diagnostic, not an actual merge of that broad branch.
 
-This narrow candidate installs those same reviewed graph-only runtime bytes.
+The merged narrow source installs those same reviewed graph-only runtime bytes.
 The current-source diagnostic archives the actual narrow candidate, verifies
 all changes and exact source pins, composes all disjoint changes from the
 two pinned listener/operator drafts, and runs the complete standalone and
 combined Node suites, a standalone API routing check without either dependent draft,
 and real disposable composed API/Chromium and Docker/Caddy
 fixtures independently. No runtime overlay patches or simulated production
-server are used. Fresh actual hosted results are required for this candidate.
+server are used. The exact December 26 merged source passed [488 standalone and 600 composed Node tests, 49 Chromium checks, and 452 Docker/Caddy HTTP checks plus seven invalid-startup refusals](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51886719957). The composed listener/operator drafts are not themselves merged by this change.
 The API's synthetic database adapter is deny-by-default except one
 explicit public catalog query fixture. It is not a PostgreSQL integration
 test or permission to broadcast. The root unit tests include an internally
