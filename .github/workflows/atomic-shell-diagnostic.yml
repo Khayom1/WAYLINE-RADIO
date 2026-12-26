@@ -37,3 +37,46 @@ jobs:
         run: |
           google-chrome --version
           python3 full_shell_native.py
+
+  current-source-native:
+    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'jarvis/r3-worker-readiness' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [browser, docker-caddy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - name: Prepare pinned current-main and verified listener/operator drafts
+        env:
+          FIXTURE_DIR: ${{ runner.temp }}/wayline-current-source
+        run: |
+          printf 'Diagnostic checkout %s\n' "$(git rev-parse HEAD)"
+          bash scripts/atomic-shell-fixture/current-source/prepare.sh
+      - name: Verify isolated Node and actual synthetic loopback API
+        if: matrix.fixture == 'browser'
+        working-directory: ${{ runner.temp }}/wayline-current-source/current
+        run: |
+          node --test tests/static-methods.test.mjs tests/static-shell-*.test.mjs
+          python3 tests/static-shell-router.py --root . --archive-web ../legacy/apps/web --packages ../graph-{0,1,2,3}
+          python3 tests/static-shell-router.py --root . --archive-web ../legacy/apps/web --packages ../graph-{0,1,2,3} --fleet
+          python3 tests/static-shell-link-router.py --root . --archive-web ../legacy/apps/web --old ../graph-2 --active ../graph-3
+      - name: Verify actual API and native Chromium lifecycle
+        if: matrix.fixture == 'browser'
+        working-directory: ${{ runner.temp }}/wayline-current-source/current
+        run: |
+          google-chrome --version
+          python3 tests/actual_shell_browser.py --root . --legacy-root ../legacy --packages ../graph-{0,1,2,3}
+      - name: Verify isolated Docker and exact Caddy routing
+        if: matrix.fixture == 'docker-caddy'
+        working-directory: ${{ runner.temp }}/wayline-current-source/current
+        run: |
+          docker version
+          python3 tests/static-shell-router.py --root . --archive-web ../legacy/apps/web --packages ../graph-{0,1,2,3} --docker

@@ -1,0 +1,11 @@
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -6,6 +6,8 @@
+ COPY package*.json ./
+ RUN npm install --omit=dev --ignore-scripts
+ COPY . .
++# Prepare a verified immutable graph; routing remains opt-in until migration acceptance.
++RUN node scripts/build-shell-graph.mjs apps/web /app-shell-graph
+ RUN mkdir -p /var/wayline-media /var/wayline-tts /var/wayline-broadcast \
+  && chown -R node:node /app /var/wayline-media /var/wayline-tts /var/wayline-broadcast
+ USER node
