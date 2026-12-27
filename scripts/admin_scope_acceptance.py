@@ -179,7 +179,7 @@ def main():
                         title_original:'Original title',body_original:'Original body',title_tg:'',body_tg:'',title_ru:'',body_ru:'',title_en:'',body_en:'',source_name:'Synthetic source',source_url:'https://fixture.invalid/entry',audio_files:{}};
                       const reviewRow={...announcement,id:'fixture-review',row_version:'103',priority:4,expires_at:'2090-12-31T00:00:00.000Z',
                         body_tg:'Сатри аввал <literal>\r\nСатри дуюм',body_ru:'Первая строка\nВторая строка',body_en:'First line\nSecond line'};
-                      window.fixtureReview={row:reviewRow,kind:'unknown',confirms:[],accept:false,release:null,settled:false};
+                      window.fixtureReview={row:reviewRow,kind:'unknown',confirms:[],accept:false,release:null,settled:false,bodyTaskComplete:false};
                       window.fixtureAnalytics={hold30:false,release:null,partial:false};
                       window.fixtureSources={mode:'unknown',rows:[]};
                       window.fixtureAudit={mode:'overlap',reads:[]};
@@ -252,11 +252,23 @@ def main():
                           if(options.headers?.['x-company-id']!=='fiction')return new Response('{}',{status:403});
                           if(fixtureReview.kind==='unknown')return new Response('{}',{status:202});
                           const row={...fixtureReview.row,status:'approved',row_version:String(Number(fixtureReview.row.row_version)+1)};
-                          if(fixtureReview.kind==='held'){
+                          const held=fixtureReview.kind==='held';
+                          if(held){
                             await new Promise(resolve=>{fixtureReview.release=resolve});
                             fixtureReview.settled=true;
                           }else if(fixtureReview.kind==='exact'){fixtureReview.row=row}
-                          return new Response(JSON.stringify({announcement:row}),{status:200});
+                          const response=new Response(JSON.stringify({announcement:row}),{status:200});
+                          if(held){
+                            // Observe the real response body and a subsequent browser task.
+                            // The application lease is lexical/private, not a Window property.
+                            const readJson=response.json.bind(response);
+                            response.json=async()=>{
+                              const payload=await readJson();
+                              setTimeout(()=>{fixtureReview.bodyTaskComplete=true},0);
+                              return payload;
+                            };
+                          }
+                          return response;
                         }
                         if(method==='GET'&&path==='/api/v1/admin/analytics'){
                           const days=Number(new URL(url,location.href).searchParams.get('days')||7);
@@ -597,7 +609,10 @@ def main():
                 verify(driver.js("return fixtureReview.confirms.length===3&&fixtureCalls.filter(c=>c.method==='PATCH'&&c.path.endsWith('/fixture-review')).length===2"),"active old lease blocks replacement view")
                 driver.js("fixtureReview.release()")
                 wait_for(lambda:driver.js("return fixtureReview.settled"),"held exact response released")
-                wait_for(lambda:driver.js("return activeAnnouncementApproval===null"),"old scoped approval settles")
+                wait_for(lambda:driver.js("return fixtureReview.bodyTaskComplete"),"held response body consumed and subsequent task completed")
+                # Settlement is proven through the following actual DOM actions:
+                # an uncleared active lease would block them without the required
+                # refresh GETs. No private dashboard variable is read here.
                 verify(driver.js("return !document.querySelector('#toast').textContent.includes('Announcement approval saved')"),"late receipt does not publish stale success")
                 # Both contradictory submitted and confirmed versions are fenced.
                 for version in ("104","105"):
