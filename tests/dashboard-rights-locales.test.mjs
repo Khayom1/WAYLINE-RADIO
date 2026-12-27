@@ -26,7 +26,7 @@ function fixture(lang){
  const state={tracks:cases.map(([_,change],i)=>({...base,...change,id:'track-'+i}))};
  state.tracks.push({...base,companyId:'b',title:'Other company'}, {...base,id:'missing-media',audio_file_path:''});
  const ctx=vm.createContext({lang,state,URL,Date:Clock,$:id=>dom[id],selectedCompany:()=> 'a',updateCategoryFilter(){}});
- const code=part('const dict={','const base=')+'\n'+part('const escape=','const selectedCompany=')+'\n'+part('function isHttpsUrl','function apiBase')+'\n'+part('function renderTracks','function renderSources')+'\nthis.rights=rights;this.eligible=eligible;this.draw=renderTracks;';
+ const code=part('const dict={','const base=')+'\n'+part('const escape=','const selectedCompany=')+'\n'+part('function isHttpsUrl','function apiBase')+'\n'+part('function trackCategory(','let categoryFilterCompany=')+'\n'+part('function renderTracks','function renderSources')+'\nthis.rights=rights;this.eligible=eligible;this.draw=renderTracks;';
  vm.runInContext(code,ctx);return {ctx,dom};
 }
 test('nine verdicts and precedence remain invariant under locale',()=>{

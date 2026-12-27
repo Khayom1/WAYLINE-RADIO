@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+const source = readFileSync(process.env.WAYLINE_PLAYER_UNDER_TEST||new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../apps/web/index.html', import.meta.url), 'utf8');
 const slice = (begin, end) => {
   const a=source.indexOf(begin), b=source.indexOf(end, a);
@@ -12,7 +12,7 @@ const slice = (begin, end) => {
 };
 
 function fixture(local = [], store = new Map(), denied = false, hash = "") {
-  let confirmed = true;
+  let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
@@ -25,17 +25,17 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   const $ = id => {
     if(!nodes.has(id)) {
       let markup='', writes=0;
-      nodes.set(id,{textContent:'',get innerHTML(){return markup;},set innerHTML(value){markup=value;writes++;},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
+      nodes.set(id,{textContent:'',contains(node){return node?.container===this&&node.generation===writes;},get innerHTML(){return markup;},set innerHTML(value){markup=value;writes++;},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
     }
     return nodes.get(id);
   };
-  let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;
+  let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;const announcementModes=[];
   const sandbox = {
     $, AbortSignal, localStations: () => local,
-    localStorage:{getItem:k=>store.get(k)??null,setItem(k,v){if(denied)throw Error("denied");store.set(k,v);}},
+    localStorage:{getItem(k){if(readsDenied)throw Error("read denied");return store.get(k)??null;},setItem(k,v){storageWrites++;if(denied)throw Error("denied");store.set(k,v);}},
     document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
-    navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){return confirmed;}},
-    loadAnnouncements(){ announcementLoads++; },
+    navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){const callback=duringConfirm;duringConfirm=null;callback?.();return confirmed;}},
+    loadAnnouncements(manualOnly=false){ announcementLoads++;announcementModes.push(manualOnly); }, retireManualAnnouncementPage(){}, restoreManualAnnouncementPage(){}, replaceMediaActions(){},
     async cancelResponseBody(response) { await response.body.cancel(); },
     audio: { src:'fixture', paused:true, load(){}, play(){ plays++; this.paused=false; }, pause(){ this.paused=true; } },
     fetch(url,options) { return new Promise((resolve,reject) => requests.push({resolve,reject,url,options})); },
@@ -51,24 +51,36 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
     'function clearStation(){selected=null;clearing();renderCards();}'
   ].join('\n');
   const handlers=source.includes('  loadFavorites();')?slice("  $('stationCards').addEventListener", '  function clearReconnect('):'';
-  const fx = vm.runInNewContext(start + wiring + cards + load + handlers + refresh +
+  const pages = slice("  window.addEventListener('pagehide'", "  window.addEventListener('online'");
+  const fx = vm.runInNewContext(start + wiring + cards + load + handlers + pages + refresh +
     startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
+  function capture(id,selector,dataset,disabled=false){
+    const container=$(id),generation=container.writes;
+    const node={dataset,container,generation,disabled,get isConnected(){return container.contains(node);}};
+    return ()=>events.get(id+':click')({target:{closest(key){return key===selector?node:null;}}});
+  }
   return {
     ...fx, requests, audio: sandbox.audio, store,
     hash(value){sandbox.window.location.hash=value;listeners.get("window:hashchange")();},
     offline(){sandbox.navigator.onLine=false;},
-    select(slug){events.get("stationCards:click")({target:{closest(selector){return selector==="[data-slug]"?{dataset:{slug}}:null;}}});},
+    captureSelect(slug,selection,disabled=false){return capture('stationCards','[data-slug]',{slug,selection},disabled);},
+    select(slug,selection){this.captureSelect(slug,selection)();},
     search(value){ $('stationSearch').value=value;events.get('stationSearch:input')(); },
     only(value){ $('favoritesOnly').checked=value;events.get('favoritesOnly:change')(); },
-    favorite(station){events.get('stationCards:click')({target:{closest(selector){return selector==='[data-favorite]'?{dataset:{favorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
-    removeSaved(station){events.get('favoriteManagerList:click')({target:{closest(selector){return selector==='[data-remove-favorite]'?{dataset:{removeFavorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
-    clearSaved(allow=true){confirmed=allow;events.get('clearFavorites:click')();},
+    captureFavorite(station,disabled=false){return capture('stationCards','[data-favorite]',{favorite:JSON.stringify([station.company_slug,station.slug])},disabled);},
+    favorite(station){this.captureFavorite(station)();},
+    captureRemoval(station,disabled=false){return capture('favoriteManagerList','[data-remove-favorite]',{removeFavorite:JSON.stringify([station.company_slug,station.slug])},disabled);},
+    removeSaved(station){this.captureRemoval(station)();},
+    clearSaved(allow=true,callback=null){confirmed=allow;duringConfirm=callback;events.get('clearFavorites:click')();},
+    storageChanged(key='wayline-station-favorites-v1',own=true){listeners.get('window:storage')?.({key,storageArea:own?sandbox.localStorage:{}});},
+    readDenied(value){readsDenied=value;},storageWrites:()=>storageWrites,
+    page(name){listeners.get('window:'+name)();},
     manager:()=>$('favoriteManagerList').innerHTML, managerStatus:()=>$('favoriteManagerStatus').textContent,
     filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
 
     pollStations: () => timers.get(15000)(),
     pollAnnouncements: () => timers.get(60000)(),
-    announcementCount: () => announcementLoads,
+    announcementCount: () => announcementLoads, announcementModes:()=>[...announcementModes],
     visibility(hidden){ sandbox.document.hidden=hidden; listeners.get('visibilitychange')(); },
     status: () => $('stationCatalogStatus').textContent,
     cards: () => $('stationCards').innerHTML,cardWrites:()=>$('stationCards').writes,
@@ -78,8 +90,8 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   };
 }
 
-const alpha = {slug:'alpha',name:'Alpha FM',streamUrl:'https://radio.invalid/alpha'};
-const beta = {slug:'beta',name:'Beta FM',streamUrl:'https://radio.invalid/beta'};
+const alpha = {slug:'alpha',company_slug:'alpha-co',name:'Alpha FM',streamUrl:'https://radio.invalid/alpha'};
+const beta = {slug:'beta',company_slug:'beta-co',name:'Beta FM',streamUrl:'https://radio.invalid/beta'};
 
 test('first load shows pending rather than zero, then true empty only after a successful response', async () => {
   assert.match(html,/id="stationCatalogStatus" role="status" aria-live="polite"/);
@@ -301,7 +313,7 @@ for(const [name,hint,items] of [
     test("linked "+name+" selects no station and leaves a deliberate choice",async()=>{
         const f=fixture([],new Map(),false,hint);const load=f.loadStations();f.ok(0,items);await load;
         assert.equal(f.selected(),null);assert.match(f.status(),/linked station|station link/i);
-        if(items.some(x=>x.slug==="alpha")){f.select("alpha");assert.equal(f.selected().slug,"alpha");}
+        if(items.some(x=>x.slug==="alpha")){f.select("alpha",JSON.stringify(["alpha-co","alpha"]));assert.equal(f.selected().slug,"alpha");}
         assert.equal(f.counts()[2],0);
     });
 }
@@ -341,4 +353,227 @@ test("station slug generated from a maximum-length company slug is supported",as
     const f=fixture([],new Map(),false,"#station="+company+"/"+slug);
     const load=f.loadStations();f.ok(0,[linkedAlpha,{...linkedBeta,slug,company_slug:company}]);await load;
     assert.equal(f.selected().slug,slug);assert.equal(f.counts()[2],0);
+});
+test('clean tab syncs exact current saved favorites on owned storage events without transport',async()=>{
+ const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);await ready(f);
+ const before=f.counts(),requests=f.requests.length,writes=f.storageWrites();
+ store.set(key,JSON.stringify([JSON.stringify([ruStation.company_slug,ruStation.slug])]));
+ f.storageChanged(key,false);f.storageChanged("unrelated");
+ assert.match(f.manager(),/No saved favorites/);
+ f.storageChanged();
+ assert.match(f.manager(),/Радио Мир/);
+ assert.deepEqual(f.counts(),before);assert.equal(f.requests.length,requests);assert.equal(f.storageWrites(),writes);
+ store.delete(key);f.storageChanged(null);
+ assert.match(f.manager(),/No saved favorites/);
+ assert.deepEqual(f.counts(),before);assert.equal(f.storageWrites(),writes);
+});
+test('clean tab reconciles missed storage events when returning visible or restored',async()=>{
+ const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);await ready(f);
+ f.visibility(true);
+ store.set(key,JSON.stringify([JSON.stringify([ruStation.company_slug,ruStation.slug])]));
+ f.visibility(false);
+ assert.match(f.manager(),/Радио Мир/);
+ const count=f.counts(),writes=f.storageWrites();
+ f.page('pagehide');
+ store.set(key,JSON.stringify([JSON.stringify([tgStation.company_slug,tgStation.slug])]));
+ f.page('pageshow');
+ assert.match(f.manager(),/Ҷаҳон FM/);
+ assert.doesNotMatch(f.manager(),/Радио Мир/);
+ assert.deepEqual(f.counts(),count);assert.equal(f.storageWrites(),writes);
+});
+test('clean tab retains last known rows on invalid or denied read and recovers on valid refresh',async()=>{
+ const key='wayline-station-favorites-v1',store=new Map([[key,JSON.stringify([JSON.stringify([ruStation.company_slug,ruStation.slug])])]]),f=fixture([],store);await ready(f);
+ const before=f.storageWrites();store.set(key,'{bad');f.storageChanged();
+ assert.match(f.manager(),/Радио Мир/);assert.match(f.managerStatus(),/this tab only/);
+ f.readDenied(true);f.storageChanged();assert.match(f.manager(),/Радио Мир/);
+ f.readDenied(false);store.set(key,'[]');f.visibility(true);f.visibility(false);
+ assert.match(f.manager(),/No saved favorites/);assert.equal(f.storageWrites(),before);
+});
+test('tab-only unsaved favorites survive events and visibility reconciliation without write',async()=>{
+ const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store,true);await ready(f);
+ f.favorite(ruStation);
+ const writes=f.storageWrites();store.set(key,JSON.stringify([JSON.stringify([tgStation.company_slug,tgStation.slug])]));
+ f.storageChanged();f.visibility(true);f.visibility(false);f.page('pagehide');f.page('pageshow');
+ assert.match(f.manager(),/Радио Мир/);assert.doesNotMatch(f.manager(),/Ҷаҳон FM/);
+ assert.match(f.managerStatus(),/this tab only/);assert.equal(f.storageWrites(),writes);
+});
+
+test('clear confirmation cannot erase a favorite added during the prompt or observed ABA', async()=>{
+ const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);await ready(f);
+ f.favorite(tgStation);
+ f.clearSaved(true,()=>f.favorite(ruStation));
+ assert.match(f.manager(),/Ҷаҳон FM/);assert.match(f.manager(),/Радио Мир/);
+ assert.match(f.managerStatus(),/list changed/i);
+ const before=store.get(key);
+ f.clearSaved(true,()=>{f.favorite(tgStation);f.favorite(tgStation);});
+ assert.equal(store.get(key),JSON.stringify([JSON.stringify(['road','moscow']),JSON.stringify(['road','dushanbe'])]));
+ // A remote event with the same final bytes is still evidence of changed review.
+ f.clearSaved(true,()=>f.storageChanged());
+ assert.match(f.manager(),/Радио Мир/);assert.match(f.managerStatus(),/list changed/i);
+ assert.ok(before);
+});
+
+test('reentrant clear does not open a second confirmation or remove beyond the original reviewed list',async()=>{
+ const store=new Map(),f=fixture([],store);await ready(f);
+ f.favorite(tgStation);
+ f.clearSaved(true,()=>f.clearSaved(true));
+ assert.match(f.manager(),/No saved favorites/);
+ assert.equal(f.storageWrites(),2);
+});
+
+test('ambiguous first slug never gets implicit initial selection or duplicate selected card',async()=>{
+ const f=fixture();await ready(f,[tgStation,{...tgStation,company_slug:'another'},enStation]);
+ assert.equal(f.selected(),null);assert.doesNotMatch(f.cards(),/class="station-card selected"/);
+ f.select(tgStation.slug,JSON.stringify(["road",tgStation.slug]));assert.equal(f.selected(),null);
+ f.select(enStation.slug,JSON.stringify(["alpha-co",enStation.slug]));assert.equal(f.selected().slug,enStation.slug);
+ assert.equal(f.counts()[2],0);
+});
+
+test('missing or conflicting company cannot be selected, and an old rendered witness cannot select a replacement',async()=>{
+ for(const invalid of [{...tgStation,company_slug:undefined},{...tgStation,companySlug:'conflict'}]){
+  const f=fixture();await ready(f,[invalid,enStation]);
+  assert.equal(f.selected(),null);assert.match(f.cards(),/data-slug="dushanbe" data-selection="" disabled/);
+  f.select(invalid.slug,JSON.stringify(["road",invalid.slug]));assert.equal(f.selected(),null);
+ }
+ const f=fixture();await ready(f,[tgStation,enStation]);
+ const replacement={...tgStation,company_slug:'replacement'};
+ const refresh=f.refreshStationStatus();f.ok(1,[replacement,enStation]);await refresh;
+ assert.equal(f.selected(),null);
+ f.select(tgStation.slug,JSON.stringify(["road",tgStation.slug]));assert.equal(f.selected(),null);
+ f.select(replacement.slug,JSON.stringify(["replacement",replacement.slug]));assert.equal(f.selected().company_slug,"replacement");
+ assert.equal(f.counts()[2],0);
+});
+test('legacy demo camel-case company alias is accepted only when canonical and unambiguous',async()=>{
+ const row={...tgStation,company_slug:undefined,companySlug:'road'};
+ const f=fixture([row]);const pending=f.loadStations();f.bad(0);await pending;
+ assert.equal(f.selected().companySlug,'road');
+ const refresh=f.refreshStationStatus();f.ok(1,[tgStation]);await refresh;
+ assert.equal(f.selected().company_slug,'road');assert.equal(f.counts()[2],0);
+});
+
+test('detached card does not select a replacement same-identity station',async()=>{
+  const f=fixture();const pending=f.loadStations();f.ok(0,[alpha,beta]);await pending;
+  const oldCard=f.captureSelect(beta.slug,JSON.stringify([beta.company_slug,beta.slug]));
+  const poll=f.refreshStationStatus();f.ok(1,[alpha,{...beta,name:"Beta updated"}]);await poll;
+  const before=f.counts();oldCard();
+  assert.deepEqual(f.counts(),before);
+  assert.equal(f.selected().slug,alpha.slug);
+  f.select(beta.slug,JSON.stringify([beta.company_slug,beta.slug]));
+  assert.equal(f.selected().slug,beta.slug);
+});
+test('detached star does not change a replacement same-identity favorite',async()=>{
+  const f=fixture();const pending=f.loadStations();f.ok(0,[alpha,beta]);await pending;
+  const oldStar=f.captureFavorite(beta);
+  const poll=f.refreshStationStatus();f.ok(1,[alpha,{...beta,name:"Beta updated"}]);await poll;
+  const writes=f.storageWrites();oldStar();
+  assert.equal(f.storageWrites(),writes);
+  assert.equal(f.selected().slug,alpha.slug);
+  f.favorite(beta);assert.equal(f.storageWrites(),writes+1);
+});
+test('detached remove control cannot remove newly rendered same favorite',async()=>{
+  const f=fixture();const pending=f.loadStations();f.ok(0,[alpha,beta]);await pending;
+  f.favorite(beta);
+  const oldRemove=f.captureRemoval(beta);
+  const poll=f.refreshStationStatus();f.ok(1,[alpha,{...beta,name:"Beta updated"}]);await poll;
+  const before=f.storageWrites();oldRemove();
+  assert.equal(f.storageWrites(),before);
+  assert.match(f.manager(),/Beta updated/);
+  f.removeSaved(beta);assert.equal(f.storageWrites(),before+1);
+});
+test('disabled catalog controls never select, favorite or remove',async()=>{
+  const f=fixture();const pending=f.loadStations();f.ok(0,[alpha,beta]);await pending;
+  const before=f.counts(),writes=f.storageWrites();
+  f.captureSelect(beta.slug,JSON.stringify([beta.company_slug,beta.slug]),true)();
+  f.captureFavorite(beta,true)();
+  assert.deepEqual(f.counts(),before);assert.equal(f.storageWrites(),writes);
+  f.favorite(beta);f.captureRemoval(beta,true)();
+  assert.equal(f.storageWrites(),writes+1);
+  assert.match(f.manager(),/Beta FM/);
+});
+
+test('same catalog station with a changed company-ID witness immediately refreshes manual scope',async()=>{
+ const f=fixture();
+ const initial=f.loadStations();f.ok(0,[{...alpha,company_id:'local-company'}]);await initial;
+ assert.equal(f.announcementCount(),0);
+ const refresh=f.refreshStationStatus();f.ok(1,[alpha]);await refresh;
+ assert.equal(f.selected().slug,'alpha');
+ assert.equal(f.selected().company_id,undefined);assert.equal(f.announcementCount(),1);assert.deepEqual(f.announcementModes(),[true]);
+ assert.equal(f.counts()[2],0);
+ const unchanged=f.refreshStationStatus();f.ok(2,[{...alpha,name:'Updated'}]);await unchanged;
+ assert.equal(f.announcementCount(),1);
+});
+
+
+test('same linked station click still explicitly changes to ordinary selection; subsequent ordinary click is idempotent',async()=>{
+ const f=fixture([],new Map(),false,"#station=alpha-co/alpha");
+ const initial=f.loadStations();f.ok(0,[alpha,beta]);await initial;assert.equal(f.selected(),alpha);
+ const first=f.counts()[0],witness=JSON.stringify([alpha.company_slug,alpha.slug]);
+ f.select(alpha.slug,witness);assert.equal(f.counts()[0],first+1);
+ f.select(alpha.slug,witness);assert.equal(f.counts()[0],first+1);
+ const fail=f.refreshStationStatus();f.bad(1);await fail;
+ assert.equal(f.selected(),alpha);assert.match(f.status(),/last available list/);
+});
+
+test('contradictory company alias cannot label or mutate an existing saved favorite',async()=>{
+ const key='wayline-station-favorites-v1',identity=JSON.stringify([beta.company_slug,beta.slug]);
+ const before=JSON.stringify([identity]),store=new Map([[key,before]]),f=fixture([],store);
+ const invalid={...beta,companySlug:'foreign-company',name:'Misleading radio'};
+ await ready(f,[alpha,invalid]);
+ assert.match(f.cards(),/Misleading radio/);
+ assert.doesNotMatch(f.cards(),/Favorite station: Misleading radio/);
+ assert.match(f.manager(),/beta-co \/ beta/);
+ assert.doesNotMatch(f.manager(),/Misleading radio/);
+ assert.match(f.manager(),/Not in current list/);
+ const writes=f.storageWrites(),counts=f.counts();
+ f.favorite(invalid); // Synthetic stale/forged current dataset: runtime admission also rejects.
+ assert.equal(f.storageWrites(),writes);assert.equal(store.get(key),before);
+ f.only(true);assert.equal(f.cards(),'');
+ assert.deepEqual(f.counts(),counts);
+ f.removeSaved(beta); // Explicit manager removal remains available.
+ assert.deepEqual(JSON.parse(store.get(key)),[]);
+ assert.equal(f.storageWrites(),writes+1);
+});
+
+test('duplicate exact company/station favorite identities are unlisted until uniquely restored',async()=>{
+ const key='wayline-station-favorites-v1',identity=JSON.stringify([beta.company_slug,beta.slug]);
+ const before=JSON.stringify([identity]),store=new Map([[key,before]]),f=fixture([],store);
+ const duplicate={...beta,name:'Duplicate radio'};
+ await ready(f,[alpha,beta,duplicate]);
+ assert.doesNotMatch(f.cards(),/Favorite station: (?:Beta FM|Duplicate radio)/);
+ assert.match(f.manager(),/beta-co \/ beta/);
+ assert.doesNotMatch(f.manager(),/Beta FM|Duplicate radio/);
+ const writes=f.storageWrites(),counts=f.counts();
+ f.favorite(beta);assert.equal(f.storageWrites(),writes);assert.equal(store.get(key),before);
+ f.only(true);assert.equal(f.cards(),'');
+ const poll=f.refreshStationStatus();f.ok(1,[alpha,beta]);await poll;
+ assert.match(f.cards(),/Beta FM/);assert.match(f.manager(),/Beta FM/);
+ assert.match(f.cards(),/aria-pressed="true" aria-label="Favorite station: Beta FM"/);
+ assert.equal(f.storageWrites(),writes);
+ assert.deepEqual(f.counts(),counts);
+ f.favorite(beta);assert.deepEqual(JSON.parse(store.get(key)),[]);
+});
+
+test('distinct coherent companies sharing a slug keep separate favorite choices without playback',async()=>{
+ const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);
+ const other={...beta,company_slug:'other-co',name:'Other beta'};
+ await ready(f,[alpha,beta,other]);
+ assert.match(f.cards(),/Favorite station: Beta FM/);
+ assert.match(f.cards(),/Favorite station: Other beta/);
+ f.favorite(beta);f.only(true);
+ assert.match(f.cards(),/Beta FM/);assert.doesNotMatch(f.cards(),/Other beta/);
+ assert.deepEqual(JSON.parse(store.get(key)),[JSON.stringify([beta.company_slug,beta.slug])]);
+ f.only(false);f.favorite(other);f.only(true);
+ assert.match(f.cards(),/Other beta/);
+ assert.equal(f.selected().slug,alpha.slug);assert.equal(f.counts()[2],0);
+});
+
+test('forged attached favorite action on contradictory current row cannot remove saved key',async()=>{
+ const key='wayline-station-favorites-v1',identity=JSON.stringify([beta.company_slug,beta.slug]);
+ const before=JSON.stringify([identity]),store=new Map([[key,before]]),f=fixture([],store);
+ const invalid={...beta,companySlug:'foreign-company'};
+ await ready(f,[alpha,invalid]);
+ const writes=f.storageWrites();
+ f.favorite(invalid);
+ assert.equal(store.get(key),before);
+ assert.equal(f.storageWrites(),writes);
 });

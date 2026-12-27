@@ -9,6 +9,7 @@
 <body>
 <div class="layout">
   <aside class="sidebar" id="sidebar">
+    <button type="button" class="drawer-close" id="drawerClose" aria-label="Close menu" hidden>×</button>
     <a class="brand" href="/admin"><span class="brand-icon">W</span><span>WAYLINE<small>RADIO NETWORK</small></span></a>
     <div class="side-caption" data-i18n="workspace">WORKSPACE</div>
     <nav class="nav" aria-label="Main navigation">
@@ -56,13 +57,15 @@
       <section class="page hidden" id="team">
         <div class="welcome"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h1 data-i18n="team">Team & access</h1><p class="muted" data-i18n="teamDesc">Manage company members and secure invitations.</p></div><button class="primary" id="inviteMemberButton" data-action="add-invitation"><span data-i18n="inviteMember">Invite member</span></button></div>
         <div class="notice"><strong data-i18n="manualInviteDelivery">Invitation delivery is manual</strong><p data-i18n="manualInviteDeliveryDesc">Create a one-time link, copy it and send it to the invited person through your trusted channel. Links expire after seven days.</p></div>
+        <p class="muted" id="teamListStatus" role="status" aria-live="polite"></p><button class="mini-btn" id="refreshTeam" data-action="refresh-team" hidden data-i18n="teamRefresh">Refresh access lists</button>
         <div class="panel"><div class="panel-head"><h3 data-i18n="members">Company members</h3></div><div id="teamMembers" class="stack-list"></div></div>
         <div class="panel team-panel-spaced"><div class="panel-head"><h3 data-i18n="invitations">Pending invitations</h3></div><div id="invitationList" class="stack-list"></div></div>
       </section>
       <section class="page hidden" id="activity">
         <div class="welcome"><div><div class="eyebrow">AUDIT TRAIL</div><h1 data-i18n="activity">Activity log</h1><p class="muted" data-i18n="activityDesc">Review company-scoped administrative and worker actions.</p></div></div>
+        <p class="muted" id="auditPageStatus" role="status" aria-live="polite"></p>
         <div id="activityList" class="stack-list"></div>
-        <div class="load-more-wrap"><button class="mini-btn" id="loadMoreActivity" data-action="load-more-activity" hidden data-i18n="loadMore">Load more</button></div>
+        <div class="load-more-wrap"><button class="mini-btn" id="refreshActivity" data-action="refresh-activity" hidden data-i18n="auditRefresh">Refresh recent activity</button> <button class="mini-btn" id="loadMoreActivity" data-action="load-more-activity" hidden data-i18n="loadMore">Load more</button></div>
       </section>
       <section class="page hidden" id="stations">
         <div class="welcome"><div><div class="eyebrow">RADIO MANAGEMENT</div><h1 data-i18n="stations">Stations</h1><p class="muted" data-i18n="stationsDesc">Configure each company's public audio stream.</p></div></div>
@@ -71,7 +74,7 @@
 
       <section class="page hidden" id="library">
         <div class="welcome"><div><div class="eyebrow">AUDIO MANAGEMENT</div><h1 data-i18n="library">Music library</h1><p class="muted" data-i18n="libraryDesc">Every track must carry rights metadata before broadcast.</p></div><button class="primary" data-action="add-track">＋ <span data-i18n="addTrack">Add track</span></button></div>
-        <div class="toolbar"><input id="trackSearch" type="search" aria-label="Search tracks by title, artist or composer" placeholder="Search title, artist or composer"><select id="categoryFilter" aria-label="Filter tracks by category"><option value="all">All categories</option><option>Road & Travel</option><option>Country</option><option>Pop</option><option>Rock</option><option>Jazz</option><option>Classical</option><option>Electronic</option><option>Relax</option></select></div>
+        <div class="toolbar"><input id="trackSearch" type="search" aria-label="Search tracks by title, artist or composer" placeholder="Search title, artist or composer"><select id="categoryFilter" aria-label="Filter tracks by category"><option value="all">All categories</option></select></div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="track">TRACK</th><th data-i18n="artist">ARTIST</th><th data-i18n="category">CATEGORY</th><th data-i18n="license">LICENSE</th><th data-i18n="broadcast">BROADCAST</th><th></th></tr></thead><tbody id="trackRows"></tbody></table></div>
         <p class="footnote" data-i18n="rightsDisclaimer">Rights status is an administrative record, not legal certification. Verify original documents and territory before broadcast.</p>
       <input id="trackAudioFile" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/flac,audio/ogg,audio/webm,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.webm" hidden>
@@ -100,33 +103,36 @@
       </section>
 
       <section class="page hidden" id="analytics">
-        <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Listener sessions and listening time for the selected company.</p></div><div class="toolbar"><select id="analyticsStationFilter" aria-label="Filter by station"><option value="all" data-i18n="allStations">All stations</option></select><select id="analyticsRange" aria-label="Analytics period"><option value="7" data-i18n="last7Days">Last 7 days</option><option value="14" data-i18n="last14Days">Last 14 days</option><option value="30" data-i18n="last30Days">Last 30 days</option></select><button class="secondary" data-action="export-analytics" data-i18n="exportCsv">Export CSV</button></div></div>
+        <div class="welcome"><div><div class="eyebrow">LISTENER INSIGHTS</div><h1 data-i18n="analytics">Audience analytics</h1><p class="muted" data-i18n="analyticsDesc">Listener sessions and listening time for the selected company.</p></div><div class="toolbar"><select id="analyticsStationFilter" aria-label="Filter by station"><option value="all" data-i18n="allStations">All stations</option></select><select id="analyticsRange" aria-label="Analytics period"><option value="7" data-i18n="last7Days">Last 7 days</option><option value="14" data-i18n="last14Days">Last 14 days</option><option value="30" data-i18n="last30Days">Last 30 days</option></select><button id="analyticsExport" class="secondary" data-action="export-analytics" data-i18n="exportCsv" aria-describedby="analyticsStatus" disabled>Export CSV</button></div></div>
+        <p id="analyticsStatus" role="status" aria-live="polite" aria-atomic="true" class="muted">No current data for this company and period.</p>
+        <p id="analyticsWindowNote" class="muted" data-i18n="analyticsWindowNote">Summary: completed sessions started in the selected rolling server period. Daily trend: UTC calendar dates including the server’s current date; totals may differ. Active listeners: reported active sessions, not unique people.</p>
         <div class="stats">
-          <article class="stat"><span data-i18n="sessions">SESSIONS</span><strong id="analyticsSessions">0</strong><small data-i18n="sessions">Completed sessions</small></article>
-          <article class="stat"><span data-i18n="activeListeners">ACTIVE LISTENERS</span><strong id="analyticsActive">0</strong><small data-i18n="activeListeners">Current connections</small></article>
-          <article class="stat"><span data-i18n="listeningTime">LISTENING TIME</span><strong id="analyticsDuration">0h 0m</strong><small data-i18n="listeningTime">Total listening time</small></article>
-          <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">0</strong><small data-i18n="sessions24h">Completed sessions</small></article>
+          <article class="stat"><span data-i18n="sessions">SESSIONS</span><strong id="analyticsSessions">—</strong><small data-i18n="analyticsCompletedEvidence">Completed sessions</small></article>
+          <article class="stat"><span data-i18n="activeListeners">ACTIVE LISTENERS</span><strong id="analyticsActive">—</strong><small data-i18n="analyticsActiveEvidence">Reported active sessions</small></article>
+          <article class="stat"><span data-i18n="listeningTime">LISTENING TIME</span><strong id="analyticsDuration">—</strong><small data-i18n="listeningTime">Total listening time</small></article>
+          <article class="stat"><span data-i18n="sessions24h">LAST 24 HOURS</span><strong id="analyticsRecent">—</strong><small data-i18n="analyticsCompletedEvidence">Completed sessions</small></article>
         </div>
         <div class="panel table-panel"><table><thead><tr><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="activeListeners">ACTIVE LISTENERS</th><th data-i18n="listeningTime">LISTENING TIME</th><th data-i18n="averageSession">AVG. SESSION</th><th data-i18n="sessions24h">LAST 24 HOURS</th></tr></thead><tbody id="analyticsRows"></tbody></table></div>
         <div class="section-head"><h2 data-i18n="dailyTrend">Daily listening trend</h2></div>
-        <div class="panel table-panel"><table><thead><tr><th data-i18n="day">DAY</th><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="listeningTime">LISTENING TIME</th></tr></thead><tbody id="analyticsDailyRows"></tbody></table></div>
+        <div class="panel table-panel"><table><thead><tr><th data-i18n="analyticsDayUtc">DAY (UTC)</th><th data-i18n="station">STATION</th><th data-i18n="sessions">SESSIONS</th><th data-i18n="listeningTime">LISTENING TIME</th></tr></thead><tbody id="analyticsDailyRows"></tbody></table></div>
       </section>
     </div>
   </main>
 </div>
 
-<dialog id="apiLoginDialog" class="modal-dialog" aria-labelledby="apiLoginTitle">
+<dialog id="apiLoginDialog" class="modal-dialog" aria-labelledby="apiLoginTitle" aria-describedby="apiLoginDescription">
   <form id="apiLoginForm" class="modal-form">
-    <div class="eyebrow">SECURE CONNECTION</div>
-    <h2 id="apiLoginTitle">Connect to WAYLINE API</h2>
-    <p class="muted">Sign in to manage shared company stations and broadcast content.</p>
-    <label for="apiLoginEmail">Administrator email</label>
+    <div class="eyebrow" data-i18n="loginEyebrow">SECURE CONNECTION</div>
+    <h2 id="apiLoginTitle" data-i18n="loginTitle">Connect to WAYLINE API</h2>
+    <p id="apiLoginDescription" class="muted" data-i18n="loginDescription">Sign in to manage shared company stations and broadcast content.</p>
+    <label for="apiLoginEmail" data-i18n="loginEmailLabel">Administrator email</label>
     <input id="apiLoginEmail" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="admin@example.com">
-    <label for="apiLoginPassword">Password</label>
+    <label for="apiLoginPassword" data-i18n="loginPasswordLabel">Password</label>
     <input id="apiLoginPassword" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="Enter your password">
+    <p id="apiLoginStatus" class="muted" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="modal-actions">
-      <button type="button" class="secondary" id="apiLoginCancel">Cancel</button>
-      <button type="submit" class="primary">Connect securely</button>
+      <button type="button" class="secondary" id="apiLoginCancel" data-i18n="loginCancel">Cancel</button>
+      <button type="submit" class="primary" data-i18n="loginSubmit">Connect securely</button>
     </div>
   </form>
 </dialog>

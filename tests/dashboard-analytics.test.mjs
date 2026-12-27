@@ -13,7 +13,7 @@ test('admin navigation exposes an audience analytics page and accessible metric 
 });
 
 test('dashboard loads company-scoped analytics from the API and renders translated metrics', () => {
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+days\)/);
+  assert.match(dashboard, /fetch\(apiBase\(\)\+'\/api\/v1\/admin\/analytics\?days='\+ticket\.days/);
   assert.match(dashboard, /state\.analytics=result/);
   assert.match(dashboard, /function renderAnalytics\(\)/);
   assert.match(dashboard, /active_listeners/);
@@ -38,8 +38,8 @@ test('audience analytics can be exported as formula-safe CSV by read-only viewer
 test('analytics range selector requests bounded 7, 14 and 30 day windows and labels CSV exports', () => {
   assert.match(html, /id="analyticsRange"/);
   for (const value of ['7','14','30']) assert.match(html, new RegExp('option value="'+value+'"'));
-  assert.match(dashboard, /analyticsDays=\[7,14,30\]\.includes\(value\)\?value:7/);
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+requestedDays\)/);
+  assert.match(dashboard, /const next=\[7,14,30\]\.includes\(value\)\?value:7/);
+  assert.match(dashboard, /readAnalyticsSnapshot\(analyticsTicket\)/);
   assert.match(dashboard, /wayline-audience-analytics-'\+analyticsDays\+'-days-/);
 });
 
@@ -47,7 +47,7 @@ test('analytics station filter scopes summary metrics and CSV export to the sele
   assert.match(html, /id="analyticsStationFilter"/);
   assert.match(dashboard, /function filteredAnalyticsStations\(\)/);
   assert.match(dashboard, /all\.filter\(s=>s\.id===select\.value\)/);
-  assert.match(dashboard, /const stations=filteredAnalyticsStations\(\)/);
+  assert.match(dashboard, /stations=filteredAnalyticsStations\(\)/);
   assert.match(dashboard, /analyticsStationFilter'\)\.addEventListener\('change',renderAnalytics/);
 });
 
@@ -61,8 +61,8 @@ test('analytics renders and exports a station-filtered daily listening trend', (
 
 
 test('analytics discards stale responses and queues a refresh when company or range changes', () => {
-  assert.match(dashboard, /const connection=remote,company=selectedCompany\(\),days=analyticsDays/);
-  assert.match(dashboard, /remote!==connection\|\|selectedCompany\(\)!==company\|\|analyticsDays!==days/);
+  assert.match(dashboard, /const scope=captureRemoteScope\(\),days=analyticsDays,rangeEpoch=analyticsRangeEpoch/);
+  assert.match(dashboard, /ticket\.sequence===analyticsReadSequence&&ticket\.rangeEpoch===analyticsRangeEpoch/);
   assert.match(dashboard, /analyticsRequestKey/);
   assert.match(dashboard, /analyticsRefreshPending/);
 });
@@ -70,6 +70,14 @@ test('analytics discards stale responses and queues a refresh when company or ra
 
 test('full company refresh does not overwrite analytics for a newer selected range', () => {
   assert.match(dashboard, /requestedCompany=selectedCompany\(\),requestedDays=analyticsDays/);
-  assert.match(dashboard, /api\('\/api\/v1\/admin\/analytics\?days='\+requestedDays\)/);
-  assert.match(dashboard, /if\(analyticsDays===requestedDays\)state\.analytics=analytics/);
+  assert.match(dashboard, /readAnalyticsSnapshot\(analyticsTicket\)/);
+  assert.match(dashboard, /acceptAnalytics\(analyticsTicket,analytics\)/);
+});
+
+
+test('analytics windows and reported active sessions are labeled without conflating periods or unique people',()=>{
+ assert.match(html,/id="analyticsWindowNote"[^>]*data-i18n="analyticsWindowNote"/);
+ assert.match(html,/data-i18n="analyticsDayUtc"/);
+ assert.match(html,/data-i18n="analyticsActiveEvidence"/);
+ for(const label of ['UTC calendar dates','календарные даты UTC','санаҳои тақвимии UTC','not unique people'])assert.ok(dashboard.includes(label));
 });

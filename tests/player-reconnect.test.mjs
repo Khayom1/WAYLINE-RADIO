@@ -14,8 +14,8 @@ test('listener player retries interrupted streams with bounded exponential backo
 
 test('manual pause and station changes cancel pending reconnect attempts', () => {
   assert.match(player, /function pauseRadio\(\)\{\s*playbackAttempt\+=1;wantsPlayback=false;clearReconnect\(\)/);
-  assert.match(player, /function setStation\(s\)\{\s*playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false/);
-  assert.match(player, /function clearStation\(\)\{playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false/);
+  assert.match(player, /function setStation\(s\)\{\s*replaceMediaActions\(false\);playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false/);
+  assert.match(player, /function clearStation\(\)\{replaceMediaActions\(false\);playbackAttempt\+=1;clearReconnect\(\);wantsPlayback=false/);
 });
 
 test('managed streams resume after the station returns online when the listener requested playback', async () => {
@@ -78,8 +78,8 @@ test('rejected play requests release the pending playback intent when the browse
 
 test('late play promise results are ignored after pause, station change or station removal', () => {
   assert.ok(player.includes('function pauseRadio(){\n    playbackAttempt+=1;wantsPlayback=false;clearReconnect();'));
-  assert.ok(player.includes('function setStation(s){\n    playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
-  assert.ok(player.includes('function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
+  assert.ok(player.includes('function setStation(s){\n    replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
+  assert.ok(player.includes('function clearStation(){replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;'));
 });
 
 const source = player;
@@ -93,9 +93,9 @@ const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);
 const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '\ni18n;');
 
 function fixture(managed = false, locale = null) {
-  const timers = new Map(), handlers = new Map(), nodes = new Map();
+  const timers = new Map(), timerDelays = new Map(), handlers = new Map(), nodes = new Map();
   const playResults = [];
-  let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0, catalogFetches = 0;
+  let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0, catalogFetches = 0, catalogAvailable = true;
   const saved = new Map();
   const document = { documentElement:{}, querySelectorAll(){return [];} };
   const url = managed ? '/stream/fixture' : 'https://radio.invalid/test';
@@ -124,33 +124,34 @@ function fixture(managed = false, locale = null) {
   };
   const sandbox = {
     $, i18n, document, storageSet:(key,value)=>saved.set(key,value), refreshAnnouncementLanguage(){}, navigator: { onLine: true }, AbortSignal,
-    current: { slug: 'fixture', streamUrl: url, is_live: true },
-    async fetch(){ catalogFetches++; return { ok: true, async json(){ return { stations: [{...sandbox.current}] }; } }; },
+    current: { slug: 'fixture', company_slug: 'fixture-co', streamUrl: url, is_live: true },
+    async fetch(){ catalogFetches++; return catalogAvailable?{ ok: true, async json(){ return { stations: [{...sandbox.current}] }; } }:{ok:false}; },
     window: {
-      setTimeout(fn){ timers.set(++id, fn); return id; },
-      clearTimeout(timer){ timers.delete(timer); },
+      setTimeout(fn,delay){ timers.set(++id, fn); timerDelays.set(id,delay); return id; },
+      clearTimeout(timer){ timers.delete(timer); timerDelays.delete(timer); },
       addEventListener(name, fn){ handlers.set('window:' + name, fn); },
     },
     syncMediaSession(){}, activeAnnouncement(){return null;}, autoAnnouncementsEnabled(){return true;},
-    loadAnnouncements(){ announcementLoads++; }, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
+    loadAnnouncements(){ announcementLoads++; }, retireManualAnnouncementPage(){}, restoreManualAnnouncementPage(){}, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
     renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
-    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,announcementMixBlocked=false," +
-    "selected={slug:'fixture',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
+    "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null,announcementMixBlocked=false," +
+    "selected={slug:'fixture',company_slug:'fixture-co',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
     'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
     source.slice(source.indexOf('  function stationLinkHint('), source.indexOf('  const favoriteKey=')) + stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );
   return {
-    ...exposed, audio, playResults, timers, handlers, document, saved, current:()=>sandbox.current, network: sandbox.navigator, catalogFetches:()=>catalogFetches,
-    attempts: () => attempts, message: () => $('playerMessage').textContent,
+    ...exposed, audio, playResults, timers, handlers, document, saved,
+    retryDelay:()=>timerDelays.get(timers.keys().next().value), current:()=>sandbox.current, network: sandbox.navigator, catalogFetches:()=>catalogFetches,
+    setCatalogAvailable:value=>{catalogAvailable=value;},attempts: () => attempts, message: () => $('playerMessage').textContent,
     chip: () => $('chip-text').textContent,
     control: () => $('playButton'), pendingEffects: () => [announcementLoads, announcementPlays],
     async retry(){
       assert.equal(timers.size, 1);
       const [key, run] = timers.entries().next().value;
-      timers.delete(key);
+      timers.delete(key);timerDelays.delete(key);
       await run();
     },
   };
@@ -318,4 +319,239 @@ test('changing listener language preserves a terminal error without retrying or 
     assert.equal(f.timers.size,0);
     assert.deepEqual(f.pendingEffects(),[loads+1,plays]);
   }
+});
+
+test('reported managed station outage retains cancelable request but never says buffering',async()=>{
+ const f=fixture(true);
+ await f.playRadio();assert.equal(f.attempts(),1);
+ f.current().is_live=false;await f.refreshStationStatus();
+ assert.equal(f.audio.src,'');assert.equal(f.audio.paused,true);assert.equal(f.timers.size,0);
+ assert.equal(f.intent(),true);assert.equal(f.control().disabled,false);
+ assert.equal(f.control().attributes.get('aria-label'),'pause');
+ assert.equal(f.message(),'streamWaitingForLive');assert.equal(f.chip(),'streamNotReportedLive');
+ f.current().is_live=undefined;await f.refreshStationStatus();
+ assert.equal(f.message(),'streamWaitingForAvailability');assert.equal(f.chip(),'streamAvailabilityUnknown');
+ assert.equal(f.attempts(),1);assert.equal(f.timers.size,0);
+ f.pauseRadio();assert.equal(f.intent(),false);assert.equal(f.control().disabled,true);
+ assert.equal(f.message(),'streamAvailabilityUnknown');
+ f.current().is_live=true;await f.refreshStationStatus();
+ assert.equal(f.attempts(),1);assert.equal(f.message(),'streamReady');
+});
+test('network restoration while station remains unavailable clears stale device-offline status immediately',async()=>{
+ const f=fixture(true);
+ await f.playRadio();f.current().is_live=false;await f.refreshStationStatus();
+ f.network.onLine=false;f.handlers.get('window:offline')();
+ assert.equal(f.message(),'deviceOffline');
+ f.network.onLine=true;f.handlers.get('window:online')();
+ // Before the asynchronous catalog answer returns, last station evidence
+ // still says unavailable and no transport or retry timer is authorized.
+ assert.equal(f.message(),'streamWaitingForLive');assert.equal(f.chip(),'streamNotReportedLive');
+ assert.equal(f.intent(),true);assert.equal(f.timers.size,0);
+ assert.equal(f.attempts(),1);
+ await new Promise(setImmediate);
+ assert.equal(f.message(),'streamWaitingForLive');
+ f.current().is_live=true;await f.refreshStationStatus();await new Promise(setImmediate);
+ assert.equal(f.attempts(),2);assert.equal(f.message(),'streamPlaying');
+});
+
+
+test('failed catalog poll changes a waiting last-reported outage to unverified without a media retry',async()=>{
+ const f=fixture(true);
+ await f.playRadio();f.current().is_live=false;await f.refreshStationStatus();
+ f.setCatalogAvailable(false);await f.refreshStationStatus();
+ assert.equal(f.message(),'streamWaitingForAvailability');assert.equal(f.chip(),'streamAvailabilityUnknown');
+ assert.equal(f.control().disabled,false);assert.equal(f.control().attributes.get('aria-label'),'pause');
+ assert.equal(f.audio.src,'');assert.equal(f.attempts(),1);assert.equal(f.timers.size,0);
+ f.setCatalogAvailable(true);await f.refreshStationStatus();
+ assert.equal(f.message(),'streamWaitingForLive');assert.equal(f.chip(),'streamNotReportedLive');
+ f.current().is_live=true;await f.refreshStationStatus();await new Promise(setImmediate);
+ assert.equal(f.attempts(),2);assert.equal(f.message(),'streamPlaying');
+ f.setCatalogAvailable(false);await f.refreshStationStatus();
+ assert.equal(f.message(),'streamPlaying');assert.equal(f.chip(),'streamPlaying');
+ assert.equal(f.audio.paused,false);assert.equal(f.attempts(),2);
+ f.pauseRadio();assert.equal(f.message(),'streamAvailabilityUnknown');assert.equal(f.chip(),'streamAvailabilityUnknown');
+ assert.equal(f.attempts(),2);
+});
+test('three listener locales explain known and unknown managed wait, cancel, and device offline separately',async()=>{
+ const f=fixture(true,'en');await f.playRadio();
+ f.current().is_live=false;await f.refreshStationStatus();
+ const change=f.handlers.get('languageSelect:change');
+ for(const lang of ['en','ru','tg']){
+  change({target:{value:lang}});
+  assert.ok(i18n[lang].streamWaitingForLive);assert.ok(i18n[lang].streamWaitingForAvailability);assert.ok(i18n[lang].streamAvailabilityUnknown);
+  assert.equal(f.message(),i18n[lang].streamWaitingForLive);assert.equal(f.chip(),i18n[lang].streamNotReportedLive);
+  assert.equal(f.control().attributes.get('aria-label'),i18n[lang].pause);assert.equal(f.control().disabled,false);
+ }
+ f.current().is_live=null;await f.refreshStationStatus();
+ for(const lang of ['en','ru','tg']){
+  change({target:{value:lang}});assert.equal(f.message(),i18n[lang].streamWaitingForAvailability);
+  assert.equal(f.chip(),i18n[lang].streamAvailabilityUnknown);assert.equal(f.control().attributes.get('aria-label'),i18n[lang].pause);
+ }
+ f.network.onLine=false;f.handlers.get('window:offline')();
+ assert.equal(f.message(),i18n.tg.deviceOffline);assert.equal(f.chip(),i18n.tg.streamAvailabilityUnknown);
+ f.pauseRadio();assert.equal(f.message(),i18n.tg.streamAvailabilityUnknown);assert.equal(f.control().disabled,true);
+ assert.equal(f.audio.src,'');assert.equal(f.attempts(),1);assert.equal(f.timers.size,0);
+});
+
+test('terminal browser policy reason survives a managed catalog outage without new attempts',async()=>{
+ const f=fixture(true,'en');f.playResults.push(reject('NotAllowedError'));await f.playRadio();
+ assert.equal(f.intent(),false);assert.equal(f.message(),i18n.en.playbackBlocked);
+ f.setCatalogAvailable(false);await f.refreshStationStatus();
+ assert.equal(f.message(),i18n.en.playbackBlocked);assert.equal(f.chip(),i18n.en.streamAvailabilityUnknown);
+ assert.equal(f.attempts(),1);assert.equal(f.timers.size,0);assert.equal(f.audio.src,'');
+ f.setCatalogAvailable(true);await f.refreshStationStatus();
+ assert.equal(f.message(),i18n.en.playbackBlocked);assert.equal(f.chip(),i18n.en.streamReady);
+ assert.equal(f.attempts(),1);
+});
+
+
+function delayIn(f,lower,upper){
+  const delay=f.retryDelay();
+  assert.ok(delay>=lower&&delay<upper,`retry delay ${delay} not in [${lower},${upper})`);
+}
+for(const ordering of ['event-before-fulfilment','fulfilment-before-event']){
+  test('confirmed reconnect starts a fresh backoff after '+ordering,async()=>{
+    const f=fixture();
+    f.playResults.push(reject('NetworkError',2),reject('NetworkError',2),reject('NetworkError',2));
+    await f.playRadio();delayIn(f,500,1000);
+    await f.retry();delayIn(f,1000,2000);
+    await f.retry();delayIn(f,2000,4000);
+    f.playResults.push(async audio=>{
+      audio.paused=false;
+      audio.readyState=ordering==='event-before-fulfilment'?4:2;
+      if(ordering==='event-before-fulfilment'){
+        f.handlers.get('audio:playing')();
+        assert.notEqual(f.message(),'streamPlaying');
+      }
+    });
+    await f.retry();
+    if(ordering==='fulfilment-before-event'){
+      assert.notEqual(f.message(),'streamPlaying');
+      f.audio.readyState=4;f.handlers.get('audio:playing')();
+    }
+    assert.equal(f.message(),'streamPlaying');assert.equal(f.attempts(),4);assert.equal(f.timers.size,0);
+    f.audio.error={code:2};f.handlers.get('audio:error')();
+    assert.equal(f.attempts(),4);assert.equal(f.intent(),true);assert.equal(f.timers.size,1);
+    delayIn(f,500,1000);
+  });
+}
+test('pre-fulfilment playing signal followed by failure does not reset retry backoff',async()=>{
+  const f=fixture();
+  f.playResults.push(reject('NetworkError',2),async audio=>{
+    audio.paused=false;audio.readyState=4;
+    f.handlers.get('audio:playing')();
+    assert.notEqual(f.message(),'streamPlaying');
+    throw Object.assign(new Error('synthetic late failure'),{name:'NetworkError'});
+  });
+  await f.playRadio();delayIn(f,500,1000);
+  await f.retry();assert.equal(f.timers.size,1);delayIn(f,1000,2000);
+});
+test('superseded successful promise cannot reset the current retry backoff',async()=>{
+  const f=fixture();let resolveOld;
+  f.playResults.push(reject('NetworkError',2),audio=>new Promise(resolve=>{resolveOld=()=>{audio.paused=false;audio.readyState=4;resolve();};}));
+  await f.playRadio();
+  const pending=f.retry();assert.equal(f.attempts(),2);
+  f.audio.error={code:2};f.handlers.get('audio:error')();
+  delayIn(f,1000,2000);
+  f.playResults.push(reject('NetworkError',2));await f.retry();delayIn(f,2000,4000);
+  resolveOld();await pending;
+  assert.equal(f.timers.size,1);delayIn(f,2000,4000);
+  f.playResults.push(reject('NetworkError',2));await f.retry();delayIn(f,4000,8000);
+  f.pauseRadio();assert.equal(f.timers.size,0);assert.equal(f.intent(),false);
+});
+
+
+test('online event does not restart an exact confirmed ordinary radio attempt',async()=>{
+  const f=fixture();await f.playRadio();
+  assert.equal(f.message(),'streamPlaying');assert.equal(f.attempts(),1);
+  const source=f.audio.src,fetches=f.catalogFetches(),[loads,plays]=f.pendingEffects();
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);
+  assert.equal(f.message(),'streamPlaying');assert.equal(f.audio.src,source);
+  assert.equal(f.audio.paused,false);assert.equal(f.attempts(),1);
+  assert.equal(f.catalogFetches(),fetches+1);
+  assert.deepEqual(f.pendingEffects(),[loads+1,plays+1]);
+  f.pauseRadio();assert.equal(f.intent(),false);
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);assert.equal(f.attempts(),1);
+});
+test('online event cannot reset an already scheduled retry backoff',async()=>{
+  const f=fixture();f.playResults.push(reject('NetworkError',2),reject('NetworkError',2),reject('NetworkError',2));
+  await f.playRadio();delayIn(f,500,1000);
+  await f.retry();delayIn(f,1000,2000);
+  const [pending]=f.timers.keys(),delay=f.retryDelay();
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,1);assert.equal(f.timers.keys().next().value,pending);assert.equal(f.retryDelay(),delay);
+  await f.retry();delayIn(f,2000,4000);
+  f.pauseRadio();assert.equal(f.timers.size,0);
+});
+test('observed offline then online still retries detached intent once; explicit Pause cancels',async()=>{
+  const f=fixture();await f.playRadio();assert.equal(f.message(),'streamPlaying');
+  f.network.onLine=false;f.handlers.get('window:offline')();
+  assert.equal(f.audio.src,'');assert.equal(f.intent(),true);assert.equal(f.message(),'deviceOffline');
+  f.network.onLine=true;f.handlers.get('window:online')();
+  assert.equal(f.timers.size,1);delayIn(f,500,1000);
+  const [pending]=f.timers.keys();
+  f.handlers.get('window:online')();assert.equal(f.timers.keys().next().value,pending);
+  await f.retry();assert.equal(f.message(),'streamPlaying');assert.equal(f.attempts(),2);
+  f.network.onLine=false;f.handlers.get('window:offline')();
+  f.pauseRadio();f.network.onLine=true;f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);assert.equal(f.intent(),false);assert.equal(f.attempts(),2);
+});
+
+
+function pendingPlay(){
+  let finish;
+  return {run:audio=>new Promise(resolve=>{finish=(confirm=true)=>{if(confirm){audio.paused=false;audio.readyState=4;}resolve();};}),finish(confirm=true){assert.equal(typeof finish,'function');finish(confirm);}};
+}
+test('duplicate online cannot restart the unresolved exact initial play attempt',async()=>{
+  const f=fixture(),original=pendingPlay();f.playResults.push(original.run);
+  const first=f.playRadio();assert.equal(f.attempts(),1);assert.equal(f.intent(),true);
+  const source=f.audio.src;
+  f.handlers.get('window:online')();f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);assert.equal(f.attempts(),1);assert.equal(f.audio.src,source);
+  assert.equal(f.message(),'streamBuffering');
+  original.finish();await first;
+  assert.equal(f.message(),'streamPlaying');assert.equal(f.timers.size,0);
+});
+test('duplicate online cannot restart unresolved exact automatic retry attempt',async()=>{
+  const f=fixture(),retry=pendingPlay();f.playResults.push(reject('NetworkError',2),retry.run);
+  await f.playRadio();assert.equal(f.timers.size,1);
+  const waiting=f.retry();assert.equal(f.attempts(),2);
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);assert.equal(f.attempts(),2);
+  retry.finish();await waiting;assert.equal(f.message(),'streamPlaying');
+});
+test('observed offline invalidates pending old attempt and allows one new retry; old settlement cannot release new pending',async()=>{
+  const f=fixture(),old=pendingPlay(),replacement=pendingPlay();f.playResults.push(old.run,replacement.run);
+  const initial=f.playRadio();f.network.onLine=false;f.handlers.get('window:offline')();
+  assert.equal(f.audio.src,'');assert.equal(f.intent(),true);assert.equal(f.message(),'deviceOffline');
+  f.network.onLine=true;f.handlers.get('window:online')();
+  assert.equal(f.timers.size,1);delayIn(f,500,1000);
+  const recovering=f.retry();assert.equal(f.attempts(),2);assert.equal(f.timers.size,0);
+  old.finish(false);await initial;
+  f.handlers.get('window:online')();
+  assert.equal(f.timers.size,0);assert.equal(f.attempts(),2);
+  replacement.finish();await recovering;assert.equal(f.message(),'streamPlaying');
+});
+test('explicit Pause during unresolved offline recovery keeps later online and old settlement inert',async()=>{
+  const f=fixture(),old=pendingPlay(),replacement=pendingPlay();f.playResults.push(old.run,replacement.run);
+  const initial=f.playRadio();f.network.onLine=false;f.handlers.get('window:offline')();
+  f.network.onLine=true;f.handlers.get('window:online')();
+  const recovering=f.retry();f.pauseRadio();assert.equal(f.intent(),false);
+  f.handlers.get('window:online')();old.finish(false);await initial;replacement.finish(false);await recovering;
+  assert.equal(f.timers.size,0);assert.equal(f.attempts(),2);assert.equal(f.audio.src,'');
+});
+
+
+test('rejected pending Play retains baseline retry progression after duplicate online',async()=>{
+  const f=fixture();let rejectInitial,rejectRetry;
+  f.playResults.push(()=>new Promise((resolve,reject)=>{rejectInitial=reject;}),()=>new Promise((resolve,reject)=>{rejectRetry=reject;}));
+  const first=f.playRadio();f.handlers.get('window:online')();assert.equal(f.timers.size,0);
+  rejectInitial(Object.assign(new Error('synthetic initial rejection'),{name:'NetworkError'}));await first;
+  assert.equal(f.timers.size,1);delayIn(f,500,1000);
+  const next=f.retry();f.handlers.get('window:online')();assert.equal(f.timers.size,0);
+  rejectRetry(Object.assign(new Error('synthetic retry rejection'),{name:'NetworkError'}));await next;
+  assert.equal(f.timers.size,1);delayIn(f,1000,2000);assert.equal(f.attempts(),2);
+  f.pauseRadio();assert.equal(f.timers.size,0);
 });

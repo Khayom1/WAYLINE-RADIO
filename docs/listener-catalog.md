@@ -10,14 +10,31 @@ Choose **Favorites only** to filter the visible catalog. Favorites are stored
 locally in the current browser (up to 100); no account or server-side tracking
 is added. A favorite for an unavailable station does not create a station or
 start a stream; it can reappear when the same identity returns to the catalog.
-Search text and filter selection are not saved. If the browser denies storage
-or another tab changes the stored favorites, new changes remain in this tab and
-the interface shows a warning. Open **Manage favorites** to remove any saved identity, including a station
-that is no longer listed, with no change to playback. **Clear all favorites**
-requires confirmation. A local storage conflict never overwrites another tab's
-saved snapshot; the manager displays that the change is tab-only. An explicitly
-confirmed clear can also reset a known malformed saved list, provided it has not
-changed since loading. Clearing browser site data also removes saved favorites.
+Search text and filter selection are not saved.
+
+### Cross-tab favorites (next candidate)
+
+A clean tab re-reads the current, bounded saved favorites on same-origin
+storage events and on visible/page restoration. It never writes or starts
+playback just to synchronize. A malformed or unreadable snapshot retains
+the last known displayed list and shows a warning. A tab with unsaved
+local changes does not silently overwrite them with another tab's list.
+
+Open **Manage favorites** to remove a saved identity, including one that is
+no longer listed, without switching playback. **Clear all favorites**
+requires confirmation of the exact reviewed local revision and storage
+snapshot. Observed changes while the confirmation is open require reviewing
+again; when saved storage cannot be safely changed, the prompt explicitly
+describes a tab-only clear. An explicitly confirmed clear can reset a known,
+unchanged malformed saved snapshot. This is not an atomic cross-tab merge:
+storage can change between a final read and write, and unobserved ABA is not
+detectable. Clearing browser site data also removes saved favorites.
+
+Synthetic Node tests cover owned events, missed events, dirty state,
+read denial, malformed data, and reentrant/observed ABA confirmation
+changes. The added two-tab Chromium fixture uses genuine same-origin
+trusted storage events and real favorite clicks without media; native
+execution is still required for this candidate.
 
 The existing catalog status continues to distinguish demo, stale, loading and
 unavailable catalogs from an empty search result. Unchanged catalog polls avoid
@@ -133,3 +150,299 @@ validation; no permanent availability promise. Synthetic native fixture
 directories are not descriptor-verified production routes. Actual mixed-fleet
 routing and Chromium acceptance remain pending. No real broadcast or media
 request is required or authorized by these checks.
+
+### Listener typography and announcement preference (next candidate)
+
+The listener stylesheet no longer imports remote fonts. It uses installed
+font faces when present and a system sans-serif fallback otherwise. Fonts
+and line breaks may differ by device; this is a reduction in the listener's
+font-network dependency, not a claim that all site or stream requests are local.
+The announcement preference keeps its existing checkbox semantics and gains
+a full-width, wrapping label with a minimum 44 CSS-pixel height. No change
+to opt-in, playback, station selection, or saved preference behavior is made.
+The native fixture includes EN, RU and TG at 320/360 CSS pixels; this
+candidate still needs a real Chromium run and physical-device acceptance.
+
+### Discovery and selection-link controls (next candidate)
+
+The listener header reflows its brand, language selector and control-center
+link at narrow widths. Discovery search, favorites and station cards use
+more visible interactive boundaries, minimum 44 CSS-pixel targets for
+compact actions and a nonshrinking checkbox glyph. The existing read-only
+selection-only link uses matching button/input boundaries and visible focus.
+Hidden link controls remain hidden. No change to station selection, media,
+sharing/clipboard, permission or storage behavior.
+The native fixture covers seven discovery controls and two link controls
+across EN/RU/TG at 320/360 CSS pixels with element hit tests and computed
+boundaries. Native browser and physical-device tests remain pending; palette
+math and source tests are not WCAG conformance or rendered proof.
+
+### Dynamic listener status (prospective)
+The existing polite, atomic player status owns its text rather than being
+replaced by the generic static translation pass. Repeated identical states
+leave the text node untouched; a real locale or state change publishes only
+its final localized message. No selection reports the localized choice
+prompt. The unchanged shell-mismatch loading/reload fallback remains
+available before successful initialization. This changes generic feedback,
+not stream binding, playback, reconnect timers or announcement consent.
+A source regression observes exact writes with synthetic state; the native
+fixture prepares actual DOM MutationObserver checks across English, Russian
+and Tajik while audio remains detached. No new actual browser, media,
+assistive-technology or device result is claimed.
+
+### Exact selected-station continuity (prospective)
+
+Periodic catalog updates preserve a selected station only when its public
+company and globally unique station slug still match. A missing company,
+replacement company or duplicate slug ends the previous selection, cancels
+radio/announcement intent and requires deliberate selection again, even if
+the stream address is unchanged. An ambiguous first slug is not implicitly
+selected. Missing, invalid or conflicting company/slug identities are disabled
+for explicit selection as well; a click must still match the exact rendered
+public identity. A valid legacy demo company alias remains supported. Normal same-company catalog updates keep existing playback behavior;
+a changed source still requires an explicit Play. Keyboard focus only returns
+to the same public station identity, never a replacement with the same slug.
+This is public identifier continuity, not proof of a database record identity
+or a real receiver. The local tests use synthetic media state and prospective
+native tests use a disposable catalog with no media requests; physical and
+actual browser validation remain separate.
+
+### Exact public announcement company evidence (prospective)
+
+Both ordinary station selection and verified station links admit remote
+announcement rows only when an explicit canonical server `company_slug`
+matches the current selection and no conflicting camel-case alias is present.
+Foreign, missing or contradictory rows are excluded before rendering and
+automatic queue selection. A successful empty/foreign-only response never
+falls back to local demo data; stale manual controls are detached normally.
+Local demo fallback remains text-only, requires an exact unique local company
+slug and ID with consistent row/selection aliases, and cannot construct remote
+announcement audio URLs or auto-play. This is a defensive client scope check,
+not independently verified receiver or storage authorization. The actual
+remote endpoint remains unchanged. Synthetic tests do not make live media
+requests, and the prepared native DOM fixture is not an actual browser result.
+
+### Automatic announcement deadline at tentative playback (prospective)
+
+The public feed's explicit UTC expiry is checked at enqueue and again before
+each fresh automatic attachment, paused resume or retry. A declared malformed
+expiry fails closed; missing/null remains no declared expiry. Equality with
+the deadline is expired. The queued item retains its exact selection
+(company slug, optional company ID, station slug and language) from the
+accepted feed. Unknown or changed selection cannot authorize the old item.
+No arbitrary missing/limited-feed response is interpreted as withdrawal.
+
+An expired/retired queued item is removed without making it a played
+announcement; an already-confirmed actively playing item is not stopped just
+for crossing a clock boundary. Before a resumed/tentative attempt, or after
+an unresolved play promise settles, the same binding and deadline are checked
+again. Retirement revokes the exact active attempt before best-effort media
+cleanup and restores the previous radio volume; uncertain cleanup blocks
+further automatic mixing for that station session. These checks do not prove
+that a previously requested native play ceased audibly. Explicit opt-out,
+manual announcement controls and radio playback remain separate. No API,
+worker, permission or playback authorization change.
+
+The synthetic Node cases use an explicit clock and fake media state; the
+prepared native DOM fixture advances its synthetic clock to the declared
+deadline without making any actual media request. Native browser, physical
+device and live receiver behavior remain unverified.
+
+## Current listener control admission
+
+A station card, favorite star or saved-favorite removal is actionable only
+while the originating button is connected, enabled and contained in its
+current control list. If a capture-phase catalog/UI change replaces the
+button during event propagation, the old bubbling click is ignored even
+when the newer row has the same canonical identity. The next deliberate
+click on the attached current control works normally. Station/company
+matching, favorite storage format, search/filter behavior and media
+admission remain unchanged; no new permission, stream or automatic action.
+The native source fixture prepares capture-phase replacement with real DOM
+nodes and verifies unchanged selection/storage and no audio source before
+normal current-button actions. Native browser execution is a separate gate.
+
+### Manual announcement card continuity (prospective)
+
+A refresh now preserves a manual control and its card only when the same
+position still has the same exact unique announcement ID, selection/company/
+language scope, API/demo origin, declared deadline/publication evidence,
+rendered text and selected-language audio markup, coherent declared remote
+company-ID evidence (when supplied), and the original DOM node. This is exact
+source/render continuity, not proof of the audio bytes: the public feed does
+not expose an audio content revision. Missing database ID remains compatible
+with the slug-only API and is not proof of database identity. Explicit
+contradictory aliases or disagreement with a known selected ID are rejected.
+An update to another card or an unrelated tail append/removal no longer
+replaces that unchanged node or interrupts its keyboard focus. A changed,
+ambiguous, reordered or removed card is explicitly paused, cleared and loaded
+before replacement; duplicates do not expose ambiguous manual audio. A new
+station/company/language scope revokes old controls synchronously before a
+new feed, and delayed responses may not repaint a newer scope. Observed
+pagehide retires controls and pending feed authority; pageshow requests a new
+idle manual list only, without queueing automatic announcements. Ordinary
+background visibility is not prohibited. This does
+not claim that moving media nodes preserves native playback; reorder
+continuity is deliberately not attempted. Manual refresh filtering rejects
+expired or invalid declared UTC deadlines and not-yet-scheduled API rows.
+Expiry is evaluated on refresh, not a guarantee of immediate audio
+cessation between polls. A catalog refresh that changes the optional company-ID witness immediately
+refreshes the company feed. No new media requests, play attempts, audio policy,
+server/graph import allowlist or remote permission changes are introduced.
+Synthetic Node coverage models audio state and focus; the native DOM fixture
+is prepared without playing or requesting media. Actual browser testing,
+audio playback and physical device validation remain separate gates.
+
+### Managed stream availability while Play is requested (prospective)
+
+A live managed station that reports no live stream can retain the user's
+existing Play request while its transport is detached. In that state the
+player and chip no longer claim buffering. The localized status identifies
+the latest successful explicit false report and explains that an existing
+request may be retried when a live report returns; Pause remains enabled
+to cancel. A failed/stale/demo catalog or missing/unknown Boolean is
+displayed as unverified availability, not a new offline report. Device
+offline and terminal playback policy/format messages remain distinct;
+an actually confirmed media attempt still reports playing despite stale
+catalog status. Online restoration immediately reprojects the latest
+station knowledge even if no retry can currently be scheduled.
+
+This is an availability/status projection, not a new transport admission
+rule: existing source attachment, retry timers, explicit intent, autoplay,
+announcement queue/mix and station-selection behavior stay unchanged.
+Last known stream configuration may still be used by existing transport
+logic, but its stale status is not advertised as fresh live evidence.
+A reported no-live status is not proof of a remote receiver or broadcast.
+Node tests exercise synthetic status transitions and no new media attempts;
+the native DOM fixture uses the existing synthetic media adapter with all
+media URLs blocked. Actual browser execution, media transport and physical
+device verification remain separate gates.
+
+### Idempotent already-selected ordinary station action (prospective)
+
+A connected, enabled station button must still match the unique current
+catalog row and its exact company/station selection witness. Deliberately
+pressing the already-selected ordinary station now leaves that exact
+current row unchanged. It is not a station switch: the selected card and
+keyboard focus, pending Play or reconnect timer, confirmed radio state,
+manual announcement controls and active announcement queue/mix are not
+reset. The Play/Pause control remains the explicit way to interrupt
+playback. No new automatic playback, network request, favorite mutation,
+station link or permission action is introduced. A different station still
+follows the existing deliberate selection reset, and selecting a linked
+station explicitly still exits link authority as before. Matching only
+a slug/company is not sufficient to establish current row identity.
+
+The Node regression runs the actual attached-card click handler with a
+pending synthetic Play promise, confirmed simulated radio/announcement,
+and the exact reconnect timer. A different station still resets, and the
+existing detached-card/linked scope/focus behavior remains covered.
+The prepared native DOM fixture reuses synthetic media adapters and
+blocked media URLs to exercise actual card focus and the pending promise;
+no native browser, audio, operating-system controls, physical device or
+real broadcast result is asserted.
+
+### Retry backoff after confirmed recovery (prospective)
+
+A recovered radio attempt resets the retry counter only when the same current
+Play intent has both fulfilled play and sufficient observed media readiness.
+Either the playing event or promise fulfilment may arrive first. Failed,
+superseded or still-unconfirmed attempts retain the existing exponential
+retry progression. A later interruption after confirmed recovery uses the
+initial jittered window; no additional play or retry is initiated by
+confirmation. The source regression uses fake media events and promises;
+the prepared disposable DOM fixture also intercepts retry timers and blocks
+media URLs. Neither establishes native playback, receiver or network timing.
+
+### Repeated online observation during ordinary playback (prospective)
+
+An online event still refreshes the catalog and announcements and restores
+the existing offline-detached explicit Play intent. It does not schedule a
+new reconnect when the exact current radio attempt is already confirmed,
+and it does not reset the backoff counter of an already scheduled retry.
+The current attempt/intent/readiness evidence is required, not an isolated
+playing flag. Explicit Pause still cancels the pending retry. Linked
+selection re-verification and its existing behavior remain unchanged.
+Synthetic media/timer tests cover healthy playback, scheduled retry,
+observed offline-to-online resume and cancellation. The prepared disposable
+DOM fixture uses synthetic online events and blocks media URLs; no real
+browser/media/network timing was measured.
+
+### Online observation during an unresolved exact Play (prospective)
+
+The ordinary online handler also avoids scheduling a replacement reconnect
+while the exact current initial or retry Play attempt is unresolved. An
+attempt-local pending identity is set before the existing setup/play effects,
+and retired only by that attempt's own finally. The established explicit
+offline, Pause, station change, error and attempt invalidation still rotate
+the playback identity, so an obsolete promise cannot block real offline-to-
+online recovery or clear a newer pending identity after settlement. This
+does not confer readiness or alter existing media admission, announcement
+queue, linked selection, explicit Pause or retry backoff policies.
+Synthetic tests cover duplicate online in initial/retry pending, actual
+observed offline/online replacement, obsolete resolution, rejected pending attempts and explicit Pause.
+The prepared DOM fixture uses fake media promises and intercepted timers
+only; no browser execution, real stream or media timing is claimed. A fulfilled but not yet ready/playing
+attempt is not an unresolved promise; that distinct interval retains
+previous behavior and is not claimed protected by this follow-on.
+
+### Focus continuity when a verified link is retired (prospective)
+
+When an actually focused visible readonly station link is invalidated or
+rotated, or a focused enabled Show control becomes disabled, the link
+still clears/hides exactly as before. While the same visible page,
+selection and verification epoch remain current, and focus has not moved
+to another control, keyboard focus returns to enabled Show for a new
+verified available capability or to station search when no capability
+remains. A fresh link is never automatically shown. Hidden/pagehide or
+changed selection/epoch and already acquired unrelated focus never grant
+focus restoration; returning online/visible does not restore retired
+focus automatically. No copy/share/play API or playback change.
+Fake DOM retirement tests model focus falling back to body; the prepared
+disposable native fixture uses synthetic catalog responses and real DOM
+selectors only. It was not executed, and no universal browser/accessibility
+or real media behavior is claimed.
+
+### Coherent favorite catalog identity (candidate)
+
+A saved favorite is a canonical, coherent company/station pair. A current
+catalog row with contradictory public company aliases or an exact duplicate
+pair cannot label, filter, or toggle that stored key. The manager shows the
+unavailable saved identity itself until a unique coherent row returns; explicit
+manager removal and clear still work. The saved list is never migrated or
+automatically deleted. Distinct coherent companies sharing a slug retain
+separate favorite identities, even when slug-addressed playback is ambiguous.
+These changes are local favorite presentation/admission only. Synthetic catalog
+and storage tests exercise exact previous wrong-key mutation, duplicate labels,
+restoration, and valid choices; the prepared native browser fixture is syntax
+checked only, with no actual browser or media execution.
+
+### Localized Media Session metadata (candidate)
+
+While an exact automatic announcement is active, the static Media Session
+album suffix follows the listener's English, Russian or Tajik interface
+language, independently of the existing announcement title fallback. Ordinary
+station metadata retains the WAYLINE RADIO brand; retired or stale
+announcement identity does not retain the suffix. No media action handler,
+playback, source, fetching or admission changes. Synthetic metadata tests
+exercise language changes and retirement; the prepared source-only native
+fixture uses an inert page-local metadata sink and fake media transport,
+not an actual platform Media Session, lock screen or audio device.
+
+### Selection-scoped Media Session actions (candidate)
+
+Play and Pause handlers are installed for the current selected station/source
+lifetime and retired before replacement, clear, or pagehide. Returning to the
+page installs fresh handlers for a retained station without invoking Play.
+Ordinary hidden-tab listening and metadata-only refresh preserve the current
+handler; deliberate replacement (including the same URL after an intervening
+selection) does not. Callback retirement does not depend on successful
+platform unregistration. Current actions still call the existing transport
+controls; no source is attached by handler installation and no new playback,
+permission, audio or network authority is introduced.
+
+Synthetic tests retain old JavaScript callback functions across these
+transitions; a prepared native fixture uses an inert page-local registry
+and synthetic media. Neither identifies the original station of an OS event
+that the platform dispatches to a newly registered callback, nor verifies
+actual lock-screen, media-key or mobile behavior.

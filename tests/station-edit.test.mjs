@@ -18,7 +18,7 @@ test('station updates compare the submitted version and reject racing writes', (
 });
 
 test('station editor sends the version it originally loaded', () => {
-  assert.ok(dashboard.includes("row_version:station.row_version"));
+  assert.ok(dashboard.includes("row_version:reviewed.row_version"));
 });
 
 test('station API documents the stale-edit conflict contract', () => {

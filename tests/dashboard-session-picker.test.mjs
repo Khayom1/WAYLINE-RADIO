@@ -10,12 +10,12 @@ function fixture({connected=true,actual=true}={}){
  const remoteState=()=>({...local(),companies:[{id:'a',name:'Private A'}],members:[{id:'secret member'}],invitations:[{id:'secret invite'}],auditLogs:[{id:'secret audit'}],auditOffset:1,auditHasMore:true});
  const queue=(path,opts)=>new Promise((resolve,reject)=>requests.push({path,opts,resolve,reject}));
  const ctx={remote:connected?old:null,state:connected?remoteState():local(),loadedRemoteCompanyId:connected?'a':'',remoteRefreshSequence:0,analyticsDays:7,SESSION:'synthetic-session',
-  selectedCompany:()=>company,fetch:queue,apiBase:()=>'',AbortSignal,$,setOptions(){},updateModeLabels(){},render(){renders++},loadLocal:local,
+  selectedCompany:()=>company,fetch:queue,apiBase:()=>'',AbortSignal,$,setOptions(){},updateModeLabels(){},renderStations(){},renderOverview(){},renderCompanies(){},renderSources(){},renderActivity(){},renderTeam(){},render(){renders++},loadLocal:local,
   storageSet:(...args)=>writes.push(args),storageRemove:()=>{clears++},tr:x=>x,toast:x=>toasts.push(x),prompt:()=> 'Synthetic company',save(){},Date};
  const decl=source.split('\n').filter(l=>l.startsWith('function currentRole()')||l.startsWith('function canManageMembers()')||l.startsWith('function validRemoteSession(')).join('\n');
  const helpers=fn('let adminScopeEpoch=','const companyName=');
- vm.createContext(ctx);vm.runInContext(decl+'\n'+helpers+'\n'+(actual?fn('async function api(path','function setOptions('):fn('async function connect(email,password)','function setOptions('))+'\n'+fn('async function addCompany()','async function addTrack()')+'\n'+source.split('\n').filter(x=>x.includes("apiLoginCancel').addEventListener")||x.includes("apiLoginDialog').addEventListener('click'")||x.includes("apiLoginDialog').addEventListener('cancel'")).join('\n')+'\n'+(source.includes('function uploadScopeCurrent(')?fn('function uploadScopeCurrent(','function openLoginDialog()'):source.split('\n').filter(x=>x.includes("trackAudioFile').addEventListener('change'")).join('\n')),ctx);
- const response=(payload,status=200)=>({ok:status>=200&&status<300,status,json:async()=>payload});
+ vm.createContext(ctx);vm.runInContext(decl+'\n'+helpers+'\n'+(actual?fn('async function api(path','function setOptions('):fn('async function connect(email,password)','function setOptions('))+'\n'+fn('async function addCompany()','let activeTrackCreate=')+'\n'+source.split('\n').filter(x=>x.includes("apiLoginCancel').addEventListener")||x.includes("apiLoginDialog').addEventListener('click'")||x.includes("apiLoginDialog').addEventListener('cancel'")).join('\n')+'\n'+(source.includes('function uploadScopeCurrent(')?fn('function uploadScopeCurrent(','function openLoginDialog()'):source.split('\n').filter(x=>x.includes("trackAudioFile').addEventListener('change'")).join('\n')),ctx);
+ const response=(payload,status=200)=>({ok:status>=200&&status<300,status,redirected:false,json:async()=>payload});
  const resolve=(i,p,status)=>requests[i].resolve(response(p,status));
  const replace=()=>{ctx.remote={token:'synthetic-B',companies:[{id:'a',name:'Viewer B',role:'viewer'}],user:{role:'user'}};ctx.state=local();ctx.loadedRemoteCompanyId='a'};
  const switchTo=v=>{company=v;ctx.invalidateAdminScope();ctx.remoteRefreshSequence++};
@@ -36,7 +36,7 @@ test('add company late GET company metadata cannot overwrite replacement viewer 
 });
 test('current ordinary platform create performs one POST one list GET and refresh; viewer denied before prompt/API',async()=>{
  const f=fixture(),p=f.ctx.addCompany();f.resolve(0,{ok:true});await flush();f.resolve(1,{companies:[{id:'a',name:'Private A',role:'company_admin'},{id:'new',name:'New company',role:'company_admin'}]});await flush();
- assert.equal(f.requests.length,11);for(let i=2;i<f.requests.length;i++)f.resolve(i,{});await p;assert.equal(f.ctx.remote.companies.length,2);assert.ok(f.toasts.includes('Company created'));
+ assert.equal(f.requests.length,11);for(let i=2;i<f.requests.length;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});await p;assert.equal(f.ctx.remote.companies.length,2);assert.ok(f.toasts.includes('Company created'));
  const g=fixture();g.replace();await g.ctx.addCompany();assert.equal(g.requests.length,0);
 });
 test('explicit Cancel button, backdrop, and native Escape each invalidate in-flight login response',async()=>{
@@ -53,7 +53,7 @@ test('cancel after login response but before refresh revokes tentative connectio
  const f=fixture({connected:false}),p=f.ctx.connect('test@example.invalid','synthetic');f.resolve(0,{token:'synthetic-login',user:{role:'user'},companies:[{id:'a',role:'company_admin',name:'Private'}]});await flush();
  assert.equal(f.requests.length,10);assert.ok(f.ctx.remote);f.$('apiLoginCancel').handlers.click();
  for(let i=1;i<f.requests.length;i++)f.resolve(i,{members:[{id:'old'}],events:[{id:'old-event'}]});await p;
- assert.equal(f.ctx.remote,null);assert.equal(f.clears(),1);assert.equal(f.ctx.state.members.length,0);assert.equal(f.ctx.state.auditLogs.length,0);assert.equal(f.toasts.includes('Connected to WAYLINE API'),false);
+ assert.equal(f.ctx.remote,null);assert.equal(f.clears(),1);assert.equal(f.ctx.state.members.length,0);assert.equal(f.ctx.state.auditLogs.length,0);assert.equal(f.toasts.includes('loginConnected'),false);
 });
 test('exact current 403 refresh invalidates role, clears private rows, no automatic retry',async()=>{
  const f=fixture(),p=f.ctx.refreshRemote();assert.equal(f.requests.length,9);
@@ -67,8 +67,8 @@ test('late 403 of replaced session cannot disconnect new account or erase new st
 });
 test('ordinary successful login closes dialog without invalidating its validated session',async()=>{
  const f=fixture({connected:false}),p=f.ctx.connect('test@example.invalid','synthetic');f.resolve(0,{token:'synthetic-login',user:{role:'user'},companies:[{id:'a',role:'company_admin',name:'Private'}]});await flush();
- for(let i=1;i<f.requests.length;i++)f.resolve(i,{});await p;
- assert.equal(f.ctx.remote.token,'synthetic-login');assert.equal(f.clears(),0);assert.equal(f.$('apiLoginDialog').closed,true);assert.ok(f.toasts.includes('Connected to WAYLINE API'));
+ for(let i=1;i<f.requests.length;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});await p;
+ assert.equal(f.ctx.remote.token,'synthetic-login');assert.equal(f.clears(),0);assert.equal(f.$('apiLoginDialog').closed,true);assert.ok(f.toasts.includes('loginConnected'));
 });
 
 const loginData=token=>({token,user:{role:'user'},companies:[{id:'a',role:'company_admin',name:'Synthetic'}]});
@@ -87,14 +87,14 @@ test('superseding A with B successful persists only B, stale A response never re
  f.resolve(0,loginData('synthetic-A'));await flush();
  const b=f.ctx.connect('b@example.invalid','synthetic-B');f.resolve(10,loginData('synthetic-B'));await flush();
  assert.equal(f.requests.length,20); assert.equal(f.writes.length,0);
- for(let i=11;i<20;i++)f.resolve(i,{});await b;
+ for(let i=11;i<20;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});await b;
  for(let i=1;i<10;i++)f.resolve(i,{members:[{id:'old'}]});await a;
  assert.equal(f.ctx.remote.token,'synthetic-B');assert.equal(f.writes.length,1);assert.equal(JSON.parse(f.writes[0][2]).token,'synthetic-B');
 });
 test('changed company during tentative refresh discards unvalidated token',async()=>{
  const f=fixture({connected:false}),a=f.ctx.connect('a@example.invalid','synthetic-A');
  f.resolve(0,loginData('synthetic-A'));await flush();f.switchTo('b');
- for(let i=1;i<10;i++)f.resolve(i,{});await a;
+ for(let i=1;i<10;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});await a;
  assert.equal(f.ctx.remote,null);assert.equal(f.writes.length,0);
 });
 function pick(f){
@@ -125,14 +125,14 @@ test('current 403 audio response clears protected session, no refresh or retry',
 test('late success or 403 upload from old connection cannot refresh/toast/disconnect replacement',async()=>{
  for(const status of [200,403]){
   const f=fixture(),picker=pick(f),p=change(picker);assert.equal(f.requests.length,1);f.replace();f.resolve(0,{},status);await flush();
-  for(let i=1;i<f.requests.length;i++)f.resolve(i,{});
+  for(let i=1;i<f.requests.length;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});
   await p;assert.equal(f.requests.length,1);assert.equal(f.ctx.remote.token,'synthetic-B');assert.deepEqual(f.toasts,[]);assert.equal(f.clears(),0);
  }
 });
 test('ordinary scoped upload refreshes current state once; cancel clears selection; viewer cannot open picker',async()=>{
  const f=fixture(),picker=pick(f),p=change(picker);assert.equal(f.requests.length,1);assert.equal(picker.value,'');
  f.resolve(0,{});await flush();assert.equal(f.requests.length,10);
- for(let i=1;i<10;i++)f.resolve(i,i===2?{tracks:[{id:'track-a'}]}:{});
+ for(let i=1;i<10;i++)f.resolve(i,i===2?{tracks:[{id:'track-a'}]}:f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});
  await p;assert.ok(f.toasts.some(x=>x.startsWith('Audio uploaded')));
  const g=fixture(),q=pick(g);q.handlers.cancel({target:q});await change(q);assert.equal(g.requests.length,0);
  const h=fixture();h.ctx.remote.user.role='user';h.ctx.remote.companies[0].role='viewer';const r=pick(h);assert.equal(r.clicked,undefined);if(r.handlers.change)await change(r);assert.equal(h.requests.length,0);

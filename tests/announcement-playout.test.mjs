@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { announcementRetryDelayMs, selectAnnouncementCandidates } from '../apps/web/js/announcement-playout.js';
+import { announcementExpiryAllows, announcementRetryDelayMs, selectAnnouncementCandidates } from '../apps/web/js/announcement-playout.js';
 
 const start = Date.parse('2026-12-02T06:00:00Z');
 const now = Date.parse('2026-12-02T06:10:00Z');
@@ -112,4 +112,12 @@ test('a repeated ID cannot fill the bounded queue or replace its highest-ranked 
   ], {language:'en',sessionStartedAt:start,now,limit:2,seenIds});
   assert.deepEqual(result.map(value=>[value.id,value.priority??0]),[['same',5],['next',0]]);
   assert.deepEqual([...seenIds],['seen']);
+});
+
+test('explicit expiry is half-open; malformed or normalized timestamps fail closed',()=>{
+ for(const v of ['',0,false,{},'2026-02-31T00:00:00Z','2026-12-02','2026-12-02T06:11:00+00:00'])assert.equal(announcementExpiryAllows({expires_at:v},now),false);
+ assert.equal(announcementExpiryAllows({expires_at:null},now),true);
+ assert.equal(announcementExpiryAllows({},now),true);
+ assert.equal(announcementExpiryAllows({expires_at:new Date(now).toISOString()},now),false);
+ assert.equal(announcementExpiryAllows({expires_at:new Date(now+1).toISOString()},now),true);
 });

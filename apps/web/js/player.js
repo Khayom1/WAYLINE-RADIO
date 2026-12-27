@@ -52,9 +52,30 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.ru,{"stationSearch": "Поиск станций", "favoritesOnly": "Только избранные", "favoriteStation": "Избранная станция", "noMatches": "Станции по вашему запросу не найдены.", "noFavorites": "Нет подходящих избранных станций. Измените фильтр или добавьте станцию.", "favoriteSession": "Не удалось сохранить избранное. Изменения действуют только в этой вкладке.", "favoriteLimit": "Можно сохранить до 100 избранных станций."});
   Object.assign(i18n.tg,{"manageFavorites": "Идоракунии дӯстдоштаҳо", "favoriteManagerHint": "Радиоҳои захирашударо ҳатто агар дар рӯйхат набошанд, ҳазф кунед.", "favoriteNotListed": "Дар рӯйхати ҷорӣ нест", "removeFavorite": "Ҳазф аз дӯстдоштаҳо", "clearFavorites": "Пок кардани дӯстдоштаҳо", "confirmClearFavorites": "Ҳамаи дӯстдоштаҳои ин браузер пок карда шаванд? Пахш тағйир намеёбад.", "noSavedFavorites": "Радиои дӯстдоштаи захирашуда нест.", "savedFavorites": "Радиоҳои дӯстдошта", "invalidFavorites": "Дӯстдоштаҳо хонда нашуданд. Метавонед рӯйхати вайроншударо ошкоро пок кунед."});
   Object.assign(i18n.tg,{"stationSearch": "Ҷустуҷӯи радиостансияҳо", "favoritesOnly": "Танҳо дӯстдоштаҳо", "favoriteStation": "Радиои дӯстдошта", "noMatches": "Радиостансияҳои мувофиқ ёфт нашуданд.", "noFavorites": "Радиои дӯстдоштаи мувофиқ нест. Филтрро иваз кунед ё радио илова кунед.", "favoriteSession": "Дӯстдоштаҳо захира нашуданд. Тағйирот танҳо дар ҳамин ҷадвал амал мекунад.", "favoriteLimit": "То 100 радиои дӯстдоштаро захира кардан мумкин аст."});
+  Object.assign(i18n.en,{
+    streamAvailabilityUnknown:'LIVE AVAILABILITY UNKNOWN',
+    streamNotReportedLive:'NO LIVE STREAM REPORTED',
+    streamWaitingForLive:'The station reports no live stream. We’ll try again when it reports live. Press Pause to cancel.',
+    streamWaitingForAvailability:'Live availability is unknown. We’ll try again when the station reports live. Press Pause to cancel.'
+  });
+  Object.assign(i18n.ru,{
+    streamAvailabilityUnknown:'ДОСТУПНОСТЬ ЭФИРА НЕИЗВЕСТНА',
+    streamNotReportedLive:'СООБЩАЕТСЯ: ЭФИРА НЕТ',
+    streamWaitingForLive:'Станция сообщает, что эфира нет. Повторим попытку, когда эфир появится. Нажмите «Пауза» для отмены.',
+    streamWaitingForAvailability:'Доступность эфира неизвестна. Повторим попытку, когда станция сообщит о начале эфира. Нажмите «Пауза» для отмены.'
+  });
+  Object.assign(i18n.tg,{
+    streamAvailabilityUnknown:'ДАСТРАСИИ ПАХШ НОМАЪЛУМ АСТ',
+    streamNotReportedLive:'ГУЗОРИШ: ПАХШ НЕСТ',
+    streamWaitingForLive:'Радио ҳоло хабар медиҳад, ки пахши зинда нест. Ҳангоми дастрас шудан боз кӯшиш мекунем. Барои бекор кардан «Таваққуф»-ро пахш кунед.',
+    streamWaitingForAvailability:'Дастрасии пахши зинда номаълум аст. Ҳангоми дастрас шудан боз кӯшиш мекунем. Барои бекор кардан «Таваққуф»-ро пахш кунед.'
+  });
+  Object.assign(i18n.en,{announcementAlbum:'Announcement'});
+  Object.assign(i18n.ru,{announcementAlbum:'Объявление'});
+  Object.assign(i18n.tg,{announcementAlbum:'Эълон'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
-  let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null;
+  let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
   Object.assign(i18n.en,{streamBuffering:'BUFFERING RADIO'});
   Object.assign(i18n.ru,{streamBuffering:'ЗАГРУЗКА ПОТОКА'});
   Object.assign(i18n.tg,{streamBuffering:'ПАХШ БОР МЕШАВАД'});
@@ -116,22 +137,53 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const panel=$('stationLinkPanel'),btn=$('showStationLink'),field=$('stationLinkValue'),status=$('stationLinkStatus'),label=$('stationLinkLabel');
     if(!panel||!btn||!field||!status||!label)return;
     const available=currentStationLink();
+    const active=document.activeElement,focusScope=selected,focusEpoch=shareCatalogEpoch;
+    const focusedField=active===field&&!field.hidden,focusedShow=active===btn&&!btn.disabled;
     if(shownStationLink!==available)shownStationLink=null;
     panel.hidden=false;btn.disabled=!available;
     const visible=shownStationLink!==null;field.hidden=label.hidden=!visible;
     if(field.value!==(shownStationLink||''))field.value=shownStationLink||'';
     const message=visible?tx('stationLinkReady'):available?'':tx('stationLinkHint');
     if(status.textContent!==message)status.textContent=message;
+    // Retiring a focused link/control must not strand a visible keyboard
+    // listener at the document body. Never reveal a new value or steal focus.
+    const retired=focusedField&&!visible||focusedShow&&btn.disabled;
+    if(retired&&shareLinkForeground()&&selected===focusScope&&shareCatalogEpoch===focusEpoch&&
+       currentStationLink()===available&&(document.activeElement===active||document.activeElement===document.body)){
+      const target=available?btn:$('stationSearch');
+      if(target?.isConnected&&!target.hidden&&!target.disabled)target.focus?.({preventScroll:true});
+    }
   }
   let stationHint=stationLinkHint(typeof window==='undefined'?'':window.location?.hash||'');
   let hintStatus=stationHint?(stationHint.invalid?'hintInvalid':'hintLoading'):null,stationCatalogEpoch=0;
   function validLinkedCatalog(rows){
     return Array.isArray(rows)&&rows.every(s=>s&&typeof s==='object'&&typeof s.slug==='string'&&typeof s.company_slug==='string'&&typeof s.name==='string');
   }
+  // Stream routes are slug-addressed. A selected station may survive a poll
+  // only if the slug remains globally unique and the public company is exact.
+  function selectionIdentity(station){
+    if(!station||typeof station.slug!=='string')return null;
+    const snake=station.company_slug,camel=station.companySlug;
+    if(snake!=null&&camel!=null&&snake!==camel)return null;
+    const company=snake??camel;
+    if(typeof company!=='string')return null;
+    const parsed=stationLinkHint('#station='+company+'/'+station.slug);
+    return parsed&&!parsed.invalid&&parsed.company===company&&parsed.slug===station.slug?JSON.stringify([company,station.slug]):null;
+  }
+  function uniqueCatalogStation(slug){
+    if(typeof slug!=='string'||!slug)return null;
+    const matches=stations.filter(s=>s?.slug===slug);
+    return matches.length===1&&selectionIdentity(matches[0])!==null?matches[0]:null;
+  }
+  function selectedCatalogStation(){
+    if(!selected)return null;
+    const previous=selectionIdentity(selected),current=uniqueCatalogStation(selected.slug);
+    return previous!==null&&current&&selectionIdentity(current)===previous?current:null;
+  }
   function linkedStation(){
     if(!stationHint||stationHint.invalid)return null;
-    const matches=stations.filter(s=>s?.slug===stationHint.slug);
-    return matches.length===1&&matches[0].company_slug===stationHint.company?matches[0]:null;
+    const current=uniqueCatalogStation(stationHint.slug);
+    return current?.company_slug===stationHint.company?current:null;
   }
   function resolveStationHint(){
     if(!stationHint)return false;
@@ -147,30 +199,70 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     clearStation();return true;
   }
   function linkNetworkOffline(){return typeof navigator!=='undefined'&&navigator.onLine===false;}
+  Object.assign(i18n.en,{favoriteClearChanged:'The favorites list changed. Review it before clearing again.',confirmClearFavoritesTab:'Clear the favorites in this tab only? Saved browser data and playback will not change.'});
+  Object.assign(i18n.ru,{favoriteClearChanged:'Список избранного изменился. Проверьте его перед повторной очисткой.',confirmClearFavoritesTab:'Очистить избранное только в этой вкладке? Сохранённые данные браузера и воспроизведение не изменятся.'});
+  Object.assign(i18n.tg,{favoriteClearChanged:'Рӯйхати дӯстдоштаҳо тағйир ёфт. Пеш аз пок кардани дубора онро санҷед.',confirmClearFavoritesTab:'Дӯстдоштаҳо танҳо дар ҳамин ҷадвал пок карда шаванд? Маълумоти захирашудаи браузер ва пахш тағйир намеёбанд.'});
   const favoriteKey='wayline-station-favorites-v1';
   let favorites=new Set(),favoriteRaw=null,favoriteRawKnown=false,favoriteInvalid=false,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null,lastFavoriteMarkup=null;
-  function stationIdentity(s){
-    const company=s.company_slug||s.companySlug,slug=s.slug;
-    return typeof company==='string'&&company.length>0&&company.length<=100&&typeof slug==='string'&&slug.length>0&&slug.length<=100?JSON.stringify([company,slug]):null;
+  let favoriteRevision=0,favoriteClearPending=false,favoriteDirty=false;
+  // A local favorite is a coherent company/station pair, independent of
+  // global slug-addressed playback. Duplicate exact pairs are ambiguous.
+  function favoriteCatalogIndex(){
+    const index=new Map();
+    for(const station of stations){
+      const identity=selectionIdentity(station);
+      if(identity!==null)index.set(identity,index.has(identity)?null:station);
+    }
+    return index;
+  }
+  function decodeFavorites(raw){
+    if(raw!==null&&(typeof raw!=='string'||raw.length>120000))throw Error('Invalid saved favorites');
+    const values=JSON.parse(raw??'[]');
+    if(!Array.isArray(values)||values.length>100||!values.every(value=>{
+      if(typeof value!=='string'||value.length>500)return false;
+      try{const parts=JSON.parse(value);return Array.isArray(parts)&&parts.length===2&&parts.every(part=>typeof part==='string'&&part.length>0&&part.length<=100)&&JSON.stringify(parts)===value;}catch{return false;}
+    }))throw Error('Invalid saved favorites');
+    return new Set(values);
   }
   function loadFavorites(){
+    const snapshot=favoriteStorageSnapshot();
+    favoriteRaw=snapshot.raw;favoriteRawKnown=snapshot.known;
     try{
-      favoriteRaw=localStorage.getItem(favoriteKey);favoriteRawKnown=true;
-      const values=JSON.parse(favoriteRaw??'[]');
-      if(!Array.isArray(values)||values.length>100||!values.every(value=>{
-        if(typeof value!=='string'||value.length>500)return false;
-        try{const parts=JSON.parse(value);return Array.isArray(parts)&&parts.length===2&&parts.every(part=>typeof part==='string'&&part.length>0&&part.length<=100)&&JSON.stringify(parts)===value;}catch{return false;}
-      }))throw Error('Invalid saved favorites');
-      favorites=new Set(values);
+      if(!snapshot.known)throw Error('Favorite storage unavailable');
+      favorites=decodeFavorites(snapshot.raw);
     }catch{favoriteWritable=false;favoriteInvalid=favoriteRawKnown;favoriteWarning='favoriteSession';}
   }
+  function syncFavorites(observedEvent=false){
+    const snapshot=favoriteStorageSnapshot();
+    const changed=snapshot.known!==favoriteRawKnown||snapshot.raw!==favoriteRaw;
+    // Every owned event fences an open confirmation, including observed ABA.
+    if(observedEvent||changed)favoriteRevision++;
+    if(favoriteDirty){
+      if(changed){favoriteWritable=false;favoriteInvalid=false;favoriteWarning='favoriteSession';}
+      renderCards();return;
+    }
+    try{
+      if(!snapshot.known)throw Error('Favorite storage unavailable');
+      const next=decodeFavorites(snapshot.raw);
+      favorites=next;favoriteRaw=snapshot.raw;favoriteRawKnown=true;
+      favoriteInvalid=false;favoriteWritable=true;
+      if(changed||favoriteWarning==='favoriteSession')favoriteWarning=null;
+    }catch{
+      favoriteWritable=false;favoriteWarning='favoriteSession';
+      // Known malformed storage may be explicitly cleared only after review.
+      // A failed read must not be mistaken for an empty or corrupt list.
+      favoriteRaw=snapshot.raw;favoriteRawKnown=snapshot.known;favoriteInvalid=snapshot.known;
+    }
+    renderCards();
+  }
   function toggleFavorite(identity){
-    if(!identity||!stations.some(s=>stationIdentity(s)===identity))return;
+    if(!identity||!favoriteCatalogIndex().get(identity))return;
     if(favorites.has(identity))favorites.delete(identity);
     else{
       if(favorites.size>=100){favoriteWarning='favoriteLimit';renderCards();return;}
       favorites.add(identity);
     }
+    favoriteRevision++;
     persistFavorites();
     renderCards();
   }
@@ -184,28 +276,43 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       if(!favoriteWritable&&!resetKnownInvalid)throw Error('Favorite storage is not writable');
       const raw=JSON.stringify([...favorites]);
       localStorage.setItem(favoriteKey,raw);favoriteRaw=raw;favoriteRawKnown=true;
-      favoriteWritable=true;favoriteInvalid=false;
-    }catch{favoriteWarning='favoriteSession';}
+      favoriteWritable=true;favoriteInvalid=false;favoriteDirty=false;
+    }catch{favoriteDirty=true;favoriteWritable=false;favoriteWarning='favoriteSession';}
   }
   function removeSavedFavorite(identity){
     if(!favorites.has(identity))return;
     favorites.delete(identity);
+    favoriteRevision++;
     persistFavorites();
     renderCards();
   }
+  function favoriteStorageSnapshot(){
+    try{return {known:true,raw:localStorage.getItem(favoriteKey)};}catch{return {known:false,raw:null};}
+  }
   function clearSavedFavorites(){
-    if(!favorites.size&&!favoriteInvalid)return;
-    if(!window.confirm(tx('confirmClearFavorites')))return;
+    if(favoriteClearPending||(!favorites.size&&!favoriteInvalid))return;
+    favoriteClearPending=true;
+    const revision=favoriteRevision,before=favoriteStorageSnapshot();
+    const canPersist=before.known&&favoriteRawKnown&&before.raw===favoriteRaw&&(favoriteWritable||favoriteInvalid);
+    let confirmed=false;
+    try{confirmed=window.confirm(tx(canPersist?'confirmClearFavorites':'confirmClearFavoritesTab'))===true;}catch{}finally{favoriteClearPending=false;}
+    if(!confirmed)return;
+    const after=favoriteStorageSnapshot();
+    if(revision!==favoriteRevision||before.known!==after.known||before.raw!==after.raw){
+      favoriteWarning='favoriteClearChanged';renderCards();return;
+    }
+    favoriteRevision++;
     favorites.clear();
-    persistFavorites(true);
+    if(canPersist)persistFavorites(true);
+    else{favoriteDirty=true;favoriteWritable=false;favoriteInvalid=false;favoriteWarning='favoriteSession';}
     renderCards();
     if(document.activeElement===$('clearFavorites')&&$('clearFavorites')?.disabled)$('favoriteManagerSummary')?.focus?.();
   }
-  function renderFavoritesManager(){
+  function renderFavoritesManager(favoriteCatalog){
     const box=$('favoriteManagerList'),count=$('favoriteManagerStatus'),clear=$('clearFavorites');
     if(!box||!count||!clear)return;
     const rows=[...favorites].map(identity=>{
-      const station=stations.find(s=>stationIdentity(s)===identity);
+      const station=favoriteCatalog.get(identity);
       const parts=JSON.parse(identity);
       const label=station?(station.name||station.slug):parts.join(' / ');
       const secondary=station?(station.companyName||station.company_name||parts[0]):tx('favoriteNotListed');
@@ -226,42 +333,46 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     clear.disabled=!favorites.size&&!favoriteInvalid;
   }
   const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase().trim();
-  function visibleStations(){
+  function visibleStations(favoriteCatalog){
     const query=normalizeSearch($('stationSearch')?.value),tokens=query?query.split(/\s+/):[];
     const only=$('favoritesOnly')?.checked===true;
+    const index=only?(favoriteCatalog||favoriteCatalogIndex()):null;
     return stations.filter(s=>{
-      if(only&&!favorites.has(stationIdentity(s)))return false;
+      const identity=only?selectionIdentity(s):null;
+      if(only&&(!favorites.has(identity)||index.get(identity)!==s))return false;
       const haystack=normalizeSearch([s.name,s.companyName,s.company_name,s.description,s.slug,s.company_slug].filter(Boolean).join(' '));
       return tokens.every(token=>haystack.includes(token));
     });
   }
   function renderCards(){
-    const box=$('stationCards'),visible=visibleStations();
+    const favoriteCatalog=favoriteCatalogIndex(),box=$('stationCards'),visible=visibleStations(favoriteCatalog),slugCounts=new Map();
+    for(const station of stations)slugCounts.set(station.slug,(slugCounts.get(station.slug)||0)+1);
     const markup=visible.map(s=>{
-      const key=stationIdentity(s),favorite=key!==null&&favorites.has(key);
-      const card='<button type="button" class="station-card '+(selected?.slug===s.slug?'selected':'')+'" aria-pressed="'+String(selected?.slug===s.slug)+'" data-slug="'+escape(s.slug)+'"><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>';
+      const scope=selectionIdentity(s),key=scope!==null&&favoriteCatalog.get(scope)===s?scope:null;
+      const favorite=key!==null&&favorites.has(key),active=selected===s,selectable=scope!==null&&slugCounts.get(s.slug)===1;
+      const card='<button type="button" class="station-card '+(active?'selected':'')+'" aria-pressed="'+String(active)+'" data-slug="'+escape(s.slug)+'" data-selection="'+escape(scope??'')+'"'+(selectable?'':' disabled')+'><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>';
       const star=key===null?'':'<button type="button" class="station-favorite" data-favorite="'+escape(key)+'" aria-pressed="'+String(favorite)+'" aria-label="'+escape(tx('favoriteStation')+': '+(s.name||s.slug))+'">'+(favorite?'★':'☆')+'</button>';
       return '<div class="station-entry">'+card+star+'</div>';
     }).join('');
     // Avoid discarding focused controls on an unchanged catalog poll.
     if(lastCardMarkup!==markup){
       const active=document.activeElement,inside=Boolean(active&&box.contains?.(active));
-      const slug=inside?active.dataset?.slug:undefined,key=inside?active.dataset?.favorite:undefined;
+      const slug=inside?active.dataset?.slug:undefined,scope=inside?active.dataset?.selection:undefined,key=inside?active.dataset?.favorite:undefined;
       box.innerHTML=markup;lastCardMarkup=markup;
       if(inside){
         const replacement=Array.from(box.querySelectorAll?.('[data-slug],[data-favorite]')??[]).find(node=>
-          (slug!==undefined&&node.dataset.slug===slug)||(key!==undefined&&node.dataset.favorite===key));
+          (slug!==undefined&&scope&&node.dataset.slug===slug&&node.dataset.selection===scope&&uniqueCatalogStation(slug))||(key!==undefined&&node.dataset.favorite===key));
         (replacement||$('stationSearch'))?.focus?.({preventScroll:true});
       }
     }
-    renderCatalogStatus();
-    renderFavoritesManager();
+    renderCatalogStatus(favoriteCatalog);
+    renderFavoritesManager(favoriteCatalog);
   }
-  function renderCatalogStatus(){
+  function renderCatalogStatus(favoriteCatalog){
     const status=$('stationCatalogStatus'),key={loading:'catalogLoading',empty:'catalogEmpty',failed:'catalogFailed',demo:'catalogDemo',stale:'catalogStale'}[catalogState];
     const message=hintStatus?tx(hintStatus):key?tx(key):'';
     if(status.textContent!==message)status.textContent=message;
-    const visible=visibleStations(),count=$('stationCount');
+    const visible=visibleStations(favoriteCatalog),count=$('stationCount');
     const countText=stations.length?stationCountLabel(visible.length):'';
     if(count.textContent!==countText)count.textContent=countText;
     const filterStatus=$('stationFilterStatus');
@@ -291,7 +402,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function radioIsConfirmed(){return confirmedRadioAttempt===playbackAttempt&&radioCanConfirm();}
   function confirmRadio(attempt){
     if(attempt!==playbackAttempt||fulfilledRadioAttempt!==attempt||!radioCanConfirm())return false;
-    confirmedRadioAttempt=attempt;return true;
+    // Both readiness and the exact fulfilled play may arrive in either order.
+    confirmedRadioAttempt=attempt;reconnectAttempts=0;return true;
   }
   function suspendRadioConfirmation(){
     confirmedRadioAttempt=null;pauseAnnouncementPlayback();updatePlayerState();
@@ -308,7 +420,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const session=navigator.mediaSession,audio=$('radioAudio'),announcement=activeAnnouncement();
     try{
       session.metadata=selected&&typeof MediaMetadata==='function'
-        ?new MediaMetadata({title:announcement?(announcement['title_'+lang]||announcement.title_en||announcement.title_ru||announcement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:selected.companyName||selected.company_name||'WAYLINE RADIO',album:announcement?'WAYLINE RADIO · Announcement':'WAYLINE RADIO'})
+        ?new MediaMetadata({title:announcement?(announcement['title_'+lang]||announcement.title_en||announcement.title_ru||announcement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:selected.companyName||selected.company_name||'WAYLINE RADIO',album:announcement?'WAYLINE RADIO · '+tx('announcementAlbum'):'WAYLINE RADIO'})
         :null;
       // Declared MediaSession intent supplies an interruptible Pause action during preparation.
       // Actual readiness is independently represented by radioIsConfirmed() in the UI.
@@ -320,17 +432,27 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const audio=$('radioAudio'),url=selected.streamUrl||selected.stream_url||'';
     const external=/^https?:\/\//i.test(url),managed=url.startsWith('/stream/'),managedLive=managed&&selected.is_live===true;
     const playing=radioIsConfirmed(),ready=external||managedLive||wantsPlayback;
-    const chipStatus=audio.error&&!playbackFailureKey?tx('streamOffline'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('streamNotConfigured');
+    // A managed stream may be unavailable despite retained Play intent. A
+    // failed/stale catalog or missing Boolean is not a fresh offline report.
+    // Preserve transport admission and controls; only project what is known.
+    const managedStatus=managed?(catalogState==='ready'?(managedLive?'streamReady':selected.is_live===false?'streamNotReportedLive':'streamAvailabilityUnknown'):'streamAvailabilityUnknown'):null;
+    const waitingForManaged=wantsPlayback&&managed&&!managedLive;
+    const waitingStatus=managedStatus==='streamNotReportedLive'?'streamWaitingForLive':'streamWaitingForAvailability';
+    const chipStatus=playing?tx('streamPlaying'):managed&&managedStatus!=='streamReady'?tx(managedStatus):audio.error&&!playbackFailureKey?tx('streamOffline'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('streamNotConfigured');
     $('playButton').disabled=!ready;
     $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
-    $('playerMessage').textContent=playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managedLive?tx('streamReady'):managed?tx('streamOffline'):tx('noStream');
-    $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedLive));
+    setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
+    $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedStatus==='streamReady'));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
   }
+  function setPlayerMessage(text){
+    const status=$('playerMessage');
+    if(status.textContent!==text)status.textContent=text;
+  }
   function setStation(s){
-    playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();
+    replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();
     shownStationLink=null;
     selected=s;playbackFailureKey=null;
     const audio=$('radioAudio');
@@ -341,13 +463,14 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const url=s.streamUrl||s.stream_url||'',managed=url.startsWith('/stream/');
     // Never bind a configured source until the listener explicitly requests playback.
     renderCards();
-    updatePlayerState();
+    updatePlayerState();replaceMediaActions(true);
     loadAnnouncements();
   }
   function applyLang(){
     document.documentElement.lang=lang;
-    document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});
+    document.querySelectorAll('[data-i18n]').forEach(el=>{if(el===$('playerMessage'))return;const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});
     $('languageSelect').value=lang;
+    if(!selected)setPlayerMessage(tx('chooseStation'));
     if(selected){
       $('stationName').textContent=(selected.name||'').toUpperCase();
       $('trackName').textContent=selected.name||tx('chooseStation');
@@ -356,7 +479,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     }
     renderCards();
   }
-  function clearStation(){playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();shownStationLink=null;playbackFailureKey=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));$('playerMessage').textContent=tx('chooseStation');$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamNotConfigured');renderCards();loadAnnouncements();}
+  function clearStation(){replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();shownStationLink=null;playbackFailureKey=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));setPlayerMessage(tx('chooseStation'));$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamNotConfigured');renderCards();loadAnnouncements();}
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;
@@ -377,18 +500,34 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         catalogState=stations.length?'demo':'failed';
       }
       if(stationHint){resolveStationHint();return;}
-      if(stations.length)setStation(stations[0]);else clearStation();
+      const first=uniqueCatalogStation(stations[0]?.slug);
+      if(first)setStation(first);else clearStation();
     }finally{
       stationRequestInFlight=false;
       if((epoch!==stationCatalogEpoch||(shareRequestEpoch!==shareCatalogEpoch||!shareRequestForeground)&&shareLinkForeground())&&!linkNetworkOffline())void refreshStationStatus();
     }
   }
+  // A capture-phase update can replace a button while its old click still
+  // bubbles along the original event path. Never reinterpret that detached
+  // action against a newer rendering, even when the canonical key matches.
+  function currentListenerButton(container,button){
+    return !!(button&&button.isConnected&&!button.disabled&&container?.contains(button));
+  }
   $('stationCards').addEventListener('click',e=>{
-    const favorite=e.target.closest('[data-favorite]');
-    if(favorite){toggleFavorite(favorite.dataset.favorite);return;}
-    const b=e.target.closest('[data-slug]');if(!b)return;
-    const matches=stations.filter(x=>x.slug===b.dataset.slug);
-    if(matches.length===1){stationHint=null;hintStatus=null;setStation(matches[0]);}
+    const favorite=e.target?.closest?.('[data-favorite]');
+    if(favorite){
+      if(currentListenerButton($('stationCards'),favorite))toggleFavorite(favorite.dataset.favorite);
+      return;
+    }
+    const b=e.target?.closest?.('[data-slug]');
+    if(!currentListenerButton($('stationCards'),b))return;
+    const exact=uniqueCatalogStation(b.dataset.slug);
+    if(exact&&b.dataset.selection===selectionIdentity(exact)){
+      // A pressed ordinary selection is a no-op, not a transport reset.
+      // Deliberately choosing a linked station still exits link authority.
+      if(!stationHint&&selected===exact)return;
+      stationHint=null;hintStatus=null;setStation(exact);
+    }
   });
   function showVerifiedStationLink(){
     const available=currentStationLink();if(!available){renderStationLink();return;}
@@ -397,12 +536,15 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   $('showStationLink')?.addEventListener('click',showVerifiedStationLink);
   loadFavorites();
+  window.addEventListener('storage',event=>{
+    try{if((event.key===favoriteKey||event.key===null)&&event.storageArea===localStorage)syncFavorites(true);}catch{}
+  });
   $('stationSearch')?.addEventListener('input',renderCards);
   $('favoritesOnly')?.addEventListener('change',renderCards);
   if($('stationFilters'))$('stationFilters').hidden=false;
   $('favoriteManagerList')?.addEventListener('click',e=>{
-    const remove=e.target.closest('[data-remove-favorite]');
-    if(remove)removeSavedFavorite(remove.dataset.removeFavorite);
+    const remove=e.target?.closest?.('[data-remove-favorite]');
+    if(currentListenerButton($('favoriteManagerList'),remove))removeSavedFavorite(remove.dataset.removeFavorite);
   });
   $('clearFavorites')?.addEventListener('click',clearSavedFavorites);
   if($('favoriteManager'))$('favoriteManager').hidden=false;
@@ -431,20 +573,23 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const url=playableRadioUrl();
     if(!wantsPlayback||!url||!navigator.onLine)return;
     const attempt=++playbackAttempt;
-    if(!audio.src)audio.src=url;
-    confirmedRadioAttempt=null;fulfilledRadioAttempt=null;pauseAnnouncementPlayback();
-    try{audio.load();await audio.play();if(attempt!==playbackAttempt)return;fulfilledRadioAttempt=attempt;confirmRadio(attempt);updatePlayerState();void playNextAnnouncement();}
-    catch(error){handlePlaybackFailure(error,attempt,true);}
+    pendingRadioAttempt=attempt;
+    try{
+      if(!audio.src)audio.src=url;
+      confirmedRadioAttempt=null;fulfilledRadioAttempt=null;pauseAnnouncementPlayback();
+      try{audio.load();await audio.play();if(attempt!==playbackAttempt)return;fulfilledRadioAttempt=attempt;confirmRadio(attempt);updatePlayerState();void playNextAnnouncement();}
+      catch(error){handlePlaybackFailure(error,attempt,true);}
+    }finally{if(pendingRadioAttempt===attempt)pendingRadioAttempt=null;}
   }
   function scheduleReconnect(){
     const audio=$('radioAudio');
     if(!wantsPlayback||!playableRadioUrl()||reconnectTimer!==null)return;
-    if(!navigator.onLine){$('playerMessage').textContent=tx('deviceOffline');return;}
+    if(!navigator.onLine){setPlayerMessage(tx('deviceOffline'));return;}
     const baseDelay=Math.min(60000,1000*2**Math.min(reconnectAttempts,6));
     // Spread listeners across the retry window to avoid synchronized reconnect bursts.
     const delay=Math.floor(baseDelay*(0.5+Math.random()*0.5));
     reconnectAttempts+=1;
-    $('playerMessage').textContent=tx('streamReconnecting');
+    setPlayerMessage(tx('streamReconnecting'));
     reconnectTimer=window.setTimeout(async()=>{
       reconnectTimer=null;
       await retryRadio();
@@ -455,31 +600,43 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const url=playableRadioUrl();
     if(wantsPlayback||!url)return;
     const attempt=++playbackAttempt;
-    wantsPlayback=true;playbackFailureKey=null;clearReconnect();reconnectAttempts=0;
-    // The next click cancels playback intent, including while play() is pending.
-    updatePlayerState();
-    if(announcementSessionStartedAt===null)announcementSessionStartedAt=Date.now();
-    if(!navigator.onLine){updatePlayerState();return;}
-    if(!audio.src)audio.src=url;
+    pendingRadioAttempt=attempt;
     try{
-      await audio.play();
-      if(attempt!==playbackAttempt)return;
-      fulfilledRadioAttempt=attempt;confirmRadio(attempt);
+      wantsPlayback=true;playbackFailureKey=null;clearReconnect();reconnectAttempts=0;
+      // The next click cancels playback intent, including while play() is pending.
       updatePlayerState();
-      void loadAnnouncements();
-      void playNextAnnouncement();
-    }catch(error){
-      handlePlaybackFailure(error,attempt);
-    }
+      if(announcementSessionStartedAt===null)announcementSessionStartedAt=Date.now();
+      if(!navigator.onLine){updatePlayerState();return;}
+      if(!audio.src)audio.src=url;
+      try{
+        await audio.play();
+        if(attempt!==playbackAttempt)return;
+        fulfilledRadioAttempt=attempt;confirmRadio(attempt);
+        updatePlayerState();
+        void loadAnnouncements();
+        void playNextAnnouncement();
+      }catch(error){
+        handlePlaybackFailure(error,attempt);
+      }
+    }finally{if(pendingRadioAttempt===attempt)pendingRadioAttempt=null;}
   }
   function pauseRadio(){
     playbackAttempt+=1;wantsPlayback=false;clearReconnect();pauseAnnouncementPlayback();
     detachRadio();
     updatePlayerState();
   }
-  if('mediaSession' in navigator){
-    try{navigator.mediaSession.setActionHandler('play',()=>{void playRadio();});}catch{}
-    try{navigator.mediaSession.setActionHandler('pause',pauseRadio);}catch{}
+  let mediaActionRoute=null;
+  function replaceMediaActions(enabled){
+    // Retire before any best-effort platform removal. A copied obsolete
+    // callback is inert even if the platform rejects removal/registration.
+    mediaActionRoute=null;
+    if(!('mediaSession' in navigator))return;
+    const session=navigator.mediaSession;
+    const route=enabled&&sharePageActive&&selected?{}:null;
+    const current=()=>route!==null&&mediaActionRoute===route&&sharePageActive&&selected!==null;
+    try{session.setActionHandler('play',route?()=>{if(current())void playRadio();}:null);}catch{}
+    try{session.setActionHandler('pause',route?()=>{if(current())pauseRadio();}:null);}catch{}
+    mediaActionRoute=route;
   }
   $('playButton').addEventListener('click',()=>{
     if(wantsPlayback)pauseRadio();
@@ -510,9 +667,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     pauseAnnouncementPlayback();scheduleReconnect();updatePlayerState();
   });
   window.addEventListener('offline',()=>{invalidateShareCatalog();if(stationHint){stationCatalogEpoch++;denyLinkedCatalog();return;}clearReconnect();playbackAttempt+=1;pauseAnnouncementPlayback();detachRadio();updatePlayerState();});
-  window.addEventListener('pagehide',()=>{sharePageActive=false;invalidateShareCatalog();});
-  window.addEventListener('pageshow',()=>{if(!sharePageActive){sharePageActive=true;invalidateShareCatalog();if(shareLinkForeground()&&!linkNetworkOffline())void refreshStationStatus();}});
-  window.addEventListener('online',()=>{renderStationLink();if(stationHint){stationCatalogEpoch++;denyLinkedCatalog();void refreshStationStatus();return;}if(wantsPlayback){reconnectAttempts=0;scheduleReconnect();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
+  window.addEventListener('pagehide',()=>{sharePageActive=false;replaceMediaActions(false);invalidateShareCatalog();retireManualAnnouncementPage();});
+  window.addEventListener('pageshow',()=>{if(!document.hidden)syncFavorites();if(!sharePageActive){sharePageActive=true;invalidateShareCatalog();restoreManualAnnouncementPage();replaceMediaActions(true);if(shareLinkForeground()&&!linkNetworkOffline())void refreshStationStatus();}});
+  window.addEventListener('online',()=>{renderStationLink();if(stationHint){stationCatalogEpoch++;denyLinkedCatalog();void refreshStationStatus();return;}if(wantsPlayback){if(reconnectTimer===null&&pendingRadioAttempt!==playbackAttempt&&!radioIsConfirmed()){reconnectAttempts=0;scheduleReconnect();}updatePlayerState();}void refreshStationStatus();void loadAnnouncements();void playNextAnnouncement();});
   $('languageSelect').addEventListener('change',e=>{lang=e.target.value;storageSet('wayline-language',lang);refreshAnnouncementLanguage();applyLang();loadAnnouncements();});
   window.addEventListener('hashchange',()=>{
     const next=stationLinkHint(window.location?.hash||'');
@@ -526,6 +683,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(denyLinkedCatalog())return;
     if(catalogState!=='demo')catalogState=stations.length?'stale':'failed';
     renderCatalogStatus();
+    if(selected&&(selected.streamUrl||selected.stream_url||'').startsWith('/stream/'))updatePlayerState();
   }
   async function refreshStationStatus(){
     if(stationRequestInFlight)return;
@@ -545,11 +703,13 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       catalogState=stations.length?'ready':'empty';
       if(stationHint&&resolveStationHint())return;
       if(selected){
-        const current=stationHint?linkedStation():stations.find(s=>s.slug===selected.slug);
+        const current=stationHint?linkedStation():selectedCatalogStation();
         if(!current){clearStation();return;}
         const previousUrl=selected.streamUrl||selected.stream_url||'',url=current.streamUrl||current.stream_url||'',wasManagedLive=selected.is_live===true;
         if(previousUrl!==url){setStation(current);return;}
+        const companyWitnessChanged=selected.company_id!==current.company_id||selected.companyId!==current.companyId;
         selected=current;
+        if(companyWitnessChanged)void loadAnnouncements(true);
         $('stationName').textContent=(current.name||'').toUpperCase();
         $('trackName').textContent=current.name||tx('chooseStation');
         $('trackArtist').textContent=current.description||tx('streamStatus');
@@ -566,6 +726,36 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     }
   }
   function autoAnnouncementsEnabled(){return $('announcementAutoPlay')?.checked!==false;}
+  function announcementScope(){
+    const alias=(snake,camel)=>{
+      const value=snake??camel;
+      return typeof value==='string'&&value.length>0&&(snake==null||camel==null||snake===camel)?value:'';
+    };
+    const company=alias(selected?.company_slug,selected?.companySlug),id=alias(selected?.company_id,selected?.companyId);
+    if(!company||typeof selected?.slug!=='string'||!selected.slug||
+       ((selected.company_id!=null||selected.companyId!=null)&&!id))return null;
+    return JSON.stringify([company,id,selected.slug,lang]);
+  }
+  function announcementEligibleNow(item){
+    return !!item&&item.queuedScope!==null&&item.queuedScope===announcementScope()&&
+      announcementSessionStartedAt!==null&&selectAnnouncementCandidates([item],{language:lang,sessionStartedAt:announcementSessionStartedAt,now:Date.now(),limit:1})[0]===item;
+  }
+  function discardQueuedAnnouncement(item){
+    const index=announcementQueue.indexOf(item);
+    if(index>=0)announcementQueue.splice(index,1);
+    if(!announcementQueue.some(other=>other.id===item.id))announcementQueuedIds.delete(item.id);
+    clearAnnouncementRetry();
+    if(currentAnnouncement===item){
+      // Revoke before potentially reentrant media cleanup. Uncertain cleanup
+      // blocks subsequent automatic attachment in this station session.
+      announcementPlaybackAttempt++;currentAnnouncement=null;
+      const audio=$('announcementAudio');
+      for(const cleanup of [()=>audio.pause(),()=>audio.removeAttribute('src'),()=>audio.load()]){
+        try{cleanup();}catch{announcementMixBlocked=true;}
+      }
+      restoreMusicVolume();updatePlayerState();
+    }
+  }
   function clearAnnouncementRetry(){
     if(announcementRetryTimer!==null){window.clearTimeout(announcementRetryTimer);announcementRetryTimer=null;}
   }
@@ -608,6 +798,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(!radioIsConfirmed()||!autoAnnouncementsEnabled()){
       audio.pause();restoreMusicVolume();return false;
     }
+    if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);window.setTimeout(()=>void playNextAnnouncement(),0);return false;}
     return true;
   }
   function pauseAnnouncementPlayback(){
@@ -641,6 +832,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   function retryAnnouncement(item){
     if(!item||currentAnnouncement!==item||item.retrying)return;
+    if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);window.setTimeout(()=>void playNextAnnouncement(),0);return;}
     item.retrying=true;item.attempts=(Number(item.attempts)||0)+1;
     currentAnnouncement=null;
     const audio=$('announcementAudio');audio.pause();audio.removeAttribute('src');audio.load();
@@ -664,11 +856,15 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     if(!radioIsConfirmed()||!autoAnnouncementsEnabled()||announcementMixBlocked)return;
     if(currentAnnouncement){
       if(!audio.paused)return;
-      const item=currentAnnouncement,attempt=++announcementPlaybackAttempt;
+      const item=currentAnnouncement;
+      if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);if(!announcementMixBlocked)void playNextAnnouncement();return;}
+      const attempt=++announcementPlaybackAttempt;
       item.activeAttempt=attempt;
       if(!audio.src||audio.src!==item.boundSource){retryAnnouncement(item);return;}
       if(!duckMusicVolume(music)){blockAnnouncementMix();return;}
       try{
+        if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!radioIsConfirmed()||!autoAnnouncementsEnabled()||announcementMixBlocked)return;
+        if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);window.setTimeout(()=>void playNextAnnouncement(),0);return;}
         await audio.play();
         if(!announcementPlayIsCurrent(attempt,item,audio))return;
         item.confirmedAttempt=attempt;
@@ -678,6 +874,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       }
       return;
     }
+    while(announcementQueue.length&&!announcementEligibleNow(announcementQueue[0]))discardQueuedAnnouncement(announcementQueue[0]);
     const item=announcementQueue[0];
     if(!item)return;
     if(item.retryAt>Date.now()){
@@ -687,6 +884,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       return;
     }
     if(!duckMusicVolume(music)){blockAnnouncementMix();return;}
+    if(currentAnnouncement||announcementQueue[0]!==item||!radioIsConfirmed()||!autoAnnouncementsEnabled()||announcementMixBlocked){if(!currentAnnouncement)restoreMusicVolume();return;}
+    if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);restoreMusicVolume();window.setTimeout(()=>void playNextAnnouncement(),0);return;}
     item.retrying=false;currentAnnouncement=item;
     const attempt=++announcementPlaybackAttempt;
     item.activeAttempt=attempt;
@@ -694,6 +893,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     item.boundSource=audio.src;
     audio.load();
     try{
+      if(attempt!==announcementPlaybackAttempt||currentAnnouncement!==item||!radioIsConfirmed()||!autoAnnouncementsEnabled()||announcementMixBlocked)return;
+      if(!announcementEligibleNow(item)){discardQueuedAnnouncement(item);window.setTimeout(()=>void playNextAnnouncement(),0);return;}
       await audio.play();
       if(!announcementPlayIsCurrent(attempt,item,audio))return;
       item.confirmedAttempt=attempt;
@@ -710,30 +911,66 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     currentAnnouncement=null;clearAnnouncementRetry();restoreMusicVolume();
     updatePlayerState();void playNextAnnouncement();
   }
-  let announcementListMarkup='',announcementListCompany='';
-  async function loadAnnouncements(){
-    const requestSequence=++announcementRequestSequence;
-    const companySlug=selected?.company_slug||selected?.companySlug||'';
-    const companyId=selected?.companyId||selected?.company_id||'';
-    const list=$('messageList'), section=$('publicAnnouncements');
-    const detachManual=()=>{
-      for(const audio of list.querySelectorAll?.('audio')||[]){
-        try{audio.pause();}catch{}
-        try{audio.removeAttribute('src');}catch{}
-        try{audio.load();}catch{}
-      }
+  let announcementListMarkup='',announcementListScope=null,announcementListEntries=[],announcementPageActive=true;
+  function detachManualAnnouncements(container){
+    for(const audio of container.querySelectorAll?.('audio')||[]){
+      try{audio.pause();}catch{}
+      try{audio.removeAttribute('src');}catch{}
+      try{audio.load();}catch{}
+    }
+  }
+  function clearManualAnnouncementList(){
+    const list=$('messageList');
+    $('publicAnnouncements').classList.add('hidden');
+    detachManualAnnouncements(list);
+    if(announcementListMarkup||list.children.length)list.innerHTML='';
+    announcementListMarkup='';announcementListScope=null;announcementListEntries=[];
+  }
+  function retireManualAnnouncementPage(){
+    if(!announcementPageActive)return;
+    announcementPageActive=false;announcementRequestSequence++;
+    clearManualAnnouncementList();
+  }
+  function restoreManualAnnouncementPage(){
+    if(announcementPageActive)return;
+    announcementPageActive=true;
+    // A restored page requests idle manual text/controls, never a new queue.
+    if(selected)return loadAnnouncements(true);
+  }
+  async function loadAnnouncements(manualOnly=false){
+    if(!announcementPageActive)return;
+    const requestSequence=++announcementRequestSequence,queuedScope=announcementScope();
+    const scopedAlias=(snake,camel)=>{
+      const value=snake??camel;
+      return typeof value==='string'&&value.length>0&&(snake==null||camel==null||snake===camel)?value:'';
     };
+    const companySlug=scopedAlias(selected?.company_slug,selected?.companySlug);
+    const companyId=scopedAlias(selected?.company_id,selected?.companyId);
+    const selectedIdDeclared=selected?.company_id!=null||selected?.companyId!=null;
+    // The public API currently omits database IDs. If a response explicitly
+    // declares one, require coherent aliases and honor any known selection ID.
+    function declaredCompanyId(row){
+      const snake=Object.hasOwn(row,'company_id'),camel=Object.hasOwn(row,'companyId');
+      if(!snake&&!camel)return {id:null};
+      const value=snake?row.company_id:row.companyId;
+      return typeof value==='string'&&value.length>0&&(!snake||!camel||row.companyId===value)?{id:value}:null;
+    }
+    function exactFeedCompany(row){
+      if(!row||typeof row!=='object'||Array.isArray(row)||
+         !Object.hasOwn(row,'company_slug')||row.company_slug!==companySlug||
+         (Object.hasOwn(row,'companySlug')&&row.companySlug!==companySlug))return false;
+      const evidence=declaredCompanyId(row);
+      return evidence!==null&&(!companyId||evidence.id===null||evidence.id===companyId);
+    }
+    const list=$('messageList'), section=$('publicAnnouncements');
     if(!companySlug){
-      announcementListMarkup='';announcementListCompany='';
-      section.classList.add('hidden');
-      detachManual();$('messageList').innerHTML='';
+      clearManualAnnouncementList();
       return;
     }
-    if(companySlug!==announcementListCompany){
-      if(announcementListMarkup){detachManual();list.innerHTML='';}
-      announcementListMarkup='';announcementListCompany=companySlug;
-      section.classList.add('hidden');
+    if(queuedScope===null||queuedScope!==announcementListScope){
+      clearManualAnnouncementList();announcementListScope=queuedScope;
     }
+    if(queuedScope===null)return;
     let announcements=[],apiAvailable=false;
     try{
       const response=await fetch('/api/v1/public/announcements?limit=30&company_slug='+encodeURIComponent(companySlug),{
@@ -745,27 +982,53 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         if(Array.isArray(data.announcements)){announcements=data.announcements;apiAvailable=true;}
       }else await cancelResponseBody(response);
     }catch{}
-    if(apiAvailable&&stationHint)announcements=announcements.filter(a=>a?.company_slug===companySlug);
+    // The server always supplies company_slug. Both ordinary and linked
+    // selections reject foreign, absent or contradictory company evidence
+    // before rendering or offering an announcement to the auto-play queue.
+    if(apiAvailable)announcements=announcements.filter(exactFeedCompany);
     if(!apiAvailable&&!stationHint){
       try{
         const raw=JSON.parse(localStorage.getItem(KEY));
-        const companyIds=companyId?[companyId]:(raw?.companies||[]).filter(c=>c.slug===companySlug).map(c=>c.id);
-        announcements=(raw?.announcements||[]).filter(a=>['approved','scheduled','published'].includes(a.status)&&(!a.scheduled_at||new Date(a.scheduled_at).getTime()<=Date.now())&&companyIds.includes(a.companyId||a.company_id));
+        const companies=Array.isArray(raw?.companies)?raw.companies:[];
+        const matches=companies.filter(c=>c?.slug===companySlug);
+        const local=matches.length===1?matches[0]:null;
+        if(local&&typeof local.id==='string'&&local.id&&companies.filter(c=>c?.id===local.id).length===1&&
+          (!selectedIdDeclared||companyId===local.id)){
+          announcements=(Array.isArray(raw?.announcements)?raw.announcements:[]).filter(a=>a&&
+            scopedAlias(a.company_id,a.companyId)===local.id&&
+            (!Object.hasOwn(a,'company_slug')||a.company_slug===companySlug)&&
+            (!Object.hasOwn(a,'companySlug')||a.companySlug===companySlug)&&
+            ['approved','scheduled','published'].includes(a.status)&&(!a.scheduled_at||new Date(a.scheduled_at).getTime()<=Date.now()));
+        }
       }catch{}
     }
     // A station switch or language change can start a newer request while this
     // one is waiting on the network. Never paint another company's messages.
-    if(requestSequence!==announcementRequestSequence||
-      companySlug!==(selected?.company_slug||selected?.companySlug||''))return;
-    if(apiAvailable&&wantsPlayback&&announcementSessionStartedAt!==null&&autoAnnouncementsEnabled()&&!announcementMixBlocked){
+    if(!announcementPageActive||requestSequence!==announcementRequestSequence||
+      companySlug!==scopedAlias(selected?.company_slug,selected?.companySlug)||queuedScope!==announcementScope())return;
+    if(!manualOnly&&apiAvailable&&queuedScope!==null&&queuedScope===announcementScope()&&wantsPlayback&&announcementSessionStartedAt!==null&&autoAnnouncementsEnabled()&&!announcementMixBlocked){
       const seenIds=new Set([...announcementPlayedIds,...announcementQueuedIds]);
       const candidates=selectAnnouncementCandidates(announcements,{language:lang,sessionStartedAt:announcementSessionStartedAt,now:Date.now(),seenIds,limit:20});
-      for(const item of candidates){announcementQueue.push({...item,attempts:0,retryAt:0,retrying:false});announcementQueuedIds.add(item.id);}
+      for(const item of candidates){announcementQueue.push({...item,queuedScope,attempts:0,retryAt:0,retrying:false});announcementQueuedIds.add(item.id);}
       void playNextAnnouncement();
     }
-    const markup=announcements.slice(0,8).map(a=>{
+    // The public API filters publication/expiry; also reject an explicitly
+    // expired or malformed deadline at render time (a response can arrive late).
+    function manualUtc(value){
+      if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value))return NaN;
+      const time=Date.parse(value);
+      return Number.isFinite(time)&&new Date(time).toISOString()===(value.length===20?value.slice(0,-1)+'.000Z':value)?time:NaN;
+    }
+    function manualPublicationAllows(a,now){
+      return (a.expires_at==null||manualUtc(a.expires_at)>now)&&
+        (!apiAvailable||a.scheduled_at==null||manualUtc(a.scheduled_at)<=now);
+    }
+    const idCounts=new Map(),renderNow=Date.now();
+    for(const a of announcements)if(typeof a.id==='string'&&a.id)idCounts.set(a.id,(idCounts.get(a.id)||0)+1);
+    const entries=announcements.filter(a=>manualPublicationAllows(a,renderNow)).slice(0,8).map(a=>{
         const audioLanguages=Array.isArray(a.audio_languages)?a.audio_languages:[];
-        const audio=audioLanguages.includes(lang)&&a.id?'<audio controls preload="none" aria-label="'+escape(tx('listenAudio'))+'" src="/api/v1/public/announcements/'+encodeURIComponent(a.id)+'/audio/'+lang+'"></audio>':'';
+        const unique=typeof a.id==='string'&&a.id&&idCounts.get(a.id)===1;
+        const audio=apiAvailable&&unique&&audioLanguages.includes(lang)?'<audio controls preload="none" aria-label="'+escape(tx('listenAudio'))+'" src="/api/v1/public/announcements/'+encodeURIComponent(a.id)+'/audio/'+lang+'"></audio>':'';
         const field=key=>{
           for(const locale of [lang,'en','ru','tg']){
             if(!['en','ru','tg'].includes(locale))continue;
@@ -775,12 +1038,30 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
           return {value:'',attr:''};
         };
         const title=field('title'),body=field('body');
-        return '<article class="message-card"><strong'+title.attr+'>'+escape(title.value)+'</strong><p'+body.attr+'>'+escape(body.value)+'</p><small>'+escape(a.company_name||'')+'</small>'+audio+'</article>';
-    }).join('');
-    // An identical refresh must not replace a manually playing audio control.
-    if(markup!==announcementListMarkup){
-      detachManual();list.innerHTML=markup;announcementListMarkup=markup;
+        const markup='<article class="message-card"><strong'+title.attr+'>'+escape(title.value)+'</strong><p'+body.attr+'>'+escape(body.value)+'</p><small>'+escape(a.company_name||'')+'</small>'+audio+'</article>';
+        // Exact row/render evidence, including publication/version hints that
+        // may change even when the generated audio URL and visible text don't.
+        const companyEvidence=apiAvailable?declaredCompanyId(a)?.id:scopedAlias(a.company_id,a.companyId);
+        const key=unique?JSON.stringify([queuedScope,apiAvailable,a.id,companyEvidence,a.expires_at??null,a.scheduled_at??null,a.published_at??null,a.created_at??null,markup]):null;
+        return {markup,key};
+    });
+    const markup=entries.map(entry=>entry.markup).join('');
+    // Keep only exact unchanged nodes at their existing positions. Moving a
+    // media node may reset its playback in some browsers; changed, reordered,
+    // removed or ambiguous rows are explicitly stopped before replacement.
+    const prior=announcementListEntries,children=Array.from(list.children);
+    if(children.length!==prior.length||!prior.length){
+      if(markup!==announcementListMarkup||children.length!==prior.length){detachManualAnnouncements(list);list.innerHTML=markup;}
+    }else{
+      for(let i=0;i<children.length;i++){
+        const child=children[i],entry=entries[i];
+        if(entry&&entry.key!==null&&entry.key===prior[i].key&&prior[i].node===child)continue;
+        detachManualAnnouncements(child);
+        if(entry)child.outerHTML=entry.markup;else child.remove();
+      }
+      for(let i=children.length;i<entries.length;i++)list.insertAdjacentHTML('beforeend',entries[i].markup);
     }
+    announcementListMarkup=markup;announcementListEntries=entries.map((entry,i)=>({...entry,node:list.children[i]}));
     section.classList[markup?'remove':'add']('hidden');
   }
   function currentAnnouncementEvent(audio){
@@ -806,5 +1087,5 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     });
   }
   if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
-  applyLang();loadStations();window.setInterval(()=>{if(!document.hidden)refreshStationStatus();},15000);window.setInterval(()=>{if(!document.hidden)loadAnnouncements();},60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidateShareCatalog();else{refreshStationStatus();loadAnnouncements();}});
+  applyLang();loadStations();window.setInterval(()=>{if(!document.hidden)refreshStationStatus();},15000);window.setInterval(()=>{if(!document.hidden)loadAnnouncements();},60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidateShareCatalog();else{syncFavorites();refreshStationStatus();loadAnnouncements();}});
 })();

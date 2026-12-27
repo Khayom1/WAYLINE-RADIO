@@ -15,10 +15,12 @@ test('local demo company creation always produces a non-empty unique fallback sl
 });
 
 test('local information approval requires complete Tajik, Russian and English versions', () => {
-  const action = source.slice(source.indexOf("if(a==='approve-info'"), source.indexOf("if(a==='approve-announcement')"));
-  assert.match(action, /else\{const i=state\.items\.find/);
-  assert.match(action, /if\(status==='approved'\)\{for\(const l of \['tg','ru','en'\]\)/);
-  assert.match(action, /every\(l=>\(i\['title_'\+l\]\|\|''\)\.trim\(\)&&\(i\['body_'\+l\]\|\|''\)\.trim\(\)\)/);
+  const review = source.slice(source.indexOf('async function reviewInformation('),source.indexOf('async function action('));
+  assert.match(review,/for\(const l of \['tg','ru','en'\]\)/);
+  assert.match(review,/if\(raw===null\|\|!current\(\)\)return/);
+  assert.match(review,/!raw\.trim\(\)\|\|raw\.trim\(\)\.length>limit/);
+  assert.match(review,/proposal\[k\]=raw\.trim\(\)/);
+  assert.match(review,/if\(!ticket\.connection\)\{Object\.assign\(item,proposal\);save\(\);return;\}/);
 });
 
 test('local track rights reject impossible expiry dates instead of accepting normalized dates', () => {
@@ -31,7 +33,7 @@ test('local track rights reject impossible expiry dates instead of accepting nor
 test('category filtering includes custom categories stored for the selected company', () => {
   assert.match(source, /function updateCategoryFilter\(\)/);
   assert.match(source, /state\.tracks\.filter\(t=>\(t\.companyId\|\|t\.company_id\)===selectedCompany\(\)\)/);
-  assert.match(source, /map\(t=>t\.category\|\|t\.category_name\)/);
+  assert.match(source, /map\(trackCategory\)/);
   assert.match(source, /updateCategoryFilter\(\);const q=\$\('trackSearch'\)/);
 });
 
@@ -54,8 +56,8 @@ test('announcement scheduling validates a future local date before sending UTC',
 
 test('station administration can edit name, description and active state', () => {
   assert.match(source, /data-action.*edit-station/);
-  assert.match(source, /async function editStation\(id\)/);
-  assert.match(source, /if\(a==='edit-station'\)return editStation\(id\)/);
+  assert.match(source, /async function editStation\(id,button\)/);
+  assert.match(source, /if\(a==='edit-station'\)return editStation\(id,b\)/);
   assert.match(source, /Station description:/);
   assert.match(source, /is_active:isActive/);
 });
@@ -80,7 +82,7 @@ test('announcement management shows TTS generation, retry and per-language readi
 
 test('admin station live state refreshes while overview or station management is visible', () => {
   assert.match(dashboard, /async function refreshStations\(\)/);
-  assert.match(dashboard, /state\.stations=\(result\.stations\|\|\[\]\)\.map/);
+  assert.match(dashboard, /state\.stations=rows\.map\(row=>\(\{\.\.\.row,companyId:ticket\.scope\.company/);
   assert.match(dashboard, /renderStations\(\);renderOverview\(\)/);
   assert.match(dashboard, /activePage==='overview'\|\|activePage==='stations'/);
   assert.match(dashboard, /stationStatusRequestInFlight/);
@@ -117,7 +119,20 @@ test('feed source health becomes stale after 24 hours and exposes a translated f
 test('admin API preserves HTTP status, refreshes stale edits and loads company audit activity', () => {
   assert.match(dashboard, /error\.status=response\.status/);
   const refreshes = [...dashboard.matchAll(/if\(remote&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/g)];
-  assert.equal(refreshes.length, 7);
+  assert.equal(refreshes.length, 4);
+  const trackEdit=dashboard.slice(dashboard.indexOf('async function editTrack('),dashboard.indexOf('async function editAnnouncement('));
+  assert.match(trackEdit,/if\(!current\(\)\)return;/);
+  assert.match(trackEdit,/if\(response\.redirected===false&&response\.status===409\)/);
+  assert.match(trackEdit,/await refreshRemote\(\)/);
+  assert.match(trackEdit,/trackEditConflict/);
+  const expiry=dashboard.slice(dashboard.indexOf('async function setAnnouncementExpiry('),dashboard.indexOf('let activeAnnouncementApproval='));
+  assert.match(expiry,/if\(response\.redirected===false&&response\.status===409\)\{reload\(\);return;\}/);
+  assert.match(expiry,/cache:'no-store',redirect:'error'/);
+  assert.match(expiry,/if\(scopeCurrent\(\)\)toast\(tr\(refreshed\?'expiryUpdated':'expirySavedRefresh'\)\)/);
+  const station=dashboard.slice(dashboard.indexOf('async function submitStationEdit('),dashboard.indexOf('async function editStation('));
+  assert.match(station,/conflict=response.status===409/);
+  assert.match(station,/await refreshEditedStationRows\(operation,marker\)/);
+  assert.match(station,/stationSettingsStale/);
   const schedule=dashboard.slice(dashboard.indexOf('async function scheduleAnnouncement('),dashboard.indexOf('async function cancelAnnouncement('));
   assert.match(schedule,/if\(scopeCurrent\(\)\)\{if\(ticket\.connection&&error\.status===409\)void refreshRemote\(\);toast\(error\.message\)/);
   assert.match(dashboard, /api\/v1\/admin\/audit-logs\?limit=50&offset=0/);
