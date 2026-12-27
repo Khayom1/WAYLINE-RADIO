@@ -4,7 +4,15 @@
 
 WAYLINE RADIO is designed around separate company stations (starting with CNU Radio and ETL Radio), a listener-friendly installable web app, a central control panel, an RSS information intake pipeline, and documented music-rights checks.
 
-> **Control-center validation:** The main branch restores membership-management startup and fences asynchronous account and company results, sign-in cancellation, manual invitation-link copying, and file selection. License-date validation and device-local announcement scheduling reject invalid or ambiguous dates and stale records. The rights display accepts canonical date-only or exact UTC-midnight serialization; it does not certify a legal license or server timezone parity. [CI](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51795625945) passed 463/463 Node tests on both Node 22 and 24, with isolated Docker checks, and [Chromium acceptance](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51795625953) recorded ten passing assertions. These are synthetic checks of the merged source, not a deployed release, actual upload, physical-device validation or public playback.
+> **Control-center validation:** Membership-management startup, account and company scope, sign-in cancellation, manual invitation-link copying, and file selection are guarded against stale results. License dates and device-local announcement scheduling reject invalid or ambiguous dates and stale records. The rights display accepts canonical date-only or exact UTC-midnight serialization; it does not certify a legal license or server timezone parity.
+
+The [reviewed control-center follow-on](https://github.com/Khayom1/WAYLINE-RADIO/pull/16) distinguishes HTTP reachability, worker-heartbeat freshness and unverified public playback for the current connection and company. Rights-list reasons and related actions are presented in English, Russian and Tajik without changing eligibility predicates, company filters or server authorization. An audio path in metadata is not proof that a file exists, a license is valid or playback occurred. See [control-center evidence](docs/CONTROL_CENTER_EVIDENCE.md).
+
+## Listener experience and recovery
+
+The [merged listener update](https://github.com/Khayom1/WAYLINE-RADIO/pull/10) keeps station selection separate from playback. The station catalog supports multilingual search and browser-local favorites, with distinct loading, empty, demo, stale and unavailable states. Play starts an explicit request; Pause can cancel a pending request. Transient connection failures can retry, while browser-denied or unsupported media stops automatic retries until another deliberate Play. Preparing, reconnecting and confirmed playback are distinguished in English, Russian and Tajik.
+
+The listener entry uses Subresource Integrity and a shell-version mismatch guard. Public station links are selection-only: a fresh, compatible, online catalog must verify a unique company/station identity before a read-only link is revealed for manual copying. Unavailable, ambiguous or stale evidence revokes link display; opening a link never starts audio. The default-off immutable shell rollout remains separate. See [listener catalog and safety details](docs/listener-catalog.md).
 
 ## Product capabilities in this repository
 
@@ -83,7 +91,12 @@ Company permissions are resolved from the selected company's membership, not onl
 
 ## Validation
 
-The December 26 [shell integration](https://github.com/Khayom1/WAYLINE-RADIO/pull/12) passed 488/488 Node tests on Node 22 and 24, CodeQL, 49 isolated Chromium assertions and 452 Docker/Caddy HTTP assertions plus seven invalid-startup refusals. The separately composed listener/operator fixture passed 600 Node tests; those additional draft features are not represented as merged. No actual audio playback, production migration, public broadcast or real device claim is made.
+- **Shell integration:** The December 26 [shell integration](https://github.com/Khayom1/WAYLINE-RADIO/pull/12) passed 488/488 Node tests on Node 22 and 24, CodeQL, 49 isolated Chromium assertions and 452 Docker/Caddy HTTP assertions plus seven invalid-startup refusals.
+- **Control-center follow-on:** The reviewed [exact source](https://github.com/Khayom1/WAYLINE-RADIO/tree/623954ae5842db9f5012e3e422c8f2fa554170c5) passed [CI](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51991603965) with 499/499 Node tests on both Node 22 and 24, plus isolated Docker checks; [CodeQL](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51991603974) and [Chromium acceptance](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/51991604019) also passed. The browser fixture exercised scoped health and multilingual rights presentation using synthetic data, with no actual operator API requests, file uploads, media or writes.
+- **Listener and control-center integration:** The exact [merged #10 source](https://github.com/Khayom1/WAYLINE-RADIO/pull/10) on the updated main base passed [CI](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/52150086491) with 598/598 Node tests on both Node 22 and 24, plus isolated Docker checks; [CodeQL](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/52150086729) and [Chromium acceptance](https://github.com/Khayom1/WAYLINE-RADIO/actions/runs/52150086501) also passed. The Chromium job recorded 106 passing fixture assertions, including synthetic catalog, transport-cancellation, announcement display, mismatched-shell and selection-link checks. It made no real media requests.
+- **Historical composition evidence:** The separate [diagnostic-only fixture](https://github.com/Khayom1/WAYLINE-RADIO/pull/17) passed 600 Node tests with additional test adapters. Its diagnostic workflow changes were not merged and its checks are not a production rollout.
+
+These results are source and isolated-fixture evidence, not a deployed release, legal rights certification, physical-device validation, public playback or production migration.
 
 Run syntax and policy tests locally:
 

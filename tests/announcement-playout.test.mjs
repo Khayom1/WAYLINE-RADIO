@@ -57,7 +57,10 @@ test('listener integrates the queue, optional auto-play control, music ducking a
   const worker = await readFile(new URL('../apps/web/sw.js', import.meta.url), 'utf8');
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.match(player, /selectAnnouncementCandidates\(announcements/);
-  assert.match(player, /music\.volume=Math\.min\(music\.volume,0\.22\)/);
+  assert.match(player, /const target=Math\.min\(before,0\.22\)/);
+  assert.match(player, /if\(before!==target\)music\.volume=target/);
+  assert.match(player, /return music\.volume===target/);
+  assert.match(player, /if\(!duckMusicVolume\(music\)\)\{blockAnnouncementMix\(\);return;\}/);
   assert.match(player, /announcementPlayedIds/);
   assert.match(player, /announcementRetryDelayMs/);
   assert.match(html, /id="announcementAutoPlay"/);
@@ -97,4 +100,16 @@ test('expired or malformed-expiry announcements are never queued for listeners',
     item('invalid-expiry', '2026-12-02T06:04:00Z', { expires_at: 'not-a-date' })
   ], { language: 'tg', sessionStartedAt: start, now });
   assert.deepEqual(result.map(value => value.id), ['no-expiry', 'future-expiry']);
+});
+
+test('a repeated ID cannot fill the bounded queue or replace its highest-ranked eligible occurrence', () => {
+  const seenIds = new Set(['seen']);
+  const result = selectAnnouncementCandidates([
+    item('same','2026-12-02T06:01:00Z',{priority:1}),
+    item('same','2026-12-02T06:02:00Z',{priority:5}),
+    item('next','2026-12-02T06:03:00Z'),
+    item('seen','2026-12-02T06:04:00Z',{priority:5}),
+  ], {language:'en',sessionStartedAt:start,now,limit:2,seenIds});
+  assert.deepEqual(result.map(value=>[value.id,value.priority??0]),[['same',5],['next',0]]);
+  assert.deepEqual([...seenIds],['seen']);
 });
