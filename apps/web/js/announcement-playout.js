@@ -19,7 +19,7 @@ export function selectAnnouncementCandidates(announcements, {
   if (!Array.isArray(announcements) || !LANGUAGES.has(language) ||
       !Number.isFinite(started) || !Number.isFinite(current) || !(seenIds instanceof Set)) return [];
 
-  return announcements
+  const eligible = announcements
     .filter(item => {
       if (!item || typeof item.id !== 'string' || !item.id || seenIds.has(item.id)) return false;
       if (!Array.isArray(item.audio_languages) || !item.audio_languages.includes(language)) return false;
@@ -34,8 +34,16 @@ export function selectAnnouncementCandidates(announcements, {
       const aTime = timestamp(a.scheduled_at || a.published_at || a.created_at);
       const bTime = timestamp(b.scheduled_at || b.published_at || b.created_at);
       return aTime - bTime || a.id.localeCompare(b.id);
-    })
-    .slice(0, maximum);
+    });
+  const selected = [];
+  const queued = new Set();
+  for (const item of eligible) {
+    if (queued.has(item.id)) continue;
+    queued.add(item.id);
+    selected.push(item);
+    if (selected.length === maximum) break;
+  }
+  return selected;
 }
 
 export function announcementRetryDelayMs(attempt) {

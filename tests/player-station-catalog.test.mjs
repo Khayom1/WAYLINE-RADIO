@@ -1,0 +1,344 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../apps/web/index.html', import.meta.url), 'utf8');
+const slice = (begin, end) => {
+  const a=source.indexOf(begin), b=source.indexOf(end, a);
+  assert.ok(a >= 0 && b > a);
+  return source.slice(a,b);
+};
+
+function fixture(local = [], store = new Map(), denied = false, hash = "") {
+  let confirmed = true;
+  const start = slice('  const i18n=', '  const savedLanguage=');
+  const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
+  const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
+  const begin = source.includes("  window.addEventListener('hashchange'") ? "  window.addEventListener('hashchange'" : source.includes('  function markCatalogUnavailable(')
+    ? '  function markCatalogUnavailable(' : '  async function refreshStationStatus(';
+  const refresh = slice(begin, '  function autoAnnouncementsEnabled(');
+  const requests = [], nodes = new Map(), timers = new Map(), listeners = new Map(), events = new Map();
+  const startup = slice('  applyLang();loadStations();window.setInterval(', '\n})();')
+    .replace('applyLang();loadStations();', '');
+  const $ = id => {
+    if(!nodes.has(id)) {
+      let markup='', writes=0;
+      nodes.set(id,{textContent:'',get innerHTML(){return markup;},set innerHTML(value){markup=value;writes++;},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
+    }
+    return nodes.get(id);
+  };
+  let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;
+  const sandbox = {
+    $, AbortSignal, localStations: () => local,
+    localStorage:{getItem:k=>store.get(k)??null,setItem(k,v){if(denied)throw Error("denied");store.set(k,v);}},
+    document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
+    navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){return confirmed;}},
+    loadAnnouncements(){ announcementLoads++; },
+    async cancelResponseBody(response) { await response.body.cancel(); },
+    audio: { src:'fixture', paused:true, load(){}, play(){ plays++; this.paused=false; }, pause(){ this.paused=true; } },
+    fetch(url,options) { return new Promise((resolve,reject) => requests.push({resolve,reject,url,options})); },
+    console: {info(){}},
+    selection() { selections++; }, clearing() { clears++; },
+    updatePlayerState(){}, clearReconnect(){}, retryRadio(){ plays++; },
+  };
+  nodes.set('radioAudio',sandbox.audio);
+  const wiring = [
+    'let lang="en", stations=[], selected=null, stationRequestInFlight=false, catalogState="loading", wantsPlayback=false;',
+    'const tx=k=>i18n[lang]?.[k]||i18n.en[k]||k;',
+    'function setStation(x){selected=x;selection();renderCards();}',
+    'function clearStation(){selected=null;clearing();renderCards();}'
+  ].join('\n');
+  const handlers=source.includes('  loadFavorites();')?slice("  $('stationCards').addEventListener", '  function clearReconnect('):'';
+  const fx = vm.runInNewContext(start + wiring + cards + load + handlers + refresh +
+    startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
+  return {
+    ...fx, requests, audio: sandbox.audio, store,
+    hash(value){sandbox.window.location.hash=value;listeners.get("window:hashchange")();},
+    offline(){sandbox.navigator.onLine=false;},
+    select(slug){events.get("stationCards:click")({target:{closest(selector){return selector==="[data-slug]"?{dataset:{slug}}:null;}}});},
+    search(value){ $('stationSearch').value=value;events.get('stationSearch:input')(); },
+    only(value){ $('favoritesOnly').checked=value;events.get('favoritesOnly:change')(); },
+    favorite(station){events.get('stationCards:click')({target:{closest(selector){return selector==='[data-favorite]'?{dataset:{favorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
+    removeSaved(station){events.get('favoriteManagerList:click')({target:{closest(selector){return selector==='[data-remove-favorite]'?{dataset:{removeFavorite:JSON.stringify([station.company_slug,station.slug])}}:null;}}});},
+    clearSaved(allow=true){confirmed=allow;events.get('clearFavorites:click')();},
+    manager:()=>$('favoriteManagerList').innerHTML, managerStatus:()=>$('favoriteManagerStatus').textContent,
+    filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
+
+    pollStations: () => timers.get(15000)(),
+    pollAnnouncements: () => timers.get(60000)(),
+    announcementCount: () => announcementLoads,
+    visibility(hidden){ sandbox.document.hidden=hidden; listeners.get('visibilitychange')(); },
+    status: () => $('stationCatalogStatus').textContent,
+    cards: () => $('stationCards').innerHTML,cardWrites:()=>$('stationCards').writes,
+    counts: () => [selections, clears, plays, closedBodies],
+    ok(index, stations){ requests[index].resolve({ok:true,json:async()=>({stations})}); },
+    bad(index){ requests[index].resolve({ok:false,body:{async cancel(){closedBodies++;}}}); },
+  };
+}
+
+const alpha = {slug:'alpha',name:'Alpha FM',streamUrl:'https://radio.invalid/alpha'};
+const beta = {slug:'beta',name:'Beta FM',streamUrl:'https://radio.invalid/beta'};
+
+test('first load shows pending rather than zero, then true empty only after a successful response', async () => {
+  assert.match(html,/id="stationCatalogStatus" role="status" aria-live="polite"/);
+  const f=fixture();
+  f.renderCards();
+  const load=f.loadStations();
+  assert.match(f.status(),/Loading stations/);
+  assert.doesNotMatch(f.cards(),/No stations/);
+  f.ok(0,[]);
+  await load;
+  assert.match(f.status(),/No stations are available/);
+  assert.equal(f.selected(),null);
+  assert.equal(f.counts()[2],0);
+});
+
+test('failed initial request is distinct from empty and explicitly labels optional demo fallback', async () => {
+  const without=fixture();
+  const a=without.loadStations();
+  without.bad(0);
+  await a;
+  assert.match(without.status(),/Could not load/);
+  assert.equal(without.counts()[3],1);
+
+  const withDemo=fixture([alpha]);
+  const b=withDemo.loadStations();
+  withDemo.requests[0].reject(new Error('synthetic network failure'));
+  await b;
+  assert.match(withDemo.status(),/saved demo stations/);
+  assert.match(withDemo.cards(),/Alpha FM/);
+  const retry=withDemo.refreshStationStatus();
+  withDemo.ok(1,[alpha,beta]);
+  await retry;
+  assert.equal(withDemo.status(),'');
+  assert.equal(withDemo.selected().slug,'alpha');
+  assert.equal(withDemo.counts()[2],0);
+});
+
+test('refresh failure keeps the selected station and its cards; successful removal never starts another station', async () => {
+  const f=fixture();
+  const first=f.loadStations();
+  const inFlight=f.refreshStationStatus();
+  assert.equal(f.requests.length,1);
+  await inFlight;
+  f.ok(0,[alpha]);
+  await first;
+  const cards=f.cards();
+  const failed=f.refreshStationStatus();
+  f.bad(1);
+  await failed;
+  assert.equal(f.cards(),cards);
+  assert.equal(f.selected().slug,'alpha');
+  assert.match(f.status(),/Showing the last available list/);
+  const refreshed=f.refreshStationStatus();
+  f.ok(2,[beta]);
+  await refreshed;
+  assert.equal(f.status(),'');
+  assert.equal(f.selected(),null);
+  assert.match(f.cards(),/Beta FM/);
+  assert.equal(f.counts()[2],0);
+});
+
+for (const playback of ['paused', 'playing']) {
+  test('returning while a deferred station refresh is pending preserves ' + playback + ' state', async () => {
+    const f=fixture();
+    const first=f.loadStations();
+    f.ok(0,[alpha,beta]);
+    await first;
+    const playing=playback==='playing';
+    f.audio.paused=!playing;
+    f.setIntent(playing);
+
+    f.pollStations();
+    assert.equal(f.requests.length,2);
+    f.visibility(true);
+    f.pollStations();
+    f.pollAnnouncements();
+    assert.equal(f.requests.length,2);
+    assert.equal(f.announcementCount(),0);
+
+    f.visibility(false);
+    assert.equal(f.requests.length,2);
+    assert.equal(f.announcementCount(),1);
+    assert.deepEqual(f.counts(),[1,0,0,0]);
+    f.ok(1,[{...alpha,name:'Alpha FM refreshed'},beta]);
+    await new Promise(setImmediate);
+
+    assert.equal(f.selected().slug,'alpha');
+    assert.equal(f.selected().name,'Alpha FM refreshed');
+    assert.equal(f.audio.paused,!playing);
+    assert.deepEqual(f.counts(),[1,0,0,0]);
+    f.pollStations();
+    assert.equal(f.requests.length,3);
+    f.ok(2,[alpha,beta]);
+    await new Promise(setImmediate);
+  });
+}
+
+const tgStation={slug:'dushanbe',name:'Ҷаҳон FM',company_slug:'road',company_name:'Роҳи Нав',description:'Радиои тоҷикӣ',streamUrl:'https://radio.invalid/tg'};
+const ruStation={slug:'moscow',name:'Радио Мир',company_slug:'road',company_name:'Роҳи Нав',description:'Москва',streamUrl:'https://radio.invalid/ru'};
+const enStation={slug:'alpha',name:'Alpha FM',company_slug:'alpha-co',company_name:'Alpha company',description:'Road music',streamUrl:'https://radio.invalid/alpha'};
+async function ready(f, stations=[tgStation,ruStation,enStation]) {
+  const load=f.loadStations();f.ok(0,stations);await load;
+}
+
+test('station search uses multilingual normalized tokens without selecting or starting playback',async()=>{
+  const f=fixture();await ready(f);
+  f.search('ҶАҲОН   роҳи');
+  assert.match(f.cards(),/Ҷаҳон FM/);assert.doesNotMatch(f.cards(),/Радио Мир|Alpha FM/);
+  assert.equal(f.count(),'1 station');assert.equal(f.selected().slug,'dushanbe');
+  f.search('мосКВА');assert.match(f.cards(),/Радио Мир/);
+  f.search('alphabet missing');assert.equal(f.cards(),'');assert.match(f.filterStatus(),/No stations match/);
+  assert.equal(f.count(),'0 stations');assert.equal(f.status(),'');assert.equal(f.selected().slug,'dushanbe');
+  f.search('');assert.equal(f.count(),'3 stations');assert.equal(f.counts()[2],0);
+});
+
+test('favorites are explicit local choices, survive reopen, and cannot play or change selected station',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);
+  f.favorite(ruStation);f.only(true);
+  assert.match(f.cards(),/Радио Мир/);assert.doesNotMatch(f.cards(),/Ҷаҳон FM|Alpha FM/);
+  assert.match(f.cards(),/aria-pressed="true" aria-label="Favorite station: Радио Мир"/);
+  assert.equal(f.selected().slug,'dushanbe');assert.equal(f.counts()[2],0);
+  assert.deepEqual([...store.values()].map(JSON.parse),[[JSON.stringify(['road','moscow'])]]);
+  const reopened=fixture([],store);await ready(reopened);reopened.only(true);
+  assert.match(reopened.cards(),/Радио Мир/);reopened.favorite(ruStation);
+  assert.equal(reopened.cards(),'');assert.match(reopened.filterStatus(),/No matching favorites/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[]);
+  assert.equal(reopened.counts()[2],0);
+});
+
+test('favorites survive temporary absence without leaking across identical slugs in distinct companies',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(ruStation);f.only(true);
+  const refresh=f.refreshStationStatus();f.ok(1,[{...ruStation,company_slug:'other',name:'Other radio'},tgStation]);await refresh;
+  assert.equal(f.cards(),'');assert.match(f.filterStatus(),/No matching favorites/);
+  const restored=f.refreshStationStatus();f.ok(2,[ruStation,tgStation]);await restored;
+  assert.match(f.cards(),/Радио Мир/);assert.equal(f.counts()[2],0);
+});
+
+test('storage denial or conflict retains tab favorites and warns without overwriting existing data',async()=>{
+  const store=new Map(),f=fixture([],store,true);await ready(f);f.favorite(ruStation);f.only(true);
+  assert.match(f.cards(),/Радио Мир/);assert.match(f.filterStatus(),/this tab only/);assert.equal(store.size,0);
+  const b=fixture([],store);await ready(b);store.set('wayline-station-favorites-v1',JSON.stringify([JSON.stringify(['alpha-co','alpha'])]));
+  b.favorite(ruStation);assert.match(b.filterStatus(),/this tab only/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['alpha-co','alpha'])]);
+  assert.equal(b.counts()[2],0);
+});
+
+test('duplicate card polling keeps rendered controls and search independent of selected station',async()=>{
+  const f=fixture();await ready(f);f.search('alpha');const before=f.cards(),writes=f.cardWrites();
+  const refresh=f.refreshStationStatus();f.ok(1,[tgStation,ruStation,enStation]);await refresh;
+  assert.equal(f.cards(),before);assert.equal(f.cardWrites(),writes);assert.equal(f.selected().slug,'dushanbe');assert.equal(f.counts()[2],0);
+});
+
+test('manage favorites removes an unavailable identity without changing current selection or playback',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(ruStation);f.favorite(tgStation);
+  const refresh=f.refreshStationStatus();f.ok(1,[tgStation,enStation]);await refresh;
+  assert.match(f.manager(),/road \/ moscow/);assert.match(f.manager(),/Not in current list/);
+  assert.match(f.manager(),/Ҷаҳон FM/);
+  const before=f.selected().slug;f.removeSaved(ruStation);
+  assert.doesNotMatch(f.manager(),/moscow/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['road','dushanbe'])]);
+  assert.equal(f.selected().slug,before);assert.equal(f.counts()[2],0);
+  const restored=f.refreshStationStatus();f.ok(2,[ruStation,tgStation]);await restored;
+  f.only(true);assert.doesNotMatch(f.cards(),/Радио Мир/);
+});
+test('clear favorites requires confirmation and does not erase a changed saved snapshot',async()=>{
+  const store=new Map(),f=fixture([],store);await ready(f);f.favorite(tgStation);f.favorite(ruStation);
+  const previous=store.get('wayline-station-favorites-v1');f.clearSaved(false);
+  assert.equal(store.get('wayline-station-favorites-v1'),previous);
+  store.set('wayline-station-favorites-v1',JSON.stringify([JSON.stringify(['alpha-co','alpha'])]));
+  f.clearSaved();assert.match(f.filterStatus(),/this tab only/);
+  assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['alpha-co','alpha'])]);
+  assert.equal(f.counts()[2],0);
+});
+test('explicit clear resets only a known malformed saved snapshot, then allows new favorites',async()=>{
+  const key='wayline-station-favorites-v1',store=new Map([[key,'{invalid json']]),f=fixture([],store);await ready(f);
+  assert.match(f.filterStatus(),/this tab only/);
+  f.favorite(ruStation);assert.equal(store.get(key),'{invalid json');
+  f.clearSaved(false);assert.equal(store.get(key),'{invalid json');
+  f.clearSaved();assert.deepEqual(JSON.parse(store.get(key)),[]);
+  f.favorite(tgStation);assert.deepEqual(JSON.parse(store.get(key)),[JSON.stringify(['road','dushanbe'])]);
+  assert.equal(f.counts()[2],0);
+});
+test('clear and remove preserve durable preferences independently of search and reopen',async()=>{
+  const key='wayline-station-favorites-v1',store=new Map(),f=fixture([],store);await ready(f);
+  f.favorite(tgStation);f.favorite(ruStation);f.search('alpha');f.only(true);
+  assert.match(f.manager(),/Ҷаҳон FM/);assert.match(f.manager(),/Радио Мир/);
+  f.clearSaved();assert.deepEqual(JSON.parse(store.get(key)),[]);
+  assert.match(f.manager(),/No saved favorites/);assert.equal(f.selected().slug,'dushanbe');
+  const reopened=fixture([],store);await ready(reopened);reopened.only(true);assert.equal(reopened.cards(),'');
+  assert.equal(reopened.counts()[2],0);
+});
+
+const linkedAlpha={...alpha,company_slug:"alpha-co"}, linkedBeta={...beta,company_slug:"beta-co"};
+
+test("selection-only link opens exact catalog station, never first station or playback",async()=>{
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();assert.equal(f.selected(),null);
+    f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    assert.equal(f.selected().slug,"beta");assert.equal(f.selected().company_slug,"beta-co");
+    assert.equal(f.counts()[2],0);assert.equal(f.requests[0].options.cache,"no-store");
+});
+test("linked catalog failure cannot select a saved demo, then exact retry can resolve",async()=>{
+    const f=fixture([linkedAlpha,linkedBeta],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();f.bad(0);await load;
+    assert.equal(f.selected(),null);assert.doesNotMatch(f.cards(),/Alpha FM|Beta FM/);
+    assert.match(f.status(),/linked station/i);
+    const retry=f.refreshStationStatus();f.ok(1,[linkedAlpha,linkedBeta]);await retry;
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+for(const [name,hint,items] of [
+    ["missing","#station=beta-co/beta",[linkedAlpha]],
+    ["wrong company","#station=beta-co/beta",[linkedAlpha,{...linkedBeta,company_slug:"other"}]],
+    ["duplicate","#station=beta-co/beta",[linkedAlpha,linkedBeta,{...linkedBeta}]],
+    ["cross-company duplicate","#station=beta-co/beta",[linkedBeta,{...linkedBeta,company_slug:"other"}]],
+    ["malformed","#station=https://invalid.example/stream",[linkedAlpha,linkedBeta]],
+    ["encoded","#station=beta-co/%62eta",[linkedAlpha,linkedBeta]],
+    ["oversize","#station=beta-co/"+"x".repeat(81),[linkedAlpha,linkedBeta]],
+]){
+    test("linked "+name+" selects no station and leaves a deliberate choice",async()=>{
+        const f=fixture([],new Map(),false,hint);const load=f.loadStations();f.ok(0,items);await load;
+        assert.equal(f.selected(),null);assert.match(f.status(),/linked station|station link/i);
+        if(items.some(x=>x.slug==="alpha")){f.select("alpha");assert.equal(f.selected().slug,"alpha");}
+        assert.equal(f.counts()[2],0);
+    });
+}
+test("linked refresh cannot silently change company or reuse failed catalog",async()=>{
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");
+    const load=f.loadStations();f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    const fail=f.refreshStationStatus();f.bad(1);await fail;assert.equal(f.selected(),null);
+    const retry=f.refreshStationStatus();f.ok(2,[linkedAlpha,{...linkedBeta,company_slug:"other"}]);await retry;
+    assert.equal(f.selected(),null);assert.equal(f.counts()[2],0);
+});
+
+test("fragment change while old catalog is in flight clears selection and ignores old result",async()=>{
+    const f=fixture([],new Map(),false,"#station=alpha-co/alpha");
+    const old=f.loadStations();f.hash("#station=beta-co/beta");assert.equal(f.selected(),null);
+    f.ok(0,[linkedAlpha,linkedBeta]);await old;assert.equal(f.selected(),null);
+    assert.equal(f.requests.length,2);f.ok(1,[linkedAlpha,linkedBeta]);await new Promise(setImmediate);
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+test("changing the fragment after linked selection clears it before the new verified read",async()=>{
+    const f=fixture([],new Map(),false,"#station=alpha-co/alpha");
+    let load=f.loadStations();f.ok(0,[linkedAlpha,linkedBeta]);await load;
+    f.hash("#station=beta-co/beta");assert.equal(f.selected(),null);
+    f.ok(1,[linkedAlpha,linkedBeta]);await new Promise(setImmediate);
+    assert.equal(f.selected().slug,"beta");assert.equal(f.counts()[2],0);
+});
+test("linked catalog malformed rows and observed offline result fail closed",async()=>{
+    for(const rows of [[linkedBeta,null],[linkedBeta,{slug:"",name:null,company_slug:"beta-co"}]]){
+        const f=fixture([],new Map(),false,"#station=beta-co/beta");const load=f.loadStations();f.ok(0,rows);await load;
+        assert.equal(f.selected(),null);assert.match(f.status(),/Could not verify/);
+    }
+    const f=fixture([],new Map(),false,"#station=beta-co/beta");const load=f.loadStations();f.offline();f.ok(0,[linkedBeta]);await load;
+    assert.equal(f.selected(),null);assert.equal(f.counts()[2],0);
+});
+
+test("station slug generated from a maximum-length company slug is supported",async()=>{
+    const company="a".repeat(70),slug=company+"-radio";
+    const f=fixture([],new Map(),false,"#station="+company+"/"+slug);
+    const load=f.loadStations();f.ok(0,[linkedAlpha,{...linkedBeta,slug,company_slug:company}]);await load;
+    assert.equal(f.selected().slug,slug);assert.equal(f.counts()[2],0);
+});
