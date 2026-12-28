@@ -186,8 +186,10 @@ def main():
                       window.fixtureAudit={mode:'overlap',reads:[]};
                       window.fixtureTeam={mode:'exact',reads:[],members:[
                         {id:'00000000-0000-4000-8000-000000000001',email:'self@example.invalid',role:'company_admin',created_at:'2026-12-27T00:00:00.000Z'},
-                        {id:'00000000-0000-4000-8000-000000000002',email:'member@example.invalid',role:'viewer',created_at:'2026-12-27T00:00:00.000Z'}],
-                        invitations:[{id:'00000000-0000-4000-8000-000000000003',email:'invite@example.invalid',role:'editor',created_at:'2026-12-27T00:00:00.000Z',expires_at:'2027-01-03T00:00:00.000Z',accepted_at:null,revoked_at:null}]};
+                        {id:'00000000-0000-4000-8000-000000000002',email:'member@example.invalid',role:'viewer',created_at:'2026-12-27T00:00:00.000Z'},
+                        {id:'00000000-0000-4000-8000-000000000004',email:'other-member@example.invalid',role:'editor',created_at:'2026-12-27T00:00:00.000Z'}],
+                        invitations:[{id:'00000000-0000-4000-8000-000000000003',email:'invite@example.invalid',role:'editor',created_at:'2026-12-27T00:00:00.000Z',expires_at:'2027-01-03T00:00:00.000Z',accepted_at:null,revoked_at:null},
+                        {id:'00000000-0000-4000-8000-000000000005',email:'other-invite@example.invalid',role:'viewer',created_at:'2026-12-27T00:00:00.000Z',expires_at:'2027-01-03T00:00:00.000Z',accepted_at:null,revoked_at:null}]};
                       window.fixtureStation={kind:'unknown',row:{id:'fixture-station',company_id:'fiction',row_version:'20',name:'Fixture station',slug:'fixture-station',description:'Synthetic station',is_active:true,stream_url:null,is_live:false}};
 
                       window.confirm=message=>{fixtureReview.confirms.push(message);return fixtureReview.accept};
@@ -416,6 +418,35 @@ def main():
                 member_change='[data-action="change-member-role"][data-id="00000000-0000-4000-8000-000000000002"]'
                 wait_for(lambda:driver.js("return !!document.querySelector(arguments[0])&&document.querySelector('#teamMembers').innerText.includes('self@example.invalid')&&document.querySelector('#invitationList').innerText.includes('invite@example.invalid')",member_change),"exact scoped synthetic Team lists")
                 verify(driver.js("return !document.querySelector(arguments[0])",'[data-id="00000000-0000-4000-8000-000000000001"][data-action]'),"self membership has no change or remove control")
+                # No activation: check the actual computed accessible names and focus on the scoped fake rows.
+                team_actions=("change-member-role","remove-member","revoke-invitation")
+                team_targets=((("002","member@example.invalid"),("004","other-member@example.invalid")),
+                              (("002","member@example.invalid"),("004","other-member@example.invalid")),
+                              (("003","invite@example.invalid"),("005","other-invite@example.invalid")))
+                requests_before=driver.js("return fixtureCalls.length")
+                try:
+                    for language,labels in (("en",("Change role","Remove member","Revoke invitation")),
+                                            ("ru",("Изменить роль","Удалить участника","Отозвать приглашение")),
+                                            ("tg",("Тағйири нақш","Ҳазфи аъзо","Бекор кардани даъват"))):
+                        driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
+                        for width in (320,360):
+                            cdp(driver,"Emulation.setDeviceMetricsOverride",{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False})
+                            wait_for(lambda:driver.js("return window.innerWidth===arguments[0]&&!document.querySelector('#team').classList.contains('hidden')",width),"compact synthetic Team "+language+str(width))
+                            for action,label,targets in zip(team_actions,labels,team_targets):
+                                names=[]
+                                for suffix,email in targets:
+                                    selector=f'[data-action="{action}"][data-id="00000000-0000-4000-8000-000000000{suffix}"]'
+                                    item=driver.call("POST","/element",{"using":"css selector","value":selector})
+                                    ident=item["element-6066-11e4-a52e-4f735466cecf"]
+                                    computed=driver.call("GET",f"/element/{ident}/computedlabel")
+                                    names.append(computed)
+                                    verify(computed==label+": "+email,"contextual computed name "+language+str(width)+action+suffix)
+                                    verify(driver.js("const b=document.querySelector(arguments[0]);b.focus();return document.activeElement===b&&b.textContent===arguments[1]&&b.closest('.list-row').querySelector('strong').textContent===arguments[2]",selector,label,email),"focusable action and unchanged visible row "+suffix)
+                                verify(len(set(names))==2,"distinct contextual names "+action)
+                    verify(driver.js("return fixtureCalls.length===arguments[0]",requests_before),"context review emits no synthetic API requests")
+                finally:
+                    cdp(driver,"Emulation.clearDeviceMetricsOverride",{})
+                    driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
                 driver.js("window.fixtureTeamPrompt=window.prompt;window.fixtureTeamConfirm=window.confirm;window.confirm=()=>true;window.prompt=()=>{document.querySelector('[data-page=library]').click();document.querySelector('[data-page=team]').click();return 'editor'}")
                 driver.click(member_change)
                 verify(driver.js("return !fixtureCalls.some(c=>c.method==='PATCH'&&c.path.includes('/admin/members/'))"),"observed Team navigation ABA during role prompt sends no mutation")
