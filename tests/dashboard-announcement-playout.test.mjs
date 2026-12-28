@@ -9,6 +9,7 @@ test('announcement workflow explains browser-side TTS playback accurately in all
   assert.match(dashboard, /announcementsDesc:'Готовьте объявления на трёх языках\. PWA слушателя воспроизводит TTS поверх музыки; прямой Icecast остаётся музыкальным\.'/);
   assert.match(dashboard, /announcementsDesc:'Эълонҳои ширкатро бо се забон омода кунед\. PWA-и шунаванда TTS-ро болои мусиқӣ пахш мекунад; Icecast мустақим танҳо мусиқӣ мемонад\.'/);
   assert.equal((dashboard.match(/announcementApproved:'/g) || []).length, 3);
-  assert.match(dashboard, /toast\(tr\('announcementApproved'\)\)/);
+  assert.match(dashboard, /toast\(tr\(refreshed\?'announcementReviewSaved':'announcementReviewRefreshFailed'\)\)/);
+  assert.equal((dashboard.match(/announcementReviewSaved\"?:/g) || []).length, 3);
   assert.doesNotMatch(dashboard, /It appears in listener updates; it is not inserted into the live music stream/);
 });

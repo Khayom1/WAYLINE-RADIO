@@ -176,6 +176,20 @@ def update_catalog(driver, server, stations, expected_text):
              "catalog refresh: " + expected_text)
 
 
+def detached_click(driver, container, selector):
+    # The click's DOM propagation path is already established before the
+    # capturing listener replaces its target with an equivalent fresh button.
+    # Native DOM source fixture only; no media action or real stream.
+    verify(driver.js("""const [container, selector]=arguments;
+      const root=document.querySelector(container),old=root.querySelector(selector);
+      let replaced=false;
+      root.addEventListener('click',()=>{
+        const fresh=old.cloneNode(true);old.replaceWith(fresh);
+        replaced=!old.isConnected&&root.contains(fresh)&&fresh.isConnected;
+      },{capture:true,once:true});
+      old.click();return replaced;""",container,selector),"exact click target detached during capture")
+
+
 def check_listener(driver, server, origin):
     # Real Chromium, but no external fonts or network media are permitted.
     driver.call("POST", "/goog/cdp/execute", {"cmd": "Network.enable", "params": {}})
@@ -186,6 +200,28 @@ def check_listener(driver, server, origin):
     verify(driver.js("return document.querySelector('#trackName').textContent")==TG["name"], "default station shown, not playing")
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && document.querySelector('#playButton').disabled"),
            "no stream URL and no autoplay")
+    before_favorites=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    # Explicit keyboard navigation from selected row; disabled Play is not
+    # an action. The heading is programmatically focusable instead.
+    item=driver.call("POST","/element",{"using":"css selector","value":".station-open-player"})
+    driver.call("POST","/element/"+item["element-6066-11e4-a52e-4f735466cecf"]+"/value",{"text":"\ue007"})
+    verify(driver.js("return document.activeElement.id==='trackName'&&!document.querySelector('#radioAudio').getAttribute('src')"),"selected row keyboard Open player reaches idle player heading")
+    driver.click("#backToStations")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Back returns to discovery without media")
+    detached_click(driver,"#stationCards",".station-open-player")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"detached Open player cannot move focus or start playback")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_favorites,"navigation does not mutate favorites")
+    driver.js("document.querySelector('.station-open-player').focus()")
+    renamed={**TG,"name":TG["name"]+" synthetic renamed"}
+    update_catalog(driver,server,[renamed,RU,EN],renamed["name"])
+    verify(driver.js("return document.activeElement.dataset.playerSelection===arguments[0]&&!document.querySelector('#radioAudio').getAttribute('src')",json.dumps(["road","dushanbe"],separators=(",",":"))),"renamed selected row retains player navigation focus")
+    update_catalog(driver,server,[TG,RU,EN],TG["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"original selected name restored after navigation focus test")
+    detached_click(driver,"#stationCards",".station-entry:nth-child(2) .station-card")
+    verify(driver.js("return document.querySelector('#trackName').textContent")==TG["name"],"detached card did not switch station")
+    detached_click(driver,"#stationCards",".station-entry:nth-child(2) .station-favorite")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_favorites,"detached star did not change saved favorites")
+    verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')"),"detached actions did not initiate media")
     driver.click(".station-entry:nth-child(2) .station-favorite")
     verify(driver.js("return document.querySelector('.station-entry:nth-child(2) .station-favorite').getAttribute('aria-pressed')")== "true", "favorite pressed state")
     expected = json.dumps(["road", "moscow"], separators=(",", ":"))
@@ -202,20 +238,162 @@ def check_listener(driver, server, origin):
     verify(driver.js("return document.activeElement.id")=="stationSearch", "polling does not steal outside focus")
     driver.click("#favoriteManagerSummary")
     verify(driver.js("return document.querySelector('#favoriteManagerList').innerText.includes('road / moscow')"), "unavailable saved identity visible in manager")
+    before_remove=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    detached_click(driver,"#favoriteManagerList","[data-remove-favorite]")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_remove,"detached manager button did not remove saved identity")
     driver.click("#favoriteManagerList [data-remove-favorite]")
     verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))", KEY)==[], "remove unavailable saved identity")
     verify(driver.js("return document.activeElement.id")=="favoriteManagerSummary", "focus returns to manager summary after removal")
     verify(driver.js("return document.querySelector('#trackName').textContent")==TG["name"], "filter and favorite operations did not switch station")
-    for language in ("ru", "tg"):
+    # Explicit favorite choices survive ambiguous catalog rows without giving
+    # those rows authority to label, filter or mutate the stored identity.
+    update_catalog(driver,server,[TG,RU,EN],RU["name"])
+    driver.click(".station-entry:has([data-slug='moscow']) .station-favorite")
+    ambiguous={**RU,"companySlug":"conflicting-company","name":"Synthetic conflicting favorite"}
+    update_catalog(driver,server,[TG,ambiguous,EN],ambiguous["name"])
+    verify(driver.js("""const row=document.querySelector('.station-entry:has([data-slug="moscow"])');
+        return row.querySelector('.station-card').disabled&&!row.querySelector('[data-favorite]')&&
+        document.querySelector('#favoriteManagerList').innerText.includes('road / moscow')&&
+        !document.querySelector('#favoriteManagerList').innerText.includes(arguments[0]);""",ambiguous["name"]),"conflicting catalog row cannot claim saved favorite")
+    before_ambiguous=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    # Inject a synthetic current-container action: even a forged dataset for
+    # this ambiguous key must fail the current catalog's admission predicate.
+    driver.js("""const button=document.createElement('button');button.dataset.favorite=arguments[0];
+        document.querySelector('#stationCards').append(button);button.click();button.remove();""",expected)
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_ambiguous,"ambiguous attached action cannot remove saved favorite")
+    duplicate={**RU,"name":"Synthetic duplicate favorite"}
+    update_catalog(driver,server,[TG,RU,duplicate,EN],duplicate["name"])
+    verify(driver.js("""const entries=[...document.querySelectorAll('.station-entry:has([data-slug="moscow"])')];
+        return entries.length===2&&entries.every(e=>!e.querySelector('[data-favorite]'))&&
+        document.querySelector('#favoriteManagerList').innerText.includes('road / moscow');"""),"duplicate coherent identity remains unlisted")
+    driver.click("#favoritesOnly")
+    verify(driver.js("return !document.querySelector('.station-card')"),"ambiguous saved key is not a filter match")
+    driver.click("#favoritesOnly")
+    restored={**RU,"name":"Synthetic unique restored favorite"}
+    update_catalog(driver,server,[TG,restored,EN],restored["name"])
+    verify(driver.js("""return document.querySelector('.station-entry:has([data-slug="moscow"]) [data-favorite]').getAttribute('aria-pressed')==='true'&&
+        document.querySelector('#favoriteManagerList').innerText.includes(arguments[0]);""",restored["name"]),"uniquely restored favorite is recognized without storage mutation")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_ambiguous,"restored favorite preserves storage")
+    driver.click("#favoriteManagerList [data-remove-favorite]")
+    update_catalog(driver,server,[TG,EN],EN["name"])
+    wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"fixture returns original catalog")
+    verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))",KEY)==[],"explicit manager removal remains available")
+    verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0]&&!document.querySelector('#radioAudio').getAttribute('src')",TG["name"]),"favorite ambiguity never switches or starts playback")
+    # The original saved list is empty; exercise real same-origin tab storage events.
+    original = driver.call("GET", "/window")
+    second = None
+    observe = """const key=arguments[0];window.favoriteFixtureEvents=0;
+        addEventListener('storage', e => {
+          if(e.isTrusted && e.storageArea===localStorage && e.key===key)
+            window.favoriteFixtureEvents++;
+        });"""
+    driver.js(observe, KEY)
+    try:
+        second = driver.call("POST", "/window/new", {"type": "tab"})["handle"]
+        driver.call("POST", "/window", {"handle": second})
+        driver.call("POST", "/goog/cdp/execute", {"cmd": "Network.enable", "params": {}})
+        driver.call("POST", "/goog/cdp/execute", {"cmd": "Network.setBlockedURLs",
+            "params": {"urls": ["*fonts.googleapis.com*", "*fonts.gstatic.com*"]}})
+        driver.goto(origin + "/?favorite-tab-fixture=1")
+        wait_for(lambda: driver.js("return !!document.querySelector('[data-favorite]') && document.querySelector('#trackName').textContent===arguments[0]", TG["name"]), "second tab catalog is ready")
+        driver.js(observe, KEY)
+        verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))", KEY)==[], "second tab starts from unchanged empty list")
+        driver.click(".station-entry:has([data-slug='dushanbe']) .station-favorite")
+        exact_tg = json.dumps([TG["company_slug"], TG["slug"]], ensure_ascii=False, separators=(",", ":"))
+        verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))", KEY)==[exact_tg], "second tab explicitly adds one exact favorite")
+        driver.call("POST", "/window", {"handle": original})
+        wait_for(lambda: driver.js("return window.favoriteFixtureEvents>=1 && [...document.querySelectorAll('[data-favorite]')].some(e=>e.dataset.favorite===arguments[0]&&e.getAttribute('aria-pressed')==='true')", exact_tg), "original tab receives trusted storage event and displays shared favorite")
+        verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0] && !document.querySelector('#radioAudio').getAttribute('src')", TG["name"]), "storage event preserves original selection and idle audio")
+        driver.click(".station-entry:has([data-slug='dushanbe']) .station-favorite")
+        verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))", KEY)==[], "original tab removes the exact favorite")
+        driver.call("POST", "/window", {"handle": second})
+        wait_for(lambda: driver.js("return window.favoriteFixtureEvents>=1 && [...document.querySelectorAll('[data-favorite]')].some(e=>e.dataset.favorite===arguments[0]&&e.getAttribute('aria-pressed')==='false')", exact_tg), "second tab receives trusted reverse event and clears displayed favorite")
+        verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0] && !document.querySelector('#radioAudio').getAttribute('src')", TG["name"]), "reverse event preserves second selection and idle audio")
+    finally:
+        if second is not None:
+            try:
+                driver.call("POST", "/window", {"handle": second})
+                driver.call("DELETE", "/window")
+            finally:
+                driver.call("POST", "/window", {"handle": original})
+    verify(driver.js("""
+        const sheet=[...document.styleSheets].find(s=>s.href && new URL(s.href).pathname.endsWith('/css/style.css'));
+        return !!sheet && [...sheet.cssRules].every(r=>r.type!==CSSRule.IMPORT_RULE && r.type!==CSSRule.FONT_FACE_RULE)
+            && getComputedStyle(document.body).fontFamily.includes('system-ui')
+            && getComputedStyle(document.querySelector('.hero h1')).fontFamily.includes('sans-serif')
+            && performance.getEntriesByType('resource').every(e=>!/(fonts\\.googleapis|fonts\\.gstatic)\\.com/.test(e.name));
+    """), "listener typography has no remote font stylesheet or resource")
+    for language in ("en", "ru", "tg"):
         driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", language)
         for width in (320, 360):
             driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
                 "params": {"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False}})
+            for selector in (".brand","#languageSelect",".admin-link","#stationSearch",".favorites-filter",".station-card",".station-favorite",".station-open-player","#backToStations"):
+                target=driver.js("""const e=document.querySelector(arguments[0]);e.scrollIntoView({block:'center',inline:'nearest'});
+                  const r=e.getBoundingClientRect(),p=[[r.left+4,r.top+4],[r.right-4,r.bottom-4],[r.left+r.width/2,r.top+r.height/2]];
+                  return {width:r.width,height:r.height,inside:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,
+                    hits:p.every(([x,y])=>e.contains(document.elementFromPoint(x,y))),enabled:!e.disabled};""",selector)
+                verify(target["height"]>=44 and target["width"]>=44 and target["inside"] and target["hits"] and target["enabled"],
+                       f"{language} at {width}px discovery target {selector}: {target}")
+            verify(driver.js("""const lum=c=>c.match(/[0-9.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0);
+                const control=['#languageSelect','#stationSearch','.station-card:not(.selected)','.station-favorite:not([aria-pressed=true])'];
+                const surfaces=['rgb(9,18,22)','rgb(18,31,37)','rgb(20,37,42)','rgb(20,45,42)'].map(lum);
+                return control.every(selector=>{const e=document.querySelector(selector);if(!e)return false;
+                  const s=getComputedStyle(e),a=lum(s.borderTopColor);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1&&surfaces.every(b=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3);
+                });"""), f"{language} at {width}px discovery boundaries contrast")
+            expected_jump={"en":"Open player","ru":"Открыть плеер","tg":"Кушодани плеер"}[language]
+            verify(driver.js("return document.querySelectorAll('.station-open-player').length===1&&document.querySelector('.station-open-player').textContent===arguments[0]",expected_jump),f"{language} at {width}px selected row exposes one localized player route")
             dims=driver.js("return {viewport:innerWidth,scroll:document.documentElement.scrollWidth}")
             verify(dims["viewport"]==width and dims["scroll"]<=width, f"{language} at {width}px has no horizontal overflow: {dims}")
+            label=driver.js("""
+                const label=document.querySelector('label[for="announcementAutoPlay"]');
+                const input=document.querySelector('#announcementAutoPlay');
+                label.scrollIntoView({block:'center',inline:'nearest'});
+                const box=label.getBoundingClientRect(), glyph=input.getBoundingClientRect();
+                const hits=[box.left+4,box.left+box.width/2,box.right-4].every(x=>{
+                    const el=document.elementFromPoint(x,box.top+box.height/2);
+                    return el===label || label.contains(el);
+                });
+                return {height:box.height,width:box.width,glyph:glyph.width,
+                    associated:label.control===input,hits,detached:!document.querySelector('#radioAudio').getAttribute('src')};
+            """)
+            verify(label["height"]>=44 and label["width"]>=44 and label["glyph"]>=18 and label["associated"]
+                   and label["hits"] and label["detached"], f"{language} at {width}px announcement touch target: {label}")
     # Selection-only linked stations use the real browser fragment and a fresh public
     # catalog. No click on Play; the fixture refuses every media request.
     driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change'))")
+    # A selected, idle managed station has an enabled Play control without
+    # a bound source. Retiring it while focused must leave keyboard discovery
+    # reachable, not focus on the body. All rows and media are synthetic.
+    focus_station={**TG,"name":TG["name"]+" focus fixture","stream_url":"/stream/synthetic-focus","is_live":True}
+    update_catalog(driver,server,[focus_station,EN],focus_station["name"])
+    wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"idle managed Play enabled")
+    driver.click(".station-open-player")
+    verify(driver.js("return document.activeElement.id==='playButton'&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Open player focuses available Play without activating it")
+    not_live={**focus_station,"name":focus_station["name"]+" not reported live","is_live":False}
+    update_catalog(driver,server,[not_live,EN],not_live["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#playButton').disabled"),"managed idle Play retired")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"focused idle Play retirement restores discovery focus without playback")
+    update_catalog(driver,server,[focus_station,EN],focus_station["name"])
+    wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"managed Play restored")
+    driver.js("document.querySelector('#playButton').focus()")
+    update_catalog(driver,server,[EN],EN["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent==='Choose a station'&&document.querySelector('#playButton').disabled"),"focused Play selection removed")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"removed selected station restores keyboard discovery without playback")
+    update_catalog(driver,server,[TG,EN],TG["name"])
+    driver.click("[data-slug=dushanbe]")
+    # Reusing a selected slug under another company must end selection, not
+    # transfer the old selection or keyboard focus to the replacement.
+    driver.js("document.querySelector('[data-slug=dushanbe]').focus()")
+    replacement={**TG,"company_slug":"replacement","name":"Synthetic replacement company station"}
+    server.announcement_companies.clear()
+    update_catalog(driver,server,[replacement,EN],replacement["name"])
+    verify(driver.js("return document.querySelector('#trackName').textContent==='Choose a station' && document.querySelector('#playButton').disabled && !document.querySelector('.station-card.selected') && document.activeElement.id==='stationSearch'"),"changed company clears exact selection and restores focus outside replacement")
+    verify(all(company!=["replacement"] for company in server.announcement_companies),"poll did not request replacement-company announcements")
+    update_catalog(driver,server,[TG,EN],TG["name"])
+    verify(driver.js("return document.querySelector('#trackName').textContent==='Choose a station' && document.querySelector('#playButton').disabled"),"restored original still requires explicit choice")
+    driver.click("[data-slug=dushanbe]")
+    verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0] && !document.querySelector('#radioAudio').getAttribute('src')",TG["name"]),"explicit original selection remains idle")
     alpha={**EN,"stream_url":"/stream/alpha","is_live":True}
     server.stations=[TG,alpha]
     server.announcement_companies.clear()
@@ -225,6 +403,9 @@ def check_listener(driver, server, origin):
     wait_for(lambda: ["alpha-co"] in server.announcement_companies,"only selected company announcement requested")
     verify(all(company==["alpha-co"] for company in server.announcement_companies),"linked selection never requested another company")
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && !document.querySelector('#playButton').disabled"),"linked Play available without attaching media")
+    driver.click(".station-open-player")
+    driver.click("#backToStations")
+    verify(driver.js("return location.hash==='#station=alpha-co/alpha'&&document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"linked player navigation preserves exact selection-only fragment and no media")
     driver.js("location.hash='#station=road/dushanbe'")
     wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"same-document fragment reselects exact verified station")
     server.catalog_fail=True

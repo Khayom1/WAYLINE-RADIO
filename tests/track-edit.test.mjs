@@ -14,15 +14,15 @@ test('track metadata updates are company-scoped and use a fixed SQL column allow
 
 test('track editing is available in the admin UI and collects the original license source', () => {
   assert.match(dashboard, /data-action.*edit-track/);
-  assert.match(dashboard, /async function editTrack\(id\)/);
-  assert.match(dashboard, /if\(a==='edit-track'\)return editTrack\(id\)/);
-  assert.match(dashboard, /Original license\/source URL or agreement reference/);
-  assert.match(dashboard, /license_source:licenseSource/);
+  assert.match(dashboard, /async function editTrack\(id,button\)/);
+  assert.match(dashboard, /if\(a==='edit-track'\)return editTrack\(id,b\)/);
+  assert.match(dashboard, /ask\('Source',oldLicenseSource\)/);
+  assert.match(dashboard, /license_source:licenseSource\.trim\(\)/);
 });
 
 test('rights changes require explicit re-verification in the track editor', () => {
   assert.match(dashboard, /const rightsChanged=licenseType\.trim\(\)!==oldLicenseType/);
-  assert.match(dashboard, /Type VERIFY only after checking the current rights document/);
+  assert.match(dashboard, /ask\('Verified',rightsChanged\?/);
   assert.match(dashboard, /license_verified:licenseVerified/);
 });
 
@@ -32,5 +32,5 @@ test('track metadata edits reject stale row versions from the administration UI'
   assert.ok(server.includes('SELECT id,xmin::text AS row_version FROM tracks'));
   assert.ok(server.includes('Track changed since it was loaded'));
   assert.ok(server.includes('Track changed while this edit was being saved'));
-  assert.ok(dashboard.includes('row_version:track.row_version'));
+  assert.ok(dashboard.includes('row_version:reviewed.row_version[1]'));
 });
