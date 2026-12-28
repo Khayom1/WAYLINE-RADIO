@@ -5,8 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from listener_browser_acceptance import CatalogHandler, Driver, TG, EN, wait_for, verify
 
-PLAYER="e89a5368128813b83c4ed8a7f8688cacd57edd64"
-ENTRY="feec12161554742fdb09fbfaebace99312cecc46"
+PLAYER="c083f0e79689653bda70435bf6500dc4c34d3ad4"
+ENTRY="8a62aeecd5cd46639cf5047699c1f1b1286ad91c"
 
 def blob(path):
     body=path.read_bytes()
@@ -125,6 +125,23 @@ def run(root):
             driver.click('[data-slug="alpha"]')
             assert_hidden(driver,"selection change hides previous link",False)
             show(driver,server.origin+FIRST_ENTRY+"#station=alpha-co/alpha")
+            # Actual DOM status only: selected fixture Alpha has no source,
+            # so locale projection must not produce an intermediate static
+            # no-stream rewrite or repeat identical polite text.
+            verify(driver.js("""const status=document.querySelector('#playerMessage'),select=document.querySelector('#languageSelect');
+              const change=lang=>{select.value=lang;select.dispatchEvent(new Event('change',{bubbles:true}))};
+              change('en');const observer=new MutationObserver(()=>{});
+              observer.observe(status,{childList:true,characterData:true,subtree:true});
+              const checks=[];
+              for(const [lang,expected] of [['en','No stream URL configured'],['ru','URL потока не настроен'],['tg','Суроғаи пахш танзим нашудааст']]){
+                const before=status.textContent;change(lang);const changed=observer.takeRecords().length;
+                checks.push(status.textContent===expected&&changed===(before===expected?0:1));
+                change(lang);checks.push(observer.takeRecords().length===0);
+              }
+              observer.disconnect();
+              return checks.every(Boolean)&&!status.hasAttribute('data-i18n')&&status.getAttribute('role')==='status'&&
+                document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').hasAttribute('src');
+            """),"localized dynamic player status changes once and identical values never rewrite")
             # Existing dialog is localized and must fit 320/360 without overflow.
             for language,label in (("en","Verified public"),("ru","Проверенная публичная"),("tg","Пайванди оммавии")):
                 driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))",language)
@@ -133,6 +150,17 @@ def run(root):
                     driver.call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False}})
                     verify(driver.js("""const f=document.querySelector('#stationLinkValue'),r=f.getBoundingClientRect();
                       return innerWidth===arguments[0]&&document.documentElement.scrollWidth<=innerWidth&&r.width>0&&r.left>=0&&r.right<=innerWidth+1;""",width),f"link control fits {width}px {language}")
+                    for selector in ("#showStationLink","#stationLinkValue"):
+                        target=driver.js("""const e=document.querySelector(arguments[0]);e.scrollIntoView({block:'center',inline:'nearest'});
+                          const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+                          const points=[[r.left+4,r.top+4],[r.right-4,r.bottom-4],[r.left+r.width/2,r.top+r.height/2]];
+                          return {width:r.width,height:r.height,inside:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,
+                            hits:points.every(([x,y])=>e.contains(document.elementFromPoint(x,y))),enabled:!e.disabled,
+                            boundary:s.borderTopColor==='rgb(120, 148, 155)'&&s.borderTopStyle==='solid',
+                            idle:!document.querySelector('#radioAudio').getAttribute('src')};""",selector)
+                        verify(target["height"]>=44 and target["width"]>=44 and target["inside"] and target["hits"] and target["enabled"] and target["boundary"] and target["idle"],
+                               f"selection-only {language} {width}px target {selector}: {target}")
+
             driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change'))")
             # Refresh ABA is distinct from first catalog load. Keep selected Alpha first.
             fresh2=[{**other,"name":"Fresh Alpha after outage"},first]
@@ -171,6 +199,13 @@ def run(root):
             # A legacy/API response without explicit compatible entry revokes display,
             # but its valid station list still renders and remains selectable.
             show(driver,server.origin+FIRST_ENTRY+"#station=alpha-co/alpha")
+            server.link_entry=NEXT_ENTRY
+            server.stations=[{**other,"name":"Alpha focused capability rotation"},first]
+            driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+            wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent==='Alpha focused capability rotation'"),"new qualified capability while field focused")
+            assert_hidden(driver,"new capability retires old value without auto reveal",False)
+            verify(driver.js("return document.activeElement===document.querySelector('#showStationLink')"),"visible focused field retirement returns to enabled Show")
+            show(driver,server.origin+NEXT_ENTRY+"#station=alpha-co/alpha")
             for capability,label in ((None,"legacy"),("/","unqualified"),(NEXT_ENTRY,"qualified revision change")):
                 server.link_entry=capability
                 name="Alpha catalog "+label
@@ -178,6 +213,8 @@ def run(root):
                 driver.js("document.dispatchEvent(new Event('visibilitychange'))")
                 wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",name),"fresh catalog processed "+label)
                 assert_hidden(driver,"previous link cleared "+label,capability!=NEXT_ENTRY)
+                if capability is None:
+                    verify(driver.js("return document.activeElement===document.querySelector('#stationSearch')"),"focused field with no replacement capability returns to station search")
             show(driver,server.origin+NEXT_ENTRY+"#station=alpha-co/alpha")
             # The fixture serves a separate synthetic entry directory so that
             # the browser actually opens the qualified route and selects Alpha.
@@ -186,11 +223,14 @@ def run(root):
             wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent==='Alpha catalog qualified revision change'"),"qualified URL selects exact intended station")
             verify(driver.js("return location.pathname===arguments[0]&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').hasAttribute('src')",NEXT_ENTRY),"qualified navigation never starts media")
             assert_hidden(driver,"qualified navigation requires explicit Show",False)
+            driver.js("document.querySelector('#showStationLink').focus()")
+            verify(driver.js("return document.activeElement===document.querySelector('#showStationLink')"),"synthetic visible Show is focused before failure")
             server.link_entry=FIRST_ENTRY
             server.catalog_fail=True
             driver.js("document.dispatchEvent(new Event('visibilitychange'))")
             wait_for(lambda:driver.js("return document.querySelector('#showStationLink').disabled"),"failed catalog disables link")
             assert_hidden(driver,"catalog failure clears exposed value",True)
+            verify(driver.js("return document.activeElement===document.querySelector('#stationSearch')"),"disabled focused Show moves to station search")
             server.catalog_fail=False
             server.stations=[first,{**first,"company_slug":"other"},other]
             # Select a verified unique slug then prove duplicate selected slug disables the link.

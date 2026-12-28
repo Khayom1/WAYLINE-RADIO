@@ -6,6 +6,17 @@ function timestamp(value) {
   return Date.parse(value);
 }
 
+// Public PostgreSQL timestamps serialize as UTC ISO strings. Missing/null
+// expiry means no declared deadline; malformed explicit values fail closed.
+export function announcementExpiryAllows(item, now = Date.now()) {
+  if (!item || !Number.isFinite(now)) return false;
+  const value = item.expires_at;
+  if (value === null || value === undefined) return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  const expiry = Date.parse(value);
+  return Number.isFinite(expiry) && new Date(expiry).toISOString() === (value.length === 20 ? value.slice(0,-1)+'.000Z' : value) && expiry > now;
+}
+
 export function selectAnnouncementCandidates(announcements, {
   language,
   sessionStartedAt,
@@ -23,7 +34,7 @@ export function selectAnnouncementCandidates(announcements, {
     .filter(item => {
       if (!item || typeof item.id !== 'string' || !item.id || seenIds.has(item.id)) return false;
       if (!Array.isArray(item.audio_languages) || !item.audio_languages.includes(language)) return false;
-      if (item.expires_at) { const expiresAt = timestamp(item.expires_at); if (!Number.isFinite(expiresAt) || expiresAt <= current) return false; }
+      if (!announcementExpiryAllows(item, current)) return false;
       const announcedAt = timestamp(item.scheduled_at || item.published_at || item.created_at);
       return Number.isFinite(announcedAt) && announcedAt >= started - 5000 && announcedAt <= current;
     })
