@@ -15,7 +15,8 @@ test('public announcements support an optional company slug filter', () => {
 test('listener requests announcements for the selected station and filters local fallback data', () => {
   assert.match(player, /company_slug:\s*company\?\.slug/);
   assert.match(player, /company_slug='\+encodeURIComponent\(companySlug\)/);
-  assert.match(player, /companyIds\.includes\(a\.companyId\|\|a\.company_id\)/);
+  assert.match(player, /scopedAlias\(a\.company_id,a\.companyId\)===local\.id/);
+  assert.match(player, /announcements\.filter\(exactFeedCompany\)/);
   const setStation = player.slice(player.indexOf('function setStation('), player.indexOf('function applyLang('));
   assert.match(setStation, /loadAnnouncements\(\)/);
 });

@@ -12,13 +12,16 @@ from urllib.parse import urlsplit, parse_qs
 from listener_browser_acceptance import CatalogHandler, Driver, TG, EN, wait_for, verify
 
 ROOT = Path(__file__).resolve().parent
-ROW = {"id": "lang-fixture", "company_name": "Synthetic company",
+ROW = {"id": "lang-fixture", "company_name": "Synthetic company", "company_slug":"road",
        "title_en": "Synthetic <title>", "body_ru": "Синтетический текст",
        "audio_languages": ["tg"]}
-EMPTY = {"id": "empty-fixture", "company_name": "Synthetic company",
+EMPTY = {"id": "empty-fixture", "company_name": "Synthetic company", "company_slug":"road",
          "title_en": "", "body_ru": "", "audio_languages": []}
-OTHER = {"id":"other-fixture", "title_en":"Other company", "body_en":"Private scope fixture",
+OTHER = {"id":"other-fixture", "company_slug":"alpha-co", "title_en":"Other company", "body_en":"Private scope fixture",
          "audio_languages":[]}
+MISSING = {"id":"missing-fixture","title_en":"Missing scope","audio_languages":["tg"]}
+CONFLICT = {"id":"conflict-fixture","company_slug":"road","companySlug":"alpha-co", "title_en":"Conflicting scope","audio_languages":["tg"]}
+ID_CONFLICT = {"id":"conflicting-id","company_slug":"road","company_id":"a","companyId":"b","title_en":"Conflicting database evidence","audio_languages":["tg"]}
 LABEL = {"tg":"Гӯш кардани эълон", "ru":"Прослушать объявление", "en":"Listen to announcement"}
 
 
@@ -29,7 +32,7 @@ class AnnouncementHandler(CatalogHandler):
             slug = parse_qs(url.query).get("company_slug", [""])[0]
             self.server.requests.append(url.path)
             self.server.announcement_queries.append(slug)
-            self.send_json({"announcements": {"road":[ROW,EMPTY],"alpha-co":[OTHER]}.get(slug,[])})
+            self.send_json({"announcements": {"road":self.server.road_rows,"alpha-co":[ROW,OTHER,MISSING]}.get(slug,[])})
         else:
             super().do_GET()
 
@@ -82,7 +85,7 @@ def check(driver, server, origin):
     first,empty=snap(driver)
     verify(first=={"title":ROW["title_en"],"titleLang":"en","body":ROW["body_ru"],"bodyLang":"ru",
        "audio":True,"label":LABEL["tg"],"source":"/api/v1/public/announcements/lang-fixture/audio/tg",
-       "paused":True,"injected":False},"actual mixed-language DOM and selected audio control, paused")
+       "paused":True,"injected":False},"actual mixed-language DOM and selected audio control, paused; foreign/missing/conflicting rows excluded")
     verify(empty["titleLang"] is None and empty["bodyLang"] is None and not empty["audio"],"empty fields have no fabricated language")
     driver.js("""window.fixtureAudio=document.querySelector('#messageList audio');
       window.fixtureCard=document.querySelector('#messageList article');
@@ -93,6 +96,44 @@ def check(driver, server, origin):
     verify(driver.js("""return window.fixtureAudio===document.querySelector('#messageList audio')&&
       window.fixtureCard===document.querySelector('#messageList article')&&document.activeElement.id==='stationSearch'"""),
       "identical refresh retains native element identity and outside keyboard focus")
+    # A second bulletin changes without touching the current manual control.
+    # Focus the actual native audio element only; playback remains forbidden.
+    driver.js("window.fixtureAudio.tabIndex=0;window.fixtureAudio.focus()")
+    verify(driver.js("return document.activeElement===window.fixtureAudio"),"manual audio keyboard focus")
+    server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,{**EMPTY,"title_en":"Unrelated update"}]
+    before=driver.js("return window.fixtureReads")
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return window.fixtureReads")>before and len(snap(driver))==2 and snap(driver)[1]["title"]=="Unrelated update","second bulletin updated")
+    verify(driver.js("""return window.fixtureAudio===document.querySelector('#messageList audio')&&
+       window.fixtureCard===document.querySelector('#messageList article')&&document.activeElement===window.fixtureAudio&&window.fixtureAudio.paused"""),
+       "unchanged manual control/card and keyboard focus retained despite unrelated change")
+    # A material change to the same ID must retire the former control.
+    server.road_rows=[{**ROW,"title_en":"Changed first"},EMPTY]
+    before=driver.js("return window.fixtureReads")
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return window.fixtureReads")>before and snap(driver)[0]["title"]=="Changed first","changed first bulletin")
+    verify(driver.js("""return !window.fixtureAudio.isConnected&&window.fixtureAudio.paused&&
+       !window.fixtureAudio.hasAttribute('src')&&window.fixtureAudio!==document.querySelector('#messageList audio')"""),
+       "changed manual control explicitly detached before replacement")
+    server.road_rows=[ROW,ROW,EMPTY]
+    before=driver.js("return window.fixtureReads")
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return window.fixtureReads")>before and len(snap(driver))==3 and not any(x["audio"] for x in snap(driver)),"duplicate IDs suppress ambiguous manual controls")
+    server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,EMPTY]
+    before=driver.js("return window.fixtureReads")
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return window.fixtureReads")>before and len(snap(driver))==2 and snap(driver)[0]["audio"],"restore fixture")
+    # Synthetic page transition events exercise the actual lifecycle handlers;
+    # this is not a claim of native back/forward-cache admission.
+    driver.js("window.fixtureBeforeHide=document.querySelector('#messageList audio');window.dispatchEvent(new Event('pagehide'))")
+    verify(driver.js("""return !window.fixtureBeforeHide.isConnected&&window.fixtureBeforeHide.paused&&
+        !window.fixtureBeforeHide.hasAttribute('src')&&!document.querySelector('#messageList audio')"""),
+        "pagehide synchronously retires explicit manual control")
+    before=driver.js("return window.fixtureReads")
+    driver.js("window.dispatchEvent(new Event('pageshow'))")
+    wait_for(lambda:driver.js("return window.fixtureReads")>before and len(snap(driver))==2 and snap(driver)[0]["audio"],"restored manual feed")
+    verify(driver.js("return window.fixtureBeforeHide!==document.querySelector('#messageList audio')&&window.fixtureMediaAttempts===0"),
+        "pageshow restores idle new manual control without play")
     for lang in ("ru","en"):
         set_language(driver,lang)
         wait_for(lambda:len(snap(driver))==2 and not snap(driver)[0]["audio"],"nonselected audio removed")
@@ -113,10 +154,10 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-lang-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert git_blob(work/"site/index.html")=="feec12161554742fdb09fbfaebace99312cecc46"
-        assert git_blob(work/"site/js/player.js")=="e89a5368128813b83c4ed8a7f8688cacd57edd64"
+        assert git_blob(work/"site/index.html")=="104cb4e7e1d3bad513d784d011dec0b63f7931f2"
+        assert git_blob(work/"site/js/player.js")=="e4874229bfd868970403ded6a68af7e3684d3cc3"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(AnnouncementHandler,directory=work/"site"))
-        server.stations=[TG,EN];server.requests=[];server.announcement_queries=[]
+        server.stations=[TG,EN];server.requests=[];server.announcement_queries=[];server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,EMPTY]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
         try:
             driver=Driver(work);check(driver,server,f"http://127.0.0.1:{server.server_port}")
