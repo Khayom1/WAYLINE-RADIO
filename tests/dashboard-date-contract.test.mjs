@@ -11,7 +11,7 @@ const epoch=Date.parse('2027-01-01T00:00:00Z');
 class Clock extends Date { constructor(...args){super(...(args.length?args:[epoch]));}static now(){return epoch;} }
 const metadata={license_verified:true,commercial_allowed:true,streaming_allowed:true,license_type:'Synthetic',license_proof_url:'https://fixture.invalid/proof',rights_holder:'Synthetic',audio_file_path:'uploads/11111111-1111-4111-8111-111111111111.mp3'};
 function rights(expiry){
- const ctx={URL,Date:Clock,t:{...metadata,license_expires_at:expiry}};
+ const ctx={URL,Date:Clock,remote:null,t:{...metadata,license_expires_at:expiry}};
  return vm.runInNewContext(rightsCode+'\nrights(t)',ctx);
 }
 test('ordinary and inclusive date-only rights, exact UTC midnight form, impossible values fail closed',()=>{

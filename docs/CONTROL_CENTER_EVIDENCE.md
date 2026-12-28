@@ -283,3 +283,40 @@ Local storage failure is explicitly tab-only. Synthetic Node and prepared
 native fixtures test cancellation, retirement at VERIFY, HTTP 202 uncertainty,
 and exact scoped receipt plus refreshed category. No real API, database,
 account, audio, broadcast, or native browser execution is claimed.
+
+
+### Library metadata evidence and programme prerequisite (prospective)
+
+The shared catalogue no longer derives a positive badge from local alias
+truthiness or browser time alone. It requires exact selected-company raw
+ownership, the active flag, canonical rights fields and the server's own
+explicit boolean `broadcast_eligible: true` from the last loaded catalogue.
+Absent, malformed, false or contradictory evidence remains unconfirmed;
+raw missing rights and invalid expiry/path retain specific reasons.
+A different raw company is not shown as part of the selected library or
+its custom category list. The localized positive label is a last-report
+metadata check, not permission to broadcast, future clearance, human
+verification or proof of playback. The local browser demo retains its
+existing checks, distinct from server evidence. No new request, storage
+operation, mutation or server policy is introduced.
+
+Programming readiness is a separate prerequisite. The existing upload
+path measures source duration only for its 60-minute admission cap, then
+normalizes media and records path/type/size; neither the database nor
+track-list response records the measured normalized output duration.
+Never infer duration from bytes, fixed bitrate or metadata defaults.
+The separate offline planner draft #18 requires explicit scoped inventory,
+measured duration_ms, schedule and inventory revisions, as-of UTC and
+bounded UTC window with rights checks at start and end-minus-one. The
+historical #11 weekly validator/held adapter requires exact station and
+category identity, revision, explicit IANA zone and fold-offset selection;
+gap/ambiguous/duration failures remain explicit. Current admin UI cannot
+assemble that authoritative input. A later integration must obtain
+normalized-output duration bound to immutable media identity/version,
+snapshot the current authorized company/station/category rows and
+revisions, resolve local dates with an explicit timezone/DST policy, and
+validate rights at each planned interval as well as actual dispatch.
+Any permitted preview must be clearly marked simulation, show missing or
+excluded candidates and standby, and never publish or start playback.
+This change does not add a schedule, media probe, database field, planner
+entry point, live playback, rights grant or new API authority.

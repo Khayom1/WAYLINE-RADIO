@@ -11,7 +11,7 @@ function fixture(){
  const filter={options:[],value:'all',setAttribute(k,v){this[k]=v;},set innerHTML(s){this.options=[...s.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m=>({value:decode(m[1]),label:decode(m[2])}));this.value=this.options[0]?.value||'';}};
  const dom={categoryFilter:filter,trackSearch:{value:'',setAttribute(k,v){this[k]=v;}},trackRows:{},blockedRows:{}};
  const ctx=vm.createContext({state:{tracks},lang:'en',company:'a',remote:null,$:id=>dom[id],selectedCompany:()=>ctx.company,eligible:()=>false,rights:()=> 'rightUnverified'});
- const start=source.includes('function trackCategory(')?'function trackCategory(':'function updateCategoryFilter(';
+ const start=source.includes('function trackInCompany(')?'function trackInCompany(':'function updateCategoryFilter(';
  vm.runInContext(part('const dict={','const base=')+'\n'+part('const escape=','const selectedCompany=')+'\n'+part(start,'function renderSources(')+'\nthis.draw=renderTracks;',ctx);
  const draw=()=>ctx.draw(),choose=label=>{const option=filter.options.find(o=>o.label===label);assert.ok(option,label);filter.value=option.value;draw();};
  return {ctx,dom,filter,draw,choose,rows:()=>dom.trackRows.innerHTML,blocked:()=>dom.blockedRows.innerHTML};

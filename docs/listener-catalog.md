@@ -446,3 +446,50 @@ transitions; a prepared native fixture uses an inert page-local registry
 and synthetic media. Neither identifies the original station of an OS event
 that the platform dispatches to a newly registered callback, nor verifies
 actual lock-screen, media-key or mobile behavior.
+
+### Announcement readiness and truthful active metadata (candidate)
+
+The fulfilled automatic announcement attempt may later buffer while the
+browser still reports it as unpaused. Active title and album projection now
+require the current confirmed attempt, matching bound source and observed
+readyState >= 3. At lower readiness, the listener shows a localized company
+announcement buffering message and ordinary selected-station Media Session
+metadata. Current media playing/pause/waiting/stalled notifications refresh
+presentation from current properties, not claimed originating-event identity.
+No retry, pause, volume, queue, transport or deadline behavior changes. A
+synthetic readiness transition is not proof of audible content or receiver
+delivery; native acceptance uses fake transport and inert metadata only.
+
+### Music now-playing evidence (future, not implemented)
+
+The current station-list endpoint supplies station/company names and slugs,
+description, stream URL/type/status and a managed mount presence hint. It has
+no track occurrence or title. The single-station endpoint is also not track
+evidence. The broadcaster currently rights-checks tracks, resolves managed
+files, groups only ID/file, shuffles a looping ffconcat list and monitors
+FFmpeg output-time/size/progress. Progress is not a confirmed input file
+boundary or proof of receiver playback; the API stream proxy emits a fixed
+ICY station name, not per-track metadata. Do not infer a track from inventory
+order, planned scheduling, a wall clock or a live mount.
+
+A future managed-source observation needs a real playout boundary witness,
+bound to the exact active station/company/mount and current rights-cleared
+file occurrence. Use a fenced source generation and strictly advancing
+sequence within that generation, an opaque occurrence identity, bounded
+public title/artist, observation time and bounded freshness; only expose
+public metadata, never local file paths, rights proofs or owner credentials.
+The API must invalidate unknown, expired, replaced or retired observations
+on source restart, lock loss, stale progress, rights revocation or ambiguous
+boundary. Reject stale sequence/generation and scope mismatches. An external
+configured URL does not gain this capability via arbitrary network probing.
+
+The listener may then present fresh managed-source metadata as
+"Station reports" separately from browser-ready transport, not as guaranteed
+audio arriving at a delayed receiver. It must fall back to selected station
+and unknown track on stale/out-of-order responses or selection/source/page
+replacement; a locally confirmed announcement has priority only while
+actually ready. Acceptance tests should cover exact occurrence boundaries,
+same-title consecutive occurrences, repeated loops, clock rollback and expiry,
+owner/source ABA, lost lock, rights changes, duplicate/out-of-order events,
+external stations, stale catalog and listener buffer delay. This needs a
+separate reviewed source/API contract and actual playout/receiver testing.

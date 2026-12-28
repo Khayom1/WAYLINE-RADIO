@@ -70,9 +70,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     streamWaitingForLive:'Радио ҳоло хабар медиҳад, ки пахши зинда нест. Ҳангоми дастрас шудан боз кӯшиш мекунем. Барои бекор кардан «Таваққуф»-ро пахш кунед.',
     streamWaitingForAvailability:'Дастрасии пахши зинда номаълум аст. Ҳангоми дастрас шудан боз кӯшиш мекунем. Барои бекор кардан «Таваққуф»-ро пахш кунед.'
   });
-  Object.assign(i18n.en,{announcementAlbum:'Announcement'});
-  Object.assign(i18n.ru,{announcementAlbum:'Объявление'});
-  Object.assign(i18n.tg,{announcementAlbum:'Эълон'});
+  Object.assign(i18n.en,{announcementAlbum:'Announcement',announcementBuffering:'Buffering company announcement'});
+  Object.assign(i18n.ru,{announcementAlbum:'Объявление',announcementBuffering:'Буферизация объявления компании'});
+  Object.assign(i18n.tg,{announcementAlbum:'Эълон',announcementBuffering:'Боркунии эълони ширкат'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
   let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
@@ -408,12 +408,14 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function suspendRadioConfirmation(){
     confirmedRadioAttempt=null;pauseAnnouncementPlayback();updatePlayerState();
   }
-  function activeAnnouncement(){
-    const audio=$('announcementAudio'),music=$('radioAudio');
-    return selected&&wantsPlayback&&autoAnnouncementsEnabled()&&navigator.onLine&&
-      radioIsConfirmed()&&
-      currentAnnouncement?.confirmedAttempt===announcementPlaybackAttempt&&
-      !audio.paused&&!audio.ended&&!audio.error?currentAnnouncement:null;
+  // Presentation only: a fulfilled play can later buffer without pausing.
+  // Keep the exact bound attempt and source; do not alter transport/retries.
+  function activeAnnouncement(requireReady=true){
+    const audio=$('announcementAudio'),item=currentAnnouncement;
+    return selected&&wantsPlayback&&autoAnnouncementsEnabled()&&navigator.onLine&&radioIsConfirmed()&&
+      item?.activeAttempt===announcementPlaybackAttempt&&item.confirmedAttempt===announcementPlaybackAttempt&&
+      audio.src&&audio.src===item.boundSource&&!audio.paused&&!audio.ended&&!audio.error&&
+      (!requireReady||audio.readyState>=3)?item:null;
   }
   function syncMediaSession(){
     if(!('mediaSession' in navigator))return;
@@ -442,7 +444,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     $('playButton').disabled=!ready;
     $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
-    setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
+    setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):activeAnnouncement(false)?tx('announcementBuffering'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedStatus==='streamReady'));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
@@ -1077,6 +1079,12 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const audio=$('announcementAudio'),item=currentAnnouncementEvent(audio);
     if(item&&audio.error)retryAnnouncement(item);
   });
+  for(const event of ['playing','pause','waiting','stalled']){
+    $('announcementAudio').addEventListener(event,()=>{
+      const item=currentAnnouncement;
+      if(item?.activeAttempt===announcementPlaybackAttempt&&item.confirmedAttempt===announcementPlaybackAttempt)updatePlayerState();
+    });
+  }
   const announcementAutoPlay=$('announcementAutoPlay');
   if(announcementAutoPlay){
     announcementAutoPlay.checked=storageGet('wayline-announcement-autoplay')!=='false';

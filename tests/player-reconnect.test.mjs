@@ -86,7 +86,7 @@ const source = player;
 const first = source.indexOf('  function clearReconnect()');
 const last = source.indexOf('  function autoAnnouncementsEnabled()', first);
 assert.ok(first >= 0 && last > first);
-const stateCode = source.slice(source.indexOf('  function playableRadioUrl()'), source.indexOf('  function activeAnnouncement()')) + source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
+const stateCode = source.slice(source.indexOf('  function playableRadioUrl()'), source.indexOf('  function activeAnnouncement(')) + source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
 const langCode = source.slice(source.indexOf('  function applyLang()'), source.indexOf('  function clearStation()'));
 const dictionaryStart = source.indexOf('  const i18n=');
 const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);

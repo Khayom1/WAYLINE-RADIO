@@ -42,13 +42,13 @@ test('player cancels rejected public API response bodies before offline fallback
 function metadataFixture(){
   const slice=(a,b)=>{const from=source.indexOf(a),to=source.indexOf(b,from);assert.ok(from>=0&&to>from);return source.slice(from,to);};
   const radio={paused:false,error:null,ended:false,readyState:4};
-  const announcement={paused:false,error:null,ended:false};
+  const announcement={paused:false,error:null,ended:false,readyState:4,src:'https://fixture.invalid/announcement'};
   const navigator={onLine:true,mediaSession:{}};
   const nodes={radioAudio:radio,announcementAudio:announcement,announcementAutoPlay:{checked:true}};
   const context={navigator,$:id=>nodes[id],MediaMetadata:class {constructor(data){Object.assign(this,data);}}};
   const fixture=vm.runInNewContext([
     slice('  const i18n=', '  const savedLanguage='),
-    'let lang="en",selected={name:"Station fixture",company_name:"Company fixture"},wantsPlayback=true,playbackAttempt=4,fulfilledRadioAttempt=4,confirmedRadioAttempt=4,playbackFailureKey=null,reconnectTimer=null,currentAnnouncement={title_en:"English bulletin",confirmedAttempt:7},announcementPlaybackAttempt=7;',
+    'let lang="en",selected={name:"Station fixture",company_name:"Company fixture"},wantsPlayback=true,playbackAttempt=4,fulfilledRadioAttempt=4,confirmedRadioAttempt=4,playbackFailureKey=null,reconnectTimer=null,currentAnnouncement={title_en:"English bulletin",activeAttempt:7,confirmedAttempt:7,boundSource:"https://fixture.invalid/announcement"},announcementPlaybackAttempt=7;',
     slice('  const tx=', '  function localStations('),
     slice('  function radioCanConfirm(', '  function suspendRadioConfirmation('),
     slice('  function activeAnnouncement(', '  function updatePlayerState('),

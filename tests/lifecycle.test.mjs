@@ -18,7 +18,7 @@ function fixture(){
   load(){if(this.src)loadWithSource++;this.readyState=0;this.paused=true;this.error=null;this.ended=false;},removeAttribute(){this.src='';},pause(){radioPauses++;this.paused=true;},
   play(){playCalls++;this.paused=false;return new Promise(resolve=>resolvePlay=resolve);},
   addEventListener(e,fn){events.set('radio:'+e,fn);}};
- const ann={paused:true,error:null,ended:false,src:'',load(){overlayLoads++;},pause(){this.paused=true;},removeAttribute(){this.src='';},async play(){overlayPlays++;this.paused=false;},addEventListener(e,fn){events.set('ann:'+e,fn);}};
+ const ann={paused:true,error:null,ended:false,readyState:0,src:'',load(){overlayLoads++;this.readyState=0;},pause(){this.paused=true;},removeAttribute(){this.src='';},async play(){overlayPlays++;this.paused=false;this.readyState=4;},addEventListener(e,fn){events.set('ann:'+e,fn);}};
  const node=id=>{if(id==='radioAudio')return radio;if(id==='announcementAudio')return ann;if(!nodes.has(id))nodes.set(id,{innerHTML:'',children:[],textContent:'',checked:true,dataset:{},contains(candidate){return candidate?.container===this;},classList:{toggle(){},add(){},remove(){}},querySelector(){return node('chip');},setAttribute(){},addEventListener(e,fn){events.set(id+':'+e,fn);}});return nodes.get(id);};
  const environment={document:{getElementById:node,querySelectorAll:()=>[],documentElement:{}},localStorage:{getItem:()=>null,setItem(){}},navigator:{onLine:true,mediaSession:{setActionHandler(name,fn){if(rejectMediaHandler)throw Error('synthetic unsupported registration');mediaHandlers.set(name,fn);}}},window:{addEventListener:(n,fn)=>winEvents.set(n,fn),setTimeout:fn=>{timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id)},MediaMetadata:class{constructor(data){Object.assign(this,data)}},AbortSignal,console,fetch:async url=>({ok:true,json:async()=>url.includes('/stations')?{stations:catalog}:{announcements:[]}}),selectAnnouncementCandidates,announcementRetryDelayMs:()=>1000};
  vm.runInNewContext(code,environment);
@@ -258,4 +258,42 @@ test('captured obsolete pause cannot cancel a current pending play',async()=>{
  f.mediaHandler('play')();assert.equal(f.app.intent(),true);
  oldPause();assert.equal(f.app.intent(),true);assert.equal(f.radio.src,'/stream/new');
  f.mediaHandler('pause')();assert.equal(f.app.intent(),false);f.resolve();await new Promise(setImmediate);
+});
+
+async function confirmedAnnouncementFixture(){
+ const f=fixture(),pending=f.app.playRadio();f.radio.readyState=4;f.resolve();await pending;await f.app.playNextAnnouncement();
+ assert.equal(f.overlay()[1],1);assert.equal(f.app.currentAnnouncementId(),'fixture');assert.equal(f.node('playerMessage').textContent,f.app.localize('announcementPlaying'));
+ assert.equal(f.media.metadata.album,'WAYLINE RADIO · Announcement');return f;
+}
+test('announcement waiting and stalled project buffering not a confirmed active announcement',async()=>{
+ const f=await confirmedAnnouncementFixture(),source=f.ann.src,counts=f.overlay(),vol=f.radio.volume;
+ for(const event of ['waiting','stalled']){
+  f.ann.readyState=2;assert.equal(f.ann.paused,false);f.fireAnn(event);
+  assert.equal(f.node('playerMessage').textContent,f.app.localize('announcementBuffering'));
+  assert.equal(f.media.metadata.album,'WAYLINE RADIO');assert.equal(f.app.intent(),true);
+  assert.equal(f.ann.src,source);assert.equal(f.radio.volume,vol);assert.deepEqual(f.overlay(),counts);
+  f.ann.readyState=3;f.fireAnn('playing');
+  assert.equal(f.node('playerMessage').textContent,f.app.localize('announcementPlaying'));
+  assert.equal(f.media.metadata.album,'WAYLINE RADIO · Announcement');assert.deepEqual(f.overlay(),counts);
+ }
+});
+test('announcement rendered while buffered cannot be called active simply because its play fulfilled',async()=>{
+ const f=await confirmedAnnouncementFixture();f.ann.readyState=1;f.app.updatePlayerState();
+ assert.equal(f.app.activeAnnouncement(),null);
+ assert.equal(f.media.metadata.album,'WAYLINE RADIO');
+ assert.equal(f.node('playerMessage').textContent,f.app.localize('announcementBuffering'));
+});
+test('source mismatch cannot retain announcement title despite a fulfilled attempt',async()=>{
+ const f=await confirmedAnnouncementFixture(),source=f.ann.src,counts=f.overlay();
+ f.ann.src='/fixture/replacement';f.app.updatePlayerState();
+ assert.equal(f.app.activeAnnouncement(),null);assert.equal(f.media.metadata.album,'WAYLINE RADIO');
+ assert.equal(f.node('playerMessage').textContent,f.app.localize('streamPlaying'));
+ f.ann.src=source;f.fireAnn('playing');assert.equal(f.media.metadata.album,'WAYLINE RADIO · Announcement');assert.deepEqual(f.overlay(),counts);
+});
+test('native announcement pause refreshes presentation but does not retire or restart',async()=>{
+ const f=await confirmedAnnouncementFixture(),source=f.ann.src,counts=f.overlay();
+ f.ann.paused=true;f.fireAnn('pause');
+ assert.equal(f.node('playerMessage').textContent,f.app.localize('streamPlaying'));assert.equal(f.media.metadata.album,'WAYLINE RADIO');
+ assert.equal(f.app.currentAnnouncementId(),'fixture');assert.equal(f.ann.src,source);assert.deepEqual(f.overlay(),counts);assert.equal(f.radio.volume,0.22);
+ f.ann.paused=false;f.fireAnn('playing');assert.equal(f.media.metadata.album,'WAYLINE RADIO · Announcement');assert.deepEqual(f.overlay(),counts);
 });

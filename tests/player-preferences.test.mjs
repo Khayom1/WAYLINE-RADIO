@@ -24,7 +24,7 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     if(volumeMode==='wrong'&&value===0.22){currentVolume=0.31;return;}
     currentVolume=value;
   }});
-  const announcementAudio = { paused:true, ended:false, error:null, currentTime:0,
+  const announcementAudio = { paused:true, ended:false, error:null, currentTime:0, readyState:4,
     async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pendingUnpaused)this.paused=false; if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
   const chip = {};

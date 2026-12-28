@@ -22,8 +22,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-mix-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert blob(work/"site/index.html")=="7b556251056e211a2dee6c49d3d004a82779f929"
-        assert blob(work/"site/js/player.js")=="316417972a6fedbdfd3438c7ad04998104b4ec52"
+        assert blob(work/"site/index.html")=="2e53396481ce69d4e8ebb16eb51daabc0e039f38"
+        assert blob(work/"site/js/player.js")=="15ebc3fac44d77031abd3237195bee6452ff2889"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(MixHandler,directory=work/"site"))
         server.stations=[{**TG,"stream_url":"/stream/synthetic-mix","is_live":True}];server.requests=[];server.announcement_queries=[]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
@@ -61,7 +61,7 @@ def run(root):
                 const prototype=HTMLMediaElement.prototype;
                 Object.defineProperties(prototype,{
                   paused:{configurable:true,get(){return !state.get(this)}},
-                  readyState:{configurable:true,get(){return state.get(this)?4:0}},
+                  readyState:{configurable:true,get(){return state.get(this)?(this.id==='announcementAudio'&&Number.isInteger(fixtureMix.announcementReady)?fixtureMix.announcementReady:4):0}},
                   ended:{configurable:true,get(){return mode==='reconnect-confirm'&&this.id==='radioAudio'&&fixtureMix.ended===true}},
                   error:{configurable:true,get(){return null}},
                   volume:{configurable:true,get(){return this.id==='radioAudio'?window.fixtureMix.volume:1},set(v){
@@ -173,6 +173,13 @@ def run(root):
             wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"synthetic metadata fixture ready")
             driver.click("#playButton")
             wait_for(lambda:driver.js("return fixtureMix.announcement===1&&navigator.mediaSession.metadata?.album==='WAYLINE RADIO · Announcement'"),"one synthetic announcement with current metadata")
+            # Exact synthetic current attempt can buffer after confirmed play;
+            # actual DOM and inert metadata must stop advertising it as active.
+            for event in ("waiting","stalled"):
+                driver.js("fixtureMix.announcementReady=2;document.querySelector('#announcementAudio').dispatchEvent(new Event(arguments[0]))",event)
+                verify(driver.js("return document.querySelector('#playerMessage').textContent==='Buffering company announcement'&&navigator.mediaSession.metadata?.album==='WAYLINE RADIO'&&fixtureMix.radio===1&&fixtureMix.announcement===1&&fixtureMix.volume===0.22&&!document.querySelector('#announcementAudio').paused"),"buffered synthetic announcement not advertised as active: "+event)
+                driver.js("fixtureMix.announcementReady=3;document.querySelector('#announcementAudio').dispatchEvent(new Event('playing'))")
+                verify(driver.js("return document.querySelector('#playerMessage').textContent==='Playing company announcement'&&navigator.mediaSession.metadata?.album==='WAYLINE RADIO · Announcement'&&fixtureMix.radio===1&&fixtureMix.announcement===1&&fixtureMix.volume===0.22"),"ready synthetic announcement projection restored without new playback: "+event)
             for lang,suffix in [("ru","Объявление"),("tg","Эълон"),("en","Announcement")]:
                 driver.js("const l=document.querySelector('#languageSelect');l.value=arguments[0];l.dispatchEvent(new Event('change'))",lang)
                 verify(driver.js("""const m=navigator.mediaSession.metadata;
