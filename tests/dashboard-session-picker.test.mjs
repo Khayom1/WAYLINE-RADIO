@@ -129,15 +129,51 @@ test('late success or 403 upload from old connection cannot refresh/toast/discon
   await p;assert.equal(f.requests.length,1);assert.equal(f.ctx.remote.token,'synthetic-B');assert.deepEqual(f.toasts,[]);assert.equal(f.clears(),0);
  }
 });
+const uploadReceipt={track:{id:'track-a',company_id:'a',is_active:true,has_audio_file:true,audio_file_path:'uploads/00000000-0000-4000-8000-000000000001.mp3'},broadcast_eligible:false};
+const refreshPayload=(request,track=uploadReceipt.track)=>request.path.endsWith('/admin/tracks')?{tracks:[track]}:request.path.endsWith('/admin/announcements')?{announcements:[]}:request.path.endsWith('/admin/information')?{items:[]}:request.path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:request.path.endsWith('/admin/members')?{members:[]}:request.path.endsWith('/admin/invitations')?{invitations:[]}:{}; 
+test('ambiguous successful HTTP upload is not a receipt or a promise of broadcast',async()=>{
+ for(const [status,payload] of [[202,uploadReceipt],[200,{}],[200,{...uploadReceipt,track:{...uploadReceipt.track,id:'other'}}],[200,{...uploadReceipt,track:{...uploadReceipt.track,company_id:'other'}}],[200,{...uploadReceipt,track:{...uploadReceipt.track,has_audio_file:false}}],[200,{...uploadReceipt,track:{...uploadReceipt.track,is_active:false}}],[200,{...uploadReceipt,track:{...uploadReceipt.track,audio_file_path:'https://fixture.invalid/not-managed.mp3'}}],[200,{...uploadReceipt,broadcast_eligible:'false'}]]){
+  const f=fixture(),picker=pick(f),p=change(picker);f.resolve(0,payload,status);await flush();
+  // Settle the old implementation's spurious reads so its false notice can be observed.
+  for(let i=1;i<f.requests.length;i++)f.resolve(i,refreshPayload(f.requests[i]));
+  await p;assert.equal(f.requests.filter(r=>r.opts.method==='POST').length,1);assert.deepEqual(f.toasts,['trackUploadUnknown']);assert.equal(f.requests.length,1);
+ }
+});
 test('ordinary scoped upload refreshes current state once; cancel clears selection; viewer cannot open picker',async()=>{
  const f=fixture(),picker=pick(f),p=change(picker);assert.equal(f.requests.length,1);assert.equal(picker.value,'');
- f.resolve(0,{});await flush();assert.equal(f.requests.length,10);
- for(let i=1;i<10;i++)f.resolve(i,i===2?{tracks:[{id:'track-a'}]}:f.requests[i].path.endsWith('/admin/announcements')?{announcements:[]}:f.requests[i].path.endsWith('/admin/information')?{items:[]}:f.requests[i].path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:f.requests[i].path.endsWith('/admin/members')?{members:[]}:f.requests[i].path.endsWith('/admin/invitations')?{invitations:[]}:{});
- await p;assert.ok(f.toasts.some(x=>x.startsWith('Audio uploaded')));
+ f.resolve(0,uploadReceipt);await flush();assert.equal(f.requests.length,10);
+ assert.equal(f.requests[0].opts.redirect,'error');assert.equal(f.requests[0].opts.cache,'no-store');
+ for(let i=1;i<10;i++)f.resolve(i,refreshPayload(f.requests[i]));
+ await p;assert.equal(f.toasts.at(-1),'trackUploadSaved');
  const g=fixture(),q=pick(g);q.handlers.cancel({target:q});await change(q);assert.equal(g.requests.length,0);
  const h=fixture();h.ctx.remote.user.role='user';h.ctx.remote.companies[0].role='viewer';const r=pick(h);assert.equal(r.clicked,undefined);if(r.handlers.change)await change(r);assert.equal(h.requests.length,0);
 });
 
+test('exact upload receipt is distinct from a failed or mismatched library refresh and discarded after scope change',async()=>{
+ for(const failure of ['unavailable','different','scope']){
+  const f=fixture(),p=change(pick(f));f.resolve(0,uploadReceipt);await flush();assert.equal(f.requests.length,10);
+  if(failure==='scope')f.replace();
+  for(let i=1;i<10;i++)f.resolve(i,refreshPayload(f.requests[i],{...uploadReceipt.track,audio_file_path:'uploads/00000000-0000-4000-8000-000000000002.mp3'}),failure==='unavailable'&&i===2?503:200);
+  await p;assert.equal(f.requests.filter(r=>r.opts.method==='POST').length,1);
+  if(failure==='scope')assert.deepEqual(f.toasts,[]);else assert.equal(f.toasts.at(-1),'trackUploadRefreshUnconfirmed');
+ }
+});
+test('upload server or transport failure after submission stays unconfirmed, never invites an automatic replay',async()=>{
+ for(const failure of ['http','transport','timeout'])for(const stale of [false,true]){
+  const f=fixture(),picker=pick(f),p=change(picker);assert.equal(f.requests.length,1);
+  if(stale)f.replace();
+  if(failure==='http')f.resolve(0,{error:'synthetic audit after commit failed'},503);
+  else f.requests[0].reject(new DOMException('synthetic response lost',failure==='timeout'?'TimeoutError':'NetworkError'));
+  await p;assert.equal(f.requests.length,1);assert.deepEqual(f.toasts,stale?[]:['trackUploadUnknown']);
+  await change(picker);assert.equal(f.requests.length,1,'one consumed chooser never replays');
+ }
+});
+test('exact upload receipt with omitted row in same scoped refresh is explicitly unconfirmed',async()=>{
+ const f=fixture(),p=change(pick(f));f.resolve(0,uploadReceipt);await flush();assert.equal(f.requests.length,10);
+ for(let i=1;i<10;i++)f.resolve(i,f.requests[i].path.endsWith('/admin/tracks')?{tracks:[]}:refreshPayload(f.requests[i]));
+ await p;assert.equal(f.ctx.state.tracks.length,0);assert.equal(f.requests.filter(r=>r.opts.method==='POST').length,1);
+ assert.equal(f.toasts.at(-1),'trackUploadRefreshUnconfirmed');
+});
 test('older chooser change/cancel cannot consume replacement track or its ticket',async()=>{
  for(const event of ['change','cancel']){
   const f=fixture();f.ctx.state.tracks=[{id:'track-a',companyId:'a'},{id:'track-b',companyId:'a'}];

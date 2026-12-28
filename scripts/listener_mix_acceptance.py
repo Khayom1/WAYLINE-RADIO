@@ -22,8 +22,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-mix-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert blob(work/"site/index.html")=="2e53396481ce69d4e8ebb16eb51daabc0e039f38"
-        assert blob(work/"site/js/player.js")=="15ebc3fac44d77031abd3237195bee6452ff2889"
+        assert blob(work/"site/index.html")=="0264c614a38705a009b4ffb53b69368cf27ec920"
+        assert blob(work/"site/js/player.js")=="0576b240b10b54b70b710b481bd15bdbdeb3491a"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(MixHandler,directory=work/"site"))
         server.stations=[{**TG,"stream_url":"/stream/synthetic-mix","is_live":True}];server.requests=[];server.announcement_queries=[]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
@@ -63,7 +63,7 @@ def run(root):
                   paused:{configurable:true,get(){return !state.get(this)}},
                   readyState:{configurable:true,get(){return state.get(this)?(this.id==='announcementAudio'&&Number.isInteger(fixtureMix.announcementReady)?fixtureMix.announcementReady:4):0}},
                   ended:{configurable:true,get(){return mode==='reconnect-confirm'&&this.id==='radioAudio'&&fixtureMix.ended===true}},
-                  error:{configurable:true,get(){return null}},
+                  error:{configurable:true,get(){return mode==='reconnect-confirm'&&this.id==='radioAudio'&&fixtureMix.radioError?{code:2}:null}},
                   volume:{configurable:true,get(){return this.id==='radioAudio'?window.fixtureMix.volume:1},set(v){
                     if(this.id!=='radioAudio')return;
                     window.fixtureMix.writes++;
@@ -72,7 +72,7 @@ def run(root):
                     window.fixtureMix.volume=v;
                   }}
                 });
-                prototype.load=function(){state.set(this,false)};
+                prototype.load=function(){state.set(this,false);if(mode==='reconnect-confirm'&&this.id==='radioAudio')fixtureMix.radioError=false};
                 prototype.pause=function(){state.set(this,false)};
                 prototype.play=function(){
                   if(this.id==='radioAudio'){
@@ -165,6 +165,16 @@ def run(root):
             verify(driver.js("return fixtureMix.radio===4&&fixtureMix.retryDelays.length===4&&fixtureMix.retryDelays[3]>=500&&fixtureMix.retryDelays[3]<1000&&fixturePendingRetries()===1"),"next interruption begins fresh retry window only after confirmed recovery")
             driver.click("#playButton")
             verify(driver.js("return fixturePendingRetries()===0&&fixtureMix.radio===4&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Pause cancels the new synthetic retry")
+            # A fresh managed catalog still reports live availability; the
+            # injected local media error cannot establish a station outage.
+            driver.click("#playButton")
+            wait_for(lambda:driver.js("return fixtureMix.radio===5&&document.querySelector('#playerMessage').textContent==='STREAM PLAYING'"),"fresh confirmed synthetic radio attempt")
+            driver.js("fixtureMix.radioError=true;document.querySelector('#radioAudio').dispatchEvent(new Event('error'))")
+            for locale,chip in (("en","PLAYBACK INTERRUPTED"),("ru","ВОСПРОИЗВЕДЕНИЕ ПРЕРВАНО"),("tg","ПАХШ ҚАТЪ ШУД")):
+                driver.js("const l=document.querySelector('#languageSelect');l.value=arguments[0];l.dispatchEvent(new Event('change'))",locale)
+                verify(driver.js("return document.querySelector('#liveChip span').textContent===arguments[0]&&!document.querySelector('#liveChip').classList.contains('live')&&fixturePendingRetries()===1&&fixtureMix.radio===5&&!document.querySelector('#playButton').disabled",chip),"local media error is not a station outage: "+locale)
+            driver.click("#playButton")
+            verify(driver.js("return fixturePendingRetries()===0&&fixtureMix.radio===5&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Pause cancels local-error retry")
             # Only the synthetic page-local metadata sink is observed.
             # No platform media-session or real play is invoked.
             driver.goto(origin+"/?mode=metadata-locale")

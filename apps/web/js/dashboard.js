@@ -1574,10 +1574,15 @@ document.addEventListener('keydown',adminDrawer.key);
 $('companySelect').addEventListener('change',()=>{invalidateAdminScope();return remote?refreshRemote():render();});
 $('languageSelect').addEventListener('change',e=>{lang=['en','ru','tg'].includes(e.target.value)?e.target.value:'en';storageSet('localStorage','wayline-language',lang);render();adminDrawer.refreshLabel();});
 $('trackSearch').addEventListener('input',renderTracks);$('categoryFilter').addEventListener('change',renderTracks);$('analyticsRange').addEventListener('change',e=>{changeAnalyticsRange(Number(e.target.value));});$('analyticsStationFilter').addEventListener('change',renderAnalytics);
+Object.assign(dict.en,{trackUploadUnknown:'Could not confirm the audio upload. Check the library before trying again. No automatic retry was sent.',trackUploadSaved:'Audio upload receipt confirmed in the refreshed library. Broadcast is not confirmed.',trackUploadRefreshUnconfirmed:'Audio upload receipt received, but the exact audio could not be confirmed in the refreshed library. Check the library before trying again. Broadcast is not confirmed.'});
+Object.assign(dict.ru,{trackUploadUnknown:'Загрузка аудио не подтверждена. Проверьте библиотеку перед новой попыткой. Автоматического повтора нет.',trackUploadSaved:'Загрузка аудио подтверждена в обновлённой библиотеке. Эфир не подтверждён.',trackUploadRefreshUnconfirmed:'Получено подтверждение загрузки аудио, но этот файл не подтверждён в обновлённой библиотеке. Проверьте библиотеку перед новой попыткой. Эфир не подтверждён.'});
+Object.assign(dict.tg,{trackUploadUnknown:'Боркунии аудио тасдиқ нашуд. Пеш аз кӯшиши нав китобхонаро санҷед. Такрори худкор нест.',trackUploadSaved:'Боркунии аудио дар китобхонаи навшуда тасдиқ шуд. Пахш тасдиқ нашудааст.',trackUploadRefreshUnconfirmed:'Посухи боркунии аудио расид, аммо ҳамин файл дар китобхонаи навшуда тасдиқ нашуд. Пеш аз кӯшиши нав китобхонаро санҷед. Пахш тасдиқ нашудааст.'});
 // The file selection belongs to the connection, company, role and track that opened it.
 function uploadScopeCurrent(ticket){
- return remoteScopeCurrent(ticket)&&['platform_admin','company_admin','editor'].includes(ticket.role)&&
-   loadedRemoteCompanyId===ticket.company&&state.tracks.some(t=>t.id===ticket.trackId&&(t.companyId||t.company_id)===ticket.company);
+ return uploadContextCurrent(ticket)&&state.tracks.some(t=>t.id===ticket.trackId&&(t.companyId||t.company_id)===ticket.company);
+}
+function uploadContextCurrent(ticket){
+ return remoteScopeCurrent(ticket)&&['platform_admin','company_admin','editor'].includes(ticket.role)&&loadedRemoteCompanyId===ticket.company;
 }
 function beginTrackAudioUpload(id){
  if(!remote){toast('Connect the API before uploading audio.');return;}
@@ -1604,18 +1609,39 @@ async function handleTrackAudioChange(e,picker,ticket){
  if(pendingAudioPicker!==ticket)return;
  pendingAudioPicker=null;
  if(!file||!uploadScopeCurrent(ticket))return;
+ let receiptConfirmed=false;
  try{
   const extension=file.name.split('.').pop().toLowerCase();
   const response=await fetch(apiBase()+'/api/v1/admin/tracks/'+encodeURIComponent(ticket.trackId)+'/audio',{
-   method:'POST',headers:{authorization:'Bearer '+ticket.connection.token,'x-company-id':ticket.company,'content-type':file.type||'application/octet-stream','x-audio-filename':'track.'+extension},
+   method:'POST',cache:'no-store',redirect:'error',headers:{authorization:'Bearer '+ticket.connection.token,'x-company-id':ticket.company,'content-type':file.type||'application/octet-stream','x-audio-filename':'track.'+extension},
    body:file,signal:AbortSignal.timeout(300000)});
   const payload=await response.json().catch(()=>({}));
   if(!remoteScopeCurrent(ticket))return;
   if(response.status===401||response.status===403){accessDenied();return;}
-  if(!uploadScopeCurrent(ticket))return;
-  if(!response.ok)throw new Error(payload.error||'Audio upload failed ('+response.status+')');
-  if(await refreshRemote()&&uploadScopeCurrent(ticket))toast('Audio uploaded. The broadcaster will start when rights are cleared.');
- }catch(error){if(uploadScopeCurrent(ticket))toast(error.message);}
+  if(!uploadContextCurrent(ticket))return;
+  // The server can commit audio before an audit/response failure; even a
+  // non-2xx is not proof that the upload did not happen. Never suggest a retry.
+  if(!response.ok){toast(tr('trackUploadUnknown'));return;}
+  // A 2xx alone is not a receipt. The upload endpoint returns the updated
+  // scoped row and an explicit eligibility report; neither proves broadcast.
+  const receipt=payload?.track;
+  const receiptFields=['id','company_id','is_active','has_audio_file','audio_file_path'];
+  if(response.status!==200||response.redirected===true||!receipt||!receiptFields.every(k=>Object.hasOwn(receipt,k))||
+     receipt.id!==ticket.trackId||receipt.company_id!==ticket.company||receipt.is_active!==true||receipt.has_audio_file!==true||
+     typeof receipt.audio_file_path!=='string'||!/^uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp3$/.test(receipt.audio_file_path)||
+     !Object.hasOwn(payload,'broadcast_eligible')||typeof payload.broadcast_eligible!=='boolean'){
+   toast(tr('trackUploadUnknown'));return;
+  }
+  receiptConfirmed=true;
+  const refreshed=await refreshRemote();
+  // Scope retirement and removal from a fresh library are different. A
+  // current operator still needs the known receipt / unconfirmed-row notice.
+  if(!uploadContextCurrent(ticket))return;
+  const rows=state.tracks.filter(t=>t.id===ticket.trackId);
+  const matched=refreshed&&rows.length===1&&rows[0].company_id===ticket.company&&rows[0].is_active===true&&
+   rows[0].has_audio_file===true&&rows[0].audio_file_path===receipt.audio_file_path;
+  toast(tr(matched?'trackUploadSaved':'trackUploadRefreshUnconfirmed'));
+ }catch(error){if(uploadContextCurrent(ticket))toast(tr(receiptConfirmed?'trackUploadRefreshUnconfirmed':'trackUploadUnknown'));}
 }
 
 function openLoginDialog(){

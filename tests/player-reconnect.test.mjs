@@ -555,3 +555,30 @@ test('rejected pending Play retains baseline retry progression after duplicate o
   assert.equal(f.timers.size,1);delayIn(f,1000,2000);assert.equal(f.attempts(),2);
   f.pauseRadio();assert.equal(f.timers.size,0);
 });
+
+
+test('a local network media error reports interrupted playback, not a station outage, in every language', async()=>{
+  for(const managed of [false,true])for(const [locale,expected] of [
+    ['en','PLAYBACK INTERRUPTED'],['ru','ВОСПРОИЗВЕДЕНИЕ ПРЕРВАНО'],['tg','ПАХШ ҚАТЪ ШУД']
+  ]){
+    const f=fixture(managed,locale);
+    await f.playRadio();
+    assert.equal(f.chip(),i18n[locale].streamPlaying);
+    assert.equal(f.attempts(),1);
+    f.audio.error={code:2};
+    f.handlers.get('audio:error')();
+    assert.equal(f.message(),i18n[locale].streamReconnecting);
+    assert.equal(f.chip(),expected,locale+' '+(managed?'managed':'external'));
+    assert.equal(f.intent(),true);
+    assert.equal(f.timers.size,1);
+    assert.equal(f.control().disabled,false);
+    assert.equal(f.control().attributes.get('aria-label'),i18n[locale].pause);
+    await f.retry();
+    assert.equal(f.chip(),i18n[locale].streamPlaying);
+    assert.equal(f.message(),i18n[locale].streamPlaying);
+    assert.equal(f.attempts(),2);
+    assert.equal(f.timers.size,0);
+    f.pauseRadio();
+    assert.equal(f.intent(),false);
+  }
+});
