@@ -211,7 +211,7 @@ def main():
                         if(method==='GET'&&path==='/api/v1/admin/audit-logs'){
                           const query=new URL(url,location.href).searchParams,limit=Number(query.get('limit')),offset=Number(query.get('offset'));
                           fixtureAudit.reads.push({limit,offset,company:options.headers?.['x-company-id'],cache:options.cache,redirect:options.redirect});
-                          const row=id=>({id:String(id),action:'Synthetic audit '+id,entity_type:'fixture',entity_id:null,details:{},created_at:'2026-12-27T00:00:00.000Z',email:null});
+                          const row=id=>({id:String(id),action:'Synthetic audit '+id,entity_type:'fixture',entity_id:null,details:{},created_at:'2026-12-27T00:00:00.000Z',email:id===99?'':id===98?' \t ':id===97?'fixture<&@example.invalid':null});
                           const scoped=options.headers?.['x-company-id']==='fiction';
                           const events=!scoped?[]:offset===0?Array.from({length:50},(_,i)=>row(100-i)):fixtureAudit.mode==='overlap'?[row(51),row(50)]:[row(50)];
                           return new Response(JSON.stringify({events,limit,offset,has_more:scoped&&offset===0}),{status:200});
@@ -463,9 +463,12 @@ def main():
                 driver.js("window.prompt=fixtureTeamPrompt;window.confirm=fixtureTeamConfirm")
                 driver.click('[data-page="activity"]')
                 wait_for(lambda:driver.js("return document.querySelectorAll('#activityList .activity-row').length===50&&!document.querySelector('#loadMoreActivity').disabled&&!document.querySelector('#loadMoreActivity').hidden"),"verified first synthetic audit page and scoped continuation")
-                for language,label in (("en","not a fixed snapshot"),("ru","не единым снимком"),("tg","на ҳамчун тасвири ягона")):
+                audit_calls=driver.js("return fixtureCalls.length")
+                for language,label,unknown in (("en","not a fixed snapshot","Actor unavailable"),("ru","не единым снимком","Исполнитель неизвестен"),("tg","на ҳамчун тасвири ягона","Иҷрокунанда маълум нест")):
                     driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
                     verify(driver.js("return document.querySelector('#auditPageStatus').textContent.includes(arguments[0])",label),"localized separate-read caveat "+language)
+                    verify(driver.js("""const rows=[...document.querySelectorAll('#activityList .activity-row')].slice(0,4);return rows.length===4&&rows.slice(0,3).every(r=>r.querySelector('p').textContent.startsWith(arguments[0]+' · '))&&rows[3].querySelector('p').textContent.startsWith('fixture<&@example.invalid · ')&&rows[3].querySelector('p').children.length===0&&rows.every((r,i)=>r.querySelector('strong').textContent==='Synthetic audit '+(100-i))""",unknown),"truthful localized missing audit actor, escaped visible actor and unchanged action codes "+language)
+                verify(driver.js("return fixtureCalls.length===arguments[0]",audit_calls),"audit language switch does not request a new page")
                 driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
                 driver.click('#loadMoreActivity')
                 wait_for(lambda:driver.js("return document.querySelector('#auditPageStatus').textContent.includes('overlaps earlier activity')&&document.querySelector('#loadMoreActivity').hidden"),"overlapping synthetic next page blocks further pagination")

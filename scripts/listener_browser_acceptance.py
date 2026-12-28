@@ -439,6 +439,25 @@ def check_listener(driver, server, origin):
     driver.js("document.dispatchEvent(new Event('visibilitychange'))")
     wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent===''"),"fresh valid ordinary poll clears stale status")
     verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&localStorage.getItem(arguments[0])===arguments[1]",KEY,saved_favorites),"malformed and recovered catalog did not bind media or change favorites")
+    # Capacity is not allowed to hide a failed favorite write. Seed only
+    # synthetic browser-local identities; the loopback origin never serves media.
+    driver.js("""const key=arguments[0];localStorage.setItem(key,JSON.stringify(Array.from({length:99},(_,i)=>JSON.stringify(['fixture-co','saved-'+i]))));""",KEY)
+    driver.goto(origin+"/?favorite-warning-fixture=1")
+    wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===99"),"synthetic 99-favorite starting state")
+    initial_raw=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    driver.js("""const key=arguments[0];window.fixtureFavoriteDescriptor=Object.getOwnPropertyDescriptor(Storage.prototype,'setItem');const original=fixtureFavoriteDescriptor.value;Object.defineProperty(Storage.prototype,'setItem',{...fixtureFavoriteDescriptor,value:function(k,v){if(this===localStorage&&String(k)===key)throw new DOMException('Synthetic favorite write denied','QuotaExceededError');return original.call(this,k,v);}});""",KEY)
+    try:
+        driver.click('.station-entry:has([data-slug="dushanbe"]) [data-favorite]')
+        verify(driver.js("return document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===100&&document.querySelector('.station-entry:has([data-slug=dushanbe]) [data-favorite]').getAttribute('aria-pressed')==='true'&&localStorage.getItem(arguments[0])===arguments[1]",KEY,initial_raw),"denied add retains exact tab-only 100-favorite state")
+        driver.click('.station-entry:has([data-slug="alpha"]) [data-favorite]')
+        verify(driver.js("return document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===100&&document.querySelector('.station-entry:has([data-slug=alpha]) [data-favorite]').getAttribute('aria-pressed')==='false'&&localStorage.getItem(arguments[0])===arguments[1]",KEY,initial_raw),"101st favorite rejected without changing durable data")
+        warning_labels=(("en","Favorites could not be saved. Changes apply to this tab only.","You can save up to 100 favorites."),("ru","Не удалось сохранить избранное. Изменения действуют только в этой вкладке.","Можно сохранить до 100 избранных станций."),("tg","Дӯстдоштаҳо захира нашуданд. Тағйирот танҳо дар ҳамин ҷадвал амал мекунад.","То 100 радиои дӯстдоштаро захира кардан мумкин аст."))
+        for language,session,limit in warning_labels:
+            driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
+            verify(driver.js("return ['stationFilterStatus','favoriteManagerStatus'].every(id=>[arguments[0],arguments[1]].every(t=>document.getElementById(id).textContent.split(t).length===2))",session,limit),"both favorite warnings exactly once in each status "+language)
+        verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"capacity review does not select or play another station")
+    finally:
+        driver.js("""Object.defineProperty(Storage.prototype,'setItem',fixtureFavoriteDescriptor);delete window.fixtureFavoriteDescriptor;const key=arguments[0],old=arguments[1];if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));""",KEY,saved_favorites)
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),
            "zero media requests to loopback fixture")
 

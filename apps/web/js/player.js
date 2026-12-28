@@ -322,6 +322,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     renderCards();
     if(document.activeElement===$('clearFavorites')&&$('clearFavorites')?.disabled)$('favoriteManagerSummary')?.focus?.();
   }
+  function favoriteWarningText(){ const keys=[(!favoriteWritable||favoriteDirty)?'favoriteSession':null,favoriteWarning].filter(Boolean);return [...new Set(keys)].map(key=>tx(key)).join(' · '); }
   function renderFavoritesManager(favoriteCatalog){
     const box=$('favoriteManagerList'),count=$('favoriteManagerStatus'),clear=$('clearFavorites');
     if(!box||!count||!clear)return;
@@ -342,7 +343,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         (equivalent||$('favoriteManagerSummary'))?.focus?.({preventScroll:true});
       }
     }
-    const message=tx('savedFavorites')+': '+favorites.size+(favoriteWarning?' · '+tx(favoriteWarning):'');
+    const message=tx('savedFavorites')+': '+favorites.size+(favoriteWarningText()?' · '+favoriteWarningText():'');
     if(count.textContent!==message)count.textContent=message;
     clear.disabled=!favorites.size&&!favoriteInvalid;
   }
@@ -401,7 +402,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const filterStatus=$('stationFilterStatus');
     if(filterStatus){
       const noMatch=stations.length&&!visible.length?tx($('favoritesOnly')?.checked?'noFavorites':'noMatches'):'';
-      const message=[noMatch,favoriteWarning?tx(favoriteWarning):''].filter(Boolean).join(' ');
+      const message=[noMatch,favoriteWarningText()].filter(Boolean).join(' ');
       if(filterStatus.textContent!==message)filterStatus.textContent=message;
     }
     renderStationLink();
