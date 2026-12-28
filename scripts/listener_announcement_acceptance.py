@@ -146,6 +146,46 @@ def check(driver, server, origin):
     driver.click('.station-card[data-slug="alpha"]')
     wait_for(lambda:len(snap(driver))==1 and snap(driver)[0]["title"]==OTHER["title_en"],"company switches")
     verify("road" in server.announcement_queries and "alpha-co" in server.announcement_queries,"company queries scoped")
+    # Deliberate changes remain effective in this session if browser storage
+    # denies only the preference write; do not claim the setting was saved.
+    set_language(driver,"en")
+    initial=driver.js("""const key='wayline-announcement-autoplay', box=document.querySelector('#announcementAutoPlay');
+      const prior=localStorage.getItem(key), descriptor=Object.getOwnPropertyDescriptor(Storage.prototype,'setItem');
+      window.fixturePreferenceDescriptor=descriptor;
+      Object.defineProperty(Storage.prototype,'setItem',{...descriptor,value:function(k,v){
+        if(this===localStorage&&String(k)===key)throw new DOMException('Synthetic denied write','QuotaExceededError');
+        return descriptor.value.apply(this,[k,v]);}});
+      return {checked:box.checked,raw:prior};""")
+    warnings={"en":"Could not save this change. Check this setting when you reopen the listener.",
+              "ru":"Не удалось сохранить изменение. Проверьте эту настройку при повторном открытии плеера.",
+              "tg":"Ин тағйирот захира нашуд. Ҳангоми боз кардани радио ин танзимро санҷед."}
+    def preference():
+        return driver.js("""const box=document.querySelector('#announcementAutoPlay'), status=document.querySelector('#announcementPreferenceStatus');
+          return {checked:box.checked,raw:localStorage.getItem('wayline-announcement-autoplay'),text:status.textContent,
+            marker:status.getAttribute('data-i18n'),described:box.getAttribute('aria-describedby'),
+            role:status.getAttribute('role'),live:status.getAttribute('aria-live'),atomic:status.getAttribute('aria-atomic')};""")
+    try:
+        for checked in (not initial["checked"],initial["checked"]):
+            driver.click("#announcementAutoPlay")
+            got=preference()
+            verify(got=={"checked":checked,"raw":initial["raw"],"text":warnings["en"],"marker":"announcementPreferenceUnsaved",
+                "described":"announcementPreferenceStatus","role":"status","live":"polite","atomic":"true"},
+                "denied preference write shows accessible warning without changing stored value")
+        for lang in ("ru","tg","en"):
+            set_language(driver,lang)
+            got=preference()
+            verify(got["text"]==warnings[lang] and got["raw"]==initial["raw"] and got["checked"]==initial["checked"],
+                   "unsaved preference warning follows locale "+lang)
+        driver.js("Object.defineProperty(Storage.prototype,'setItem',window.fixturePreferenceDescriptor)")
+        driver.click("#announcementAutoPlay")
+        got=preference()
+        verify(got["checked"]!=initial["checked"] and got["raw"]==str(got["checked"]).lower() and got["text"]=="" and got["marker"] is None,
+               "explicit successful preference write clears warning")
+    finally:
+        driver.js("""Object.defineProperty(Storage.prototype,'setItem',window.fixturePreferenceDescriptor);
+          const key='wayline-announcement-autoplay';
+          if(arguments[0]===null)localStorage.removeItem(key);else localStorage.setItem(key,arguments[0]);
+          document.querySelector('#announcementAutoPlay').checked=arguments[1];""",initial["raw"],initial["checked"])
     verify(driver.js("return window.fixtureMediaAttempts===0&&document.querySelector('#radioAudio').paused&&document.querySelector('#announcementAudio').paused"),"no play attempt")
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),"zero media requests to isolated server")
 
@@ -154,8 +194,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-lang-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert git_blob(work/"site/index.html")=="d531f0c584b4e0a44ef289fbf6a9f299388e75c7"
-        assert git_blob(work/"site/js/player.js")=="b1577db23aa90c9f13ecd32c06b8417da860c394"
+        assert git_blob(work/"site/index.html")=="5957935aad0ae9b1a0fbfd5098e0978d553e5aa4"
+        assert git_blob(work/"site/js/player.js")=="974f0ee2832717fa53685b4f565987e894824384"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(AnnouncementHandler,directory=work/"site"))
         server.stations=[TG,EN];server.requests=[];server.announcement_queries=[];server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,EMPTY]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None

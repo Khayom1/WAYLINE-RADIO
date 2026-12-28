@@ -4,10 +4,10 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   'use strict';
   const KEY='wayline-radio:workspace:v2', $=id=>document.getElementById(id);
   const storageGet=key=>{try{return localStorage.getItem(key);}catch{return null;}};
-  const storageSet=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
+  const storageSet=(key,value)=>{try{localStorage.setItem(key,value);return true;}catch{return false;}};
   // Fail closed if the previous network-first service worker mixed shell versions.
   // This is defense in depth, not a substitute for an atomic shell upgrade.
-  const requiredShell=['announcementAudio','announcementAutoPlay','languageSelect','liveChip','messageList','playButton','playerMessage','publicAnnouncements','radioAudio','stationCards','stationCount','stationName','trackArtist','trackName','clearFavorites','favoriteManager','favoriteManagerList','favoriteManagerStatus','favoriteManagerSummary','favoritesOnly','stationCatalogStatus','stationFilterStatus','stationFilters','stationSearch','backToStations'];
+  const requiredShell=['announcementAudio','announcementAutoPlay','announcementPreferenceStatus','languageSelect','liveChip','messageList','playButton','playerMessage','publicAnnouncements','radioAudio','stationCards','stationCount','stationName','trackArtist','trackName','clearFavorites','favoriteManager','favoriteManagerList','favoriteManagerStatus','favoriteManagerSummary','favoritesOnly','stationCatalogStatus','stationFilterStatus','stationFilters','stationSearch','backToStations'];
   if(requiredShell.some(id=>!$(id))){
     const copy={en:'The page and player versions do not match. Reload when you are online.',ru:'Версии страницы и плеера не совпадают. Обновите страницу при подключении к интернету.',tg:'Нусхаҳои саҳифа ва плеер мувофиқ нестанд. Ҳангоми пайвастшавӣ ба интернет саҳифаро нав кунед.'};
     let status=$('playerMessage')||$('stationCount');
@@ -79,6 +79,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.en,{streamDecodeError:'Audio decoding failed.',streamDecodeReconnecting:'Audio decoding failed. Retrying automatically…'});
   Object.assign(i18n.ru,{streamDecodeError:'Не удалось декодировать звук.',streamDecodeReconnecting:'Ошибка декодирования звука. Повторная попытка…'});
   Object.assign(i18n.tg,{streamDecodeError:'Рамзкушоии садо ноком шуд.',streamDecodeReconnecting:'Рамзкушоии садо ноком шуд. Аз нав кӯшиш карда истодааст…'});
+  Object.assign(i18n.en,{announcementPreferenceUnsaved:'Could not save this change. Check this setting when you reopen the listener.'});
+  Object.assign(i18n.ru,{announcementPreferenceUnsaved:'Не удалось сохранить изменение. Проверьте эту настройку при повторном открытии плеера.'});
+  Object.assign(i18n.tg,{announcementPreferenceUnsaved:'Ин тағйирот захира нашуд. Ҳангоми боз кардани радио ин танзимро санҷед.'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
   let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
@@ -1150,7 +1153,14 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   if(announcementAutoPlay){
     announcementAutoPlay.checked=storageGet('wayline-announcement-autoplay')!=='false';
     announcementAutoPlay.addEventListener('change',()=>{
-      storageSet('wayline-announcement-autoplay',announcementAutoPlay.checked?'true':'false');
+      const saved=storageSet('wayline-announcement-autoplay',announcementAutoPlay.checked?'true':'false');
+      const status=$('announcementPreferenceStatus');
+      if(status){
+        if(saved)status.removeAttribute('data-i18n');
+        else status.dataset.i18n='announcementPreferenceUnsaved';
+        const text=saved?'':tx('announcementPreferenceUnsaved');
+        if(status.textContent!==text)status.textContent=text;
+      }
       if(announcementAutoPlay.checked){updatePlayerState();void playNextAnnouncement();}
       else {pauseAnnouncementPlayback();updatePlayerState();}
     });
