@@ -13,6 +13,7 @@ const slice = (begin, end) => {
 
 function fixture(local = [], store = new Map(), denied = false, hash = "") {
   let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0, onCardsRewrite = null;
+  let normalizations=0;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
@@ -33,6 +34,7 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;const announcementModes=[];
   const sandbox = {
     $, AbortSignal, localStations: () => local,
+    recordNormalization(){normalizations++;},
     localStorage:{getItem(k){if(readsDenied)throw Error("read denied");return store.get(k)??null;},setItem(k,v){storageWrites++;if(denied)throw Error("denied");store.set(k,v);}},
     document: {hidden:false,body:{},activeElement:null,addEventListener(event,fn){ listeners.set(event,fn); }},
     navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){const callback=duringConfirm;duringConfirm=null;callback?.();return confirmed;}},
@@ -53,7 +55,8 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   ].join('\n');
   const handlers=source.includes('  loadFavorites();')?slice("  $('stationCards').addEventListener", '  function clearReconnect('):'';
   const pages = slice("  window.addEventListener('pagehide'", "  window.addEventListener('online'");
-  const fx = vm.runInNewContext(start + wiring + cards + load + handlers + pages + refresh +
+  const normalizationProbe='const originalNormalize=String.prototype.normalize; String.prototype.normalize=function(...args){recordNormalization();return originalNormalize.apply(this,args);};\n';
+  const fx = vm.runInNewContext(normalizationProbe + start + wiring + cards + load + handlers + pages + refresh +
     startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;},setLanguage:value=>{lang=value;renderCards();}})', sandbox);
   function capture(id,selector,dataset,disabled=false){
     const container=$(id),generation=container.writes;
@@ -78,7 +81,7 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
     removeSaved(station){this.captureRemoval(station)();},
     clearSaved(allow=true,callback=null){confirmed=allow;duringConfirm=callback;events.get('clearFavorites:click')();},
     storageChanged(key='wayline-station-favorites-v1',own=true){listeners.get('window:storage')?.({key,storageArea:own?sandbox.localStorage:{}});},
-    readDenied(value){readsDenied=value;},storageWrites:()=>storageWrites,
+    readDenied(value){readsDenied=value;},storageWrites:()=>storageWrites,normalizations:()=>normalizations,
     page(name){listeners.get('window:'+name)();},
     manager:()=>$('favoriteManagerList').innerHTML, managerStatus:()=>$('favoriteManagerStatus').textContent,
     filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
@@ -241,6 +244,29 @@ test('storage denial or conflict retains tab favorites and warns without overwri
   b.favorite(ruStation);assert.match(b.filterStatus(),/this tab only/);
   assert.deepEqual(JSON.parse(store.get('wayline-station-favorites-v1')),[JSON.stringify(['alpha-co','alpha'])]);
   assert.equal(b.counts()[2],0);
+});
+
+test('blank station search skips station text normalization without changing catalog or favorite selection',async()=>{
+  const stations=Array.from({length:1000},(_,i)=>({slug:'station-'+String(i).padStart(4,'0'),company_slug:'synthetic-co',name:'Station '+String(i).padStart(4,'0'),streamUrl:'https://radio.invalid/station-'+i}));
+  const f=fixture(),load=f.loadStations();f.ok(0,stations);await load;
+  const before=f.cards(),writes=f.cardWrites(),stored=f.storageWrites(),selected=f.selected();
+  let count=f.normalizations();
+  f.search(' \t ');
+  assert.equal(f.normalizations()-count,2);
+  assert.equal(f.cards(),before);assert.equal(f.cardWrites(),writes);assert.equal(f.count(),'1000 stations');
+  assert.equal(f.selected(),selected);assert.equal(f.storageWrites(),stored);assert.equal(f.counts()[2],0);
+
+  count=f.normalizations();f.search('station 0999');
+  assert.equal(f.normalizations()-count,2002);
+  assert.equal(f.count(),'1 station');assert.match(f.cards(),/Station 0999/);
+  assert.equal(f.selected(),selected);assert.equal(f.counts()[2],0);
+
+  f.favorite(stations[999]);f.only(true);
+  const favoriteWrites=f.storageWrites();
+  count=f.normalizations();f.search('');
+  assert.equal(f.normalizations()-count,2);
+  assert.equal(f.count(),'1 station');assert.match(f.cards(),/Station 0999/);
+  assert.equal(f.selected(),selected);assert.equal(f.storageWrites(),favoriteWrites);assert.equal(f.counts()[2],0);
 });
 
 test('duplicate card polling keeps rendered controls and search independent of selected station',async()=>{

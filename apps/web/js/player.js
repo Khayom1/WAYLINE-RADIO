@@ -355,6 +355,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     return stations.filter(s=>{
       const identity=only?selectionIdentity(s):null;
       if(only&&(!favorites.has(identity)||index.get(identity)!==s))return false;
+      if(!tokens.length)return true;
       const haystack=normalizeSearch([s.name,s.companyName,s.company_name,s.description,s.slug,s.company_slug].filter(Boolean).join(' '));
       return tokens.every(token=>haystack.includes(token));
     });
