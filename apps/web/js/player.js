@@ -441,13 +441,28 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const waitingForManaged=wantsPlayback&&managed&&!managedLive;
     const waitingStatus=managedStatus==='streamNotReportedLive'?'streamWaitingForLive':'streamWaitingForAvailability';
     const chipStatus=playing?tx('streamPlaying'):managed&&managedStatus!=='streamReady'?tx(managedStatus):audio.error&&!playbackFailureKey?tx('streamPlaybackInterrupted'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('streamNotConfigured');
-    $('playButton').disabled=!ready;
+    setPlayButtonEnabled(ready);
     $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
     setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):activeAnnouncement(false)?tx('announcementBuffering'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedStatus==='streamReady'));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
+  }
+  function setPlayButtonEnabled(ready){
+    const button=$('playButton'),wasFocused=!ready&&!button.disabled&&document.activeElement===button;
+    const retiring=wasFocused?{scope:selected,epoch:stationCatalogEpoch,shareEpoch:shareCatalogEpoch}:null;
+    let interveningFocus=false;
+    const observeFocus=event=>{if(event.target!==button&&event.target!==document.body)interveningFocus=true;};
+    if(retiring)document.addEventListener('focusin',observeFocus);
+    try{button.disabled=!ready;}finally{if(retiring)document.removeEventListener('focusin',observeFocus);}
+    // Disabling the focused Play action may leave a keyboard listener on
+    // the document body. Move only an exact retired control to discovery.
+    if(retiring&&!interveningFocus&&shareLinkForeground()&&selected===retiring.scope&&stationCatalogEpoch===retiring.epoch&&shareCatalogEpoch===retiring.shareEpoch&&
+       $('playButton')===button&&button.disabled&&(document.activeElement===button||document.activeElement===document.body)){
+      const search=$('stationSearch');
+      if(search?.isConnected&&!search.hidden&&!search.disabled&&!$('stationFilters')?.hidden)search.focus?.();
+    }
   }
   function setPlayerMessage(text){
     const status=$('playerMessage');
@@ -481,7 +496,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     }
     renderCards();
   }
-  function clearStation(){replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();shownStationLink=null;playbackFailureKey=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();$('playButton').disabled=true;$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));setPlayerMessage(tx('chooseStation'));$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamNotConfigured');renderCards();loadAnnouncements();}
+  function clearStation(){replaceMediaActions(false);playbackAttempt+=1;clearReconnect();wantsPlayback=false;reconnectAttempts=0;resetAnnouncementState();selected=null;syncMediaSession();shownStationLink=null;playbackFailureKey=null;const audio=$('radioAudio');audio.pause();audio.removeAttribute('src');audio.load();$('stationName').textContent=tx('chooseStation').toUpperCase();setPlayButtonEnabled(false);$('playButton').textContent='▶';$('playButton').setAttribute('aria-label',tx('play'));setPlayerMessage(tx('chooseStation'));$('trackName').textContent=tx('chooseStation');$('trackArtist').textContent=tx('streamStatus');$('liveChip').classList.remove('live');$('liveChip').querySelector('span').textContent=tx('streamNotConfigured');renderCards();loadAnnouncements();}
   async function loadStations(){
     if(stationRequestInFlight)return;
     stationRequestInFlight=true;

@@ -182,7 +182,7 @@ def main():
                       window.fixtureReview={row:reviewRow,kind:'unknown',confirms:[],accept:false,release:null,settled:false,bodyTaskComplete:false};
                       window.fixtureAnalytics={hold30:false,release:null,partial:false};
                       window.fixtureSources={mode:'unknown',rows:[]};
-                      window.fixtureUploadMode='unknown';
+                      window.fixtureUploadMode='unknown';window.fixtureArchiveMode='unknown';window.fixtureArchived=false;
                       window.fixtureAudit={mode:'overlap',reads:[]};
                       window.fixtureTeam={mode:'exact',reads:[],members:[
                         {id:'00000000-0000-4000-8000-000000000001',email:'self@example.invalid',role:'company_admin',created_at:'2026-12-27T00:00:00.000Z'},
@@ -286,8 +286,15 @@ def main():
                           trackTwo.audio_file_path='uploads/22222222-2222-4222-8222-222222222222.mp3';trackTwo.has_audio_file=true;
                           return new Response(JSON.stringify({track:{...trackTwo},broadcast_eligible:false}),{status:200});
                         }
+                        if(method==='DELETE'&&path==='/api/v1/admin/tracks/'+trackOne.id){
+                          if(options.headers?.['x-company-id']!=='fiction')return new Response('{}',{status:403});
+                          if(fixtureArchiveMode==='unknown')return new Response('{}',{status:202});
+                          if(fixtureArchiveMode==='malformed-list')return new Response(JSON.stringify({ok:true}),{status:200});
+                          fixtureArchived=true;return new Response(JSON.stringify({ok:true}),{status:200});
+                        }
+                        if(method==='GET'&&path==='/api/v1/admin/tracks'&&fixtureArchiveMode==='malformed-list')return new Response('{}',{status:200});
                         const payload={
-                          '/api/v1/admin/tracks':{tracks:fixtureUploadMode==='missing'?[trackOne]:[trackOne,trackTwo]},
+                          '/api/v1/admin/tracks':{tracks:(fixtureUploadMode==='missing'?[trackOne]:[trackOne,trackTwo]).filter(t=>!fixtureArchived||t!==trackOne)},
                           '/api/v1/admin/stations':{stations:options.headers?.['x-company-id']==='fiction'?[{...fixtureStation.row}]:[]},'/api/v1/admin/sources':{sources:options.headers?.['x-company-id']==='fiction'?fixtureSources.rows:[]},
                           '/api/v1/admin/information':{items:options.headers?.['x-company-id']==='fiction'?[{...fixtureInfo}]:[]},'/api/v1/admin/announcements':{announcements:options.headers?.['x-company-id']==='fiction'?[announcement,{...fixtureReview.row}]:[]},
                           '/api/v1/health':{ok:true,streaming_ready:true,workers:{collector:{status:'healthy'},broadcaster:{status:'healthy'}}}
@@ -735,6 +742,22 @@ def main():
                 driver.js("fixtureSelect(fixturePickers.at(-1).node)")
                 wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Audio upload receipt received, but the exact audio could not be confirmed')&&!document.querySelector('[data-action=upload-track-audio][data-id=two]')"),"known synthetic receipt with row omitted from same-company refresh")
                 verify(driver.js("return fixtureCalls.filter(x=>x.method==='POST'&&x.path.endsWith('/tracks/two/audio')).length===5&&fixtureCalls.filter(x=>x.method==='POST'&&x.path.endsWith('/tracks/two/audio')).every(x=>x.size===0&&x.cache==='no-store'&&x.redirect==='error')"),"five explicit synthetic selections only; no automatic retry")
+                driver.js("window.fixtureArchivePriorConfirm=window.confirm;window.confirm=()=>{document.querySelector('[data-page=rights]').click();document.querySelector('[data-page=library]').click();return true}")
+                driver.click('[data-action="delete-track"][data-id="6d8ab062-0f16-4fa9-ae27-cdd3be0039a0"]')
+                verify(driver.js("return !fixtureCalls.some(c=>c.method==='DELETE')"),"archive confirmation from retired library view cannot submit")
+                driver.js("window.confirm=message=>{window.fixtureArchivePrompt=message;return true}")
+                driver.click('[data-action="delete-track"][data-id="6d8ab062-0f16-4fa9-ae27-cdd3be0039a0"]')
+                wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Could not confirm the track archive')"),"ambiguous synthetic archive receipt")
+                verify(driver.js("return fixtureArchivePrompt.includes('Fixture one')||fixtureArchivePrompt.includes('Fixture title')"),"archive prompt identifies synthetic track")
+                driver.js("fixtureArchiveMode='malformed-list'")
+                driver.click('[data-action="delete-track"][data-id="6d8ab062-0f16-4fa9-ae27-cdd3be0039a0"]')
+                wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('The server acknowledged the archive, but the refreshed library could not confirm the removal')"),"exact synthetic archive receipt with malformed tracks list stays unconfirmed")
+                verify(driver.js("return !!document.querySelector('[data-action=delete-track]')"),"malformed refreshed list does not replace current library")
+                driver.js("fixtureArchiveMode='exact'")
+                driver.click('[data-action="delete-track"][data-id="6d8ab062-0f16-4fa9-ae27-cdd3be0039a0"]')
+                wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('The server acknowledged the archive')&&!document.querySelector('[data-action=delete-track]')"),"exact archive receipt and synthetic refreshed list removal")
+                verify(driver.js("return fixtureCalls.filter(c=>c.method==='DELETE').length===3&&fixtureCalls.filter(c=>c.method==='DELETE').every(c=>c.company==='fiction'&&c.cache==='no-store'&&c.redirect==='error'&&c.body===null)"),"only three explicit synthetic archive attempts, no auto retry")
+                driver.js("window.confirm=fixtureArchivePriorConfirm")
                 verify(not any(method!="GET" or path.startswith("/api/") or path.startswith("/stream/") or "/audio/" in path for method,path in server.requests),"zero actual API/media requests or writes to loopback server")
             finally:
                 driver.close()

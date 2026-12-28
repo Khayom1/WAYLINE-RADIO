@@ -344,6 +344,25 @@ def check_listener(driver, server, origin):
     # Selection-only linked stations use the real browser fragment and a fresh public
     # catalog. No click on Play; the fixture refuses every media request.
     driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change'))")
+    # A selected, idle managed station has an enabled Play control without
+    # a bound source. Retiring it while focused must leave keyboard discovery
+    # reachable, not focus on the body. All rows and media are synthetic.
+    focus_station={**TG,"name":TG["name"]+" focus fixture","stream_url":"/stream/synthetic-focus","is_live":True}
+    update_catalog(driver,server,[focus_station,EN],focus_station["name"])
+    wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"idle managed Play enabled")
+    driver.js("document.querySelector('#playButton').focus()")
+    not_live={**focus_station,"name":focus_station["name"]+" not reported live","is_live":False}
+    update_catalog(driver,server,[not_live,EN],not_live["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#playButton').disabled"),"managed idle Play retired")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"focused idle Play retirement restores discovery focus without playback")
+    update_catalog(driver,server,[focus_station,EN],focus_station["name"])
+    wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"managed Play restored")
+    driver.js("document.querySelector('#playButton').focus()")
+    update_catalog(driver,server,[EN],EN["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent==='Choose a station'&&document.querySelector('#playButton').disabled"),"focused Play selection removed")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"removed selected station restores keyboard discovery without playback")
+    update_catalog(driver,server,[TG,EN],TG["name"])
+    driver.click("[data-slug=dushanbe]")
     # Reusing a selected slug under another company must end selection, not
     # transfer the old selection or keyboard focus to the replacement.
     driver.js("document.querySelector('[data-slug=dushanbe]').focus()")

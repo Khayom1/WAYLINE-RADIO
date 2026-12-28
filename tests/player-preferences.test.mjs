@@ -37,7 +37,9 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
   };
   function makeCard(markup){return {markup,set outerHTML(value){const i=manualCards.indexOf(this);manualCards[i]=makeCard(value);},remove(){manualCards.splice(manualCards.indexOf(this),1);}};}
   const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const inertBody={};
   const ctx = {
+    document:{body:inertBody,activeElement:inertBody,hidden:false},
     $: id=>nodes[id], navigator:{onLine:true,mediaSession:{}}, tx:key=>key, MediaMetadata:class { constructor(data){ Object.assign(this,data); } },
     localStorage:{
       getItem:key=>store.get(key)??null,

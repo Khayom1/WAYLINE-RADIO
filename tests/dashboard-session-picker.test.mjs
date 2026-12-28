@@ -193,3 +193,28 @@ test('scope invalidation then new chooser ignores old terminal event',async()=>{
  f.ctx.beginTrackAudioUpload('track-b');const b=f.$('trackAudioFile');const stale=change(a);if(f.requests.length)f.resolve(0,{},400);await stale;a.handlers.cancel({target:a});assert.equal(f.requests.length,0);
  const p=change(b);assert.equal(f.requests.length,1);assert.match(f.requests[0].path,/tracks\/track-b\/audio$/);f.resolve(0,{},400);await p;
 });
+
+
+test('archive-only refresh requires an exact uncached scoped tracks-list witness before confirming absence',async()=>{
+ const target='6d8ab062-0f16-4fa9-ae27-cdd3be0039a0',other='7d8ab062-0f16-4fa9-ae27-cdd3be0039a0';
+ const active={id:other,company_id:'a',is_active:true};
+ for(const [payload,status,expected] of [
+  [{},200,false],[{tracks:[]},202,false],[{tracks:[active,active]},200,false],
+  [{tracks:[{...active,company_id:'foreign'}]},200,false],[{tracks:[{...active,is_active:false}]},200,false],
+  [{tracks:[{...active,id:'malformed'}]},200,false],[{tracks:[{...active,companyId:'foreign'}]},200,false],
+  [{tracks:[{...active,id:target}]},200,false],[{tracks:[]},200,true],[{tracks:[active]},200,true]
+ ]){
+  const f=fixture(),witness={id:target,confirmed:false},pending=f.ctx.refreshRemote(witness);
+  const index=f.requests.findIndex(q=>q.path.endsWith('/admin/tracks'));assert.ok(index>=0);
+  const request=f.requests[index];
+  for(let i=0;i<f.requests.length;i++){
+   const path=f.requests[i].path;
+   f.resolve(i,i===index?payload:path.endsWith('/admin/announcements')?{announcements:[]}:path.endsWith('/admin/information')?{items:[]}:path.includes('/admin/audit-logs?')?{events:[],limit:50,offset:0,has_more:false}:path.endsWith('/admin/members')?{members:[]}:path.endsWith('/admin/invitations')?{invitations:[]}: {},i===index?status:200);
+  }
+  const refreshed=await pending;
+  assert.equal(witness.confirmed,expected,JSON.stringify(payload));
+  assert.equal(request.opts.cache,'no-store');assert.equal(request.opts.redirect,'error');assert.equal(request.opts.headers['x-company-id'],'a');
+  if(expected)assert.equal(refreshed,true);
+  assert.equal(f.requests.filter(q=>q.path.endsWith('/admin/tracks')).length,1);
+ }
+});

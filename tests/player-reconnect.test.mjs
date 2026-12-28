@@ -87,7 +87,7 @@ const first = source.indexOf('  function clearReconnect()');
 const last = source.indexOf('  function autoAnnouncementsEnabled()', first);
 assert.ok(first >= 0 && last > first);
 const stateCode = source.slice(source.indexOf('  function playableRadioUrl()'), source.indexOf('  function activeAnnouncement(')) + source.slice(source.indexOf('  function updatePlayerState()'), source.indexOf('  function setStation(s)'));
-const langCode = source.slice(source.indexOf('  function applyLang()'), source.indexOf('  function clearStation()'));
+const langCode = source.slice(source.indexOf('  function applyLang()'), source.indexOf('  async function loadStations()'));
 const dictionaryStart = source.indexOf('  const i18n=');
 const dictionaryEnd = source.indexOf('  const savedLanguage=', dictionaryStart);
 const i18n = vm.runInNewContext(source.slice(dictionaryStart, dictionaryEnd) + '\ni18n;');
@@ -97,7 +97,10 @@ function fixture(managed = false, locale = null) {
   const playResults = [];
   let id = 0, attempts = 0, announcementLoads = 0, announcementPlays = 0, catalogFetches = 0, catalogAvailable = true;
   const saved = new Map();
-  const document = { documentElement:{}, querySelectorAll(){return [];} };
+  const focusListeners=new Set();
+  const document = { body:{}, activeElement:null, hidden:false, documentElement:{}, querySelectorAll(){return [];},
+    addEventListener(name,fn){if(name==='focusin')focusListeners.add(fn);},removeEventListener(name,fn){if(name==='focusin')focusListeners.delete(fn);}};
+  document.activeElement=document.body;let focusDuringDisable=null,focusABA=false,catalogRows=null;
   const url = managed ? '/stream/fixture' : 'https://radio.invalid/test';
   const audio = {
     src: '', paused: true, error: null, readyState: 0, ended: false,
@@ -114,18 +117,21 @@ function fixture(managed = false, locale = null) {
   };
   const $ = name => {
     if (name === 'radioAudio') return audio;
-    if (!nodes.has(name)) nodes.set(name, {
-      textContent: '', attributes: new Map(),
+    if (!nodes.has(name)) {let disabled=false;const node={
+      textContent: '', attributes: new Map(), isConnected:true, hidden:false,
+      get disabled(){return disabled;},set disabled(value){disabled=value;if(value&&document.activeElement===node){document.activeElement=focusDuringDisable||document.body;
+        if(focusDuringDisable)for(const fn of [...focusListeners])fn({target:focusDuringDisable});if(focusABA)document.activeElement=document.body;}},
+      focus(){if(!disabled){document.activeElement=node;for(const fn of [...focusListeners])fn({target:node});}},
       classList: { remove(){}, toggle(){} },
       setAttribute(key,value){ this.attributes.set(key,value); }, querySelector(){ return $('chip-text'); },
       addEventListener(event, fn){ handlers.set(name + ':' + event, fn); },
-    });
+    };nodes.set(name,node);}
     return nodes.get(name);
   };
   const sandbox = {
     $, i18n, document, storageSet:(key,value)=>saved.set(key,value), refreshAnnouncementLanguage(){}, navigator: { onLine: true }, AbortSignal,
     current: { slug: 'fixture', company_slug: 'fixture-co', streamUrl: url, is_live: true },
-    async fetch(){ catalogFetches++; return catalogAvailable?{ ok: true, async json(){ return { stations: [{...sandbox.current}] }; } }:{ok:false}; },
+    async fetch(){ catalogFetches++; return catalogAvailable?{ ok: true, async json(){ return { stations: catalogRows??[{...sandbox.current}] }; } }:{ok:false}; },
     window: {
       setTimeout(fn,delay){ timers.set(++id, fn); timerDelays.set(id,delay); return id; },
       clearTimeout(timer){ timers.delete(timer); timerDelays.delete(timer); },
@@ -133,7 +139,7 @@ function fixture(managed = false, locale = null) {
     },
     syncMediaSession(){}, activeAnnouncement(){return null;}, autoAnnouncementsEnabled(){return true;},
     loadAnnouncements(){ announcementLoads++; }, retireManualAnnouncementPage(){}, restoreManualAnnouncementPage(){}, playNextAnnouncement(){ announcementPlays++; }, pauseAnnouncementPlayback(){},
-    renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){},
+    renderCards(){}, renderCatalogStatus(){}, cancelResponseBody(){}, resetAnnouncementState(){},
   };
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
@@ -148,6 +154,7 @@ function fixture(managed = false, locale = null) {
     setCatalogAvailable:value=>{catalogAvailable=value;},attempts: () => attempts, message: () => $('playerMessage').textContent,
     chip: () => $('chip-text').textContent,
     control: () => $('playButton'), pendingEffects: () => [announcementLoads, announcementPlays],
+    node:$,setCatalogRows:rows=>{catalogRows=rows;},focusOnDisable:(name,aba=false)=>{focusDuringDisable=$(name);focusABA=aba;},focusListenerCount:()=>focusListeners.size,
     async retry(){
       assert.equal(timers.size, 1);
       const [key, run] = timers.entries().next().value;
@@ -581,4 +588,32 @@ test('a local network media error reports interrupted playback, not a station ou
     f.pauseRadio();
     assert.equal(f.intent(),false);
   }
+});
+
+
+test('polling retirement of the focused idle Play control returns to visible station search without playback',async()=>{
+ for(const retiring of ['unavailable','removed']){
+  const f=fixture(true,'en');f.updatePlayerState();assert.equal(f.control().disabled,false);f.control().focus();
+  if(retiring==='unavailable')f.current().is_live=false;else f.setCatalogRows([]);
+  await f.refreshStationStatus();
+  assert.equal(f.control().disabled,true,retiring);
+  assert.equal(f.document.activeElement,f.node('stationSearch'),retiring);
+  assert.equal(f.attempts(),0);assert.equal(f.audio.src,'');assert.equal(f.timers.size,0);
+ }
+});
+test('Play retirement never steals unrelated or intervening focus or hidden/retired page focus',async()=>{
+ for(const scenario of ['outside','during-disable','during-disable-aba','hidden','retired','missing-search']){
+  const f=fixture(true,'en');f.updatePlayerState();
+  if(scenario==='outside')f.node('languageSelect').focus();else f.control().focus();
+  if(scenario==='during-disable'||scenario==='during-disable-aba')f.focusOnDisable('languageSelect',scenario==='during-disable-aba');
+  if(scenario==='hidden')f.document.hidden=true;
+  if(scenario==='retired')f.handlers.get('window:pagehide')();
+  if(scenario==='missing-search')f.node('stationFilters').hidden=true;
+  f.current().is_live=false;await f.refreshStationStatus();
+  assert.equal(f.control().disabled,true,scenario);
+  assert.equal(f.document.activeElement,['outside','during-disable'].includes(scenario)?f.node('languageSelect'):f.document.body,scenario);
+  assert.equal(f.attempts(),0);assert.equal(f.audio.src,'');assert.equal(f.focusListenerCount(),0,scenario);
+ }
+ const active=fixture(true,'en');await active.playRadio();active.control().focus();active.current().is_live=false;
+ await active.refreshStationStatus();assert.equal(active.control().disabled,false);assert.equal(active.document.activeElement,active.control());assert.equal(active.intent(),true);assert.equal(active.control().attributes.get('aria-label'),i18n.en.pause);active.pauseRadio();
 });
