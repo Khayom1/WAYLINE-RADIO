@@ -488,8 +488,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const waitingStatus=managedStatus==='streamNotReportedLive'?'streamWaitingForLive':'streamWaitingForAvailability';
     const chipStatus=playing?tx('streamPlaying'):managed&&managedStatus!=='streamReady'?tx(managedStatus):audio.error&&!playbackFailureKey?tx('streamPlaybackInterrupted'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('streamNotConfigured');
     setPlayButtonEnabled(ready);
-    $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
-    $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
+    const playButton=$('playButton'),playText=wantsPlayback?'Ⅱ':'▶',playLabel=wantsPlayback?tx('pause'):tx('play');
+    if(playButton.textContent!==playText)playButton.textContent=playText;
+    if(playButton.getAttribute('aria-label')!==playLabel)playButton.setAttribute('aria-label',playLabel);
     setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx(reconnectMessageKey()):audio.error?tx(audio.error.code===3?'streamDecodeError':'streamError'):activeAnnouncement()?tx('announcementPlaying'):activeAnnouncement(false)?tx('announcementBuffering'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedStatus==='streamReady'));
     $('liveChip').querySelector('span').textContent=chipStatus;

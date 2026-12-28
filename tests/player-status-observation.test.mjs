@@ -4,7 +4,7 @@ const html=fs.readFileSync(new URL('../apps/web/index.html',import.meta.url),'ut
 const slice=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert.ok(i>=0&&j>i);return source.slice(i,j);};
 test('dynamic polite player status never repeats writes or transient static translations',()=>{
  const nodes=new Map(),writes=[];
- const $=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',setAttribute(){},classList:{toggle(){}},querySelector(){return $('chip')}});
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',attributes:new Map(),setAttribute(k,v){this.attributes.set(k,String(v));},getAttribute(k){return this.attributes.get(k)??null;},classList:{toggle(){}},querySelector(){return $('chip')}});
   return nodes.get(id);};
  const status=$('playerMessage');let value='loading';status.dataset={i18n:'noStream'};
  Object.defineProperty(status,'textContent',{get(){return value},set(v){value=v;writes.push(v)}});
@@ -33,4 +33,40 @@ test('unchanged announcement preference warning is not rewritten by locale proje
   f.apply();f.language('ru');f.language('tg');f.language('tg');
   assert.deepEqual(writes,['ru:announcementPreferenceUnknown','tg:announcementPreferenceUnknown']);
   assert.equal(other.textContent,'tg:headline');
+});
+
+test('focused transport control writes only changed icon and accessible name',()=>{
+ const nodes=new Map(),writes={icon:0,label:0,status:0};
+ const $=id=>{
+  if(!nodes.has(id)){
+   const attrs=new Map(id==='playButton'?[['aria-label','Play or pause']]:[]);
+   let text=id==='playButton'?'▶':'';
+   nodes.set(id,{disabled:id==='playButton',get textContent(){return text;},
+    set textContent(v){text=String(v);if(id==='playButton')writes.icon++;if(id==='playerMessage')writes.status++;},
+    setAttribute(k,v){attrs.set(k,String(v));if(id==='playButton'&&k==='aria-label')writes.label++;},
+    getAttribute(k){return attrs.get(k)??null;},attrs,classList:{toggle(){}},querySelector(){return $('chip');}});
+  }
+  return nodes.get(id);
+ };
+ const document={activeElement:$('playButton'),body:{},documentElement:{},querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};
+ const ctx={$,document,navigator:{onLine:true},radioIsConfirmed:()=>false,syncMediaSession(){},activeAnnouncement:()=>null,
+  autoAnnouncementsEnabled:()=>true,renderCards(){},shareLinkForeground:()=>true,reconnectMessageKey:()=> 'streamReconnecting'};
+ const code=slice('  const i18n=','  const savedLanguage=')+
+  'let selected={name:"Fixture",streamUrl:"https://fixture.invalid"},lang="en",playbackFailureKey=null,wantsPlayback=false,reconnectTimer=null,announcementMixBlocked=false,catalogState="ready",stationCatalogEpoch=1,shareCatalogEpoch=1;'+
+  slice('  const tx=','  function localStations(')+slice('  function updatePlayerState()','  function setStation(s)')+
+  slice('  function applyLang()','  function clearStation()')+
+  ';({poll:updatePlayerState,language(v){lang=v;applyLang()},want(v){wantsPlayback=v;updatePlayerState()},fail(v){playbackFailureKey=v;updatePlayerState()},localize:tx})';
+ const f=vm.runInNewContext(code,ctx),button=$('playButton');
+ const unchanged=(n=100)=>{const before={...writes};for(let i=0;i<n;i++)f.poll();assert.deepEqual(writes,before);assert.equal(document.activeElement,button);};
+ f.poll();assert.deepEqual(writes,{icon:0,label:1,status:1});assert.equal(button.getAttribute('aria-label'),f.localize('play'));unchanged();
+ f.language('ru');assert.equal(button.getAttribute('aria-label'),f.localize('play'));assert.equal(button.textContent,'▶');
+ const prior={...writes};f.language('ru');assert.deepEqual(writes,prior);
+ f.want(true);assert.equal(button.getAttribute('aria-label'),f.localize('pause'));assert.equal(button.textContent,'Ⅱ');unchanged();
+ f.language('tg');assert.equal(button.getAttribute('aria-label'),f.localize('pause'));assert.equal(button.textContent,'Ⅱ');
+ const beforeFailure={...writes};f.fail('streamError');assert.equal(writes.icon,beforeFailure.icon);assert.equal(writes.label,beforeFailure.label);
+ assert.equal($('playerMessage').textContent,f.localize('streamError'));
+ f.want(false);assert.equal(button.getAttribute('aria-label'),f.localize('play'));assert.equal(button.textContent,'▶');
+ // The guard reads the real current attribute rather than trusting cached projection.
+ button.attrs.set('aria-label','synthetic stale label');f.poll();assert.equal(button.getAttribute('aria-label'),f.localize('play'));
+ assert.deepEqual(writes,{icon:2,label:6,status:4});assert.equal(document.activeElement,button);
 });

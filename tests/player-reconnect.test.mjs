@@ -123,7 +123,7 @@ function fixture(managed = false, locale = null) {
         if(focusDuringDisable)for(const fn of [...focusListeners])fn({target:focusDuringDisable});if(focusABA)document.activeElement=document.body;}},
       focus(){if(!disabled){document.activeElement=node;for(const fn of [...focusListeners])fn({target:node});}},
       classList: { remove(){}, toggle(){} },
-      setAttribute(key,value){ this.attributes.set(key,value); }, querySelector(){ return $('chip-text'); },
+      setAttribute(key,value){ this.attributes.set(key,value); }, getAttribute(key){ return this.attributes.get(key)??null; }, querySelector(){ return $('chip-text'); },
       addEventListener(event, fn){ handlers.set(name + ':' + event, fn); },
     };nodes.set(name,node);}
     return nodes.get(name);

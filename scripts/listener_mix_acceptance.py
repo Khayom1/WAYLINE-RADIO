@@ -22,8 +22,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-mix-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert blob(work/"site/index.html")=="5c1429ddced5e3066a323800821deb333329b150"
-        assert blob(work/"site/js/player.js")=="6e670bd8e7cd5d7280fc8cdf35323ef10e142cf3"
+        assert blob(work/"site/index.html")=="10602b914fd10b91320b931b733f197f8784df53"
+        assert blob(work/"site/js/player.js")=="c54532644d3fd1cb7593127031bb81edb78a562f"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(MixHandler,directory=work/"site"))
         server.stations=[{**TG,"stream_url":"/stream/synthetic-mix","is_live":True}];server.requests=[];server.announcement_queries=[]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
@@ -188,6 +188,16 @@ def run(root):
             for event in ("waiting","stalled"):
                 driver.js("fixtureMix.announcementReady=2;document.querySelector('#announcementAudio').dispatchEvent(new Event(arguments[0]))",event)
                 verify(driver.js("return document.querySelector('#playerMessage').textContent==='Buffering company announcement'&&navigator.mediaSession.metadata?.album==='WAYLINE RADIO'&&fixtureMix.radio===1&&fixtureMix.announcement===1&&fixtureMix.volume===0.22&&!document.querySelector('#announcementAudio').paused"),"buffered synthetic announcement not advertised as active: "+event)
+                if event == "waiting":
+                    verify(driver.js("""const p=document.querySelector('#playButton'),a=document.querySelector('#announcementAudio');
+                        p.focus();const name=p.getAttribute('aria-label'),icon=p.textContent;
+                        const observer=new MutationObserver(()=>{});
+                        observer.observe(p,{attributes:true,attributeFilter:['aria-label'],childList:true,subtree:true,characterData:true});
+                        for(let i=0;i<6;i++)a.dispatchEvent(new Event('waiting'));
+                        const records=observer.takeRecords();observer.disconnect();
+                        return records.length===0&&document.activeElement===p&&p.getAttribute('aria-label')===name&&p.textContent===icon&&
+                            document.querySelector('#playerMessage').textContent==='Buffering company announcement'&&fixtureMix.radio===1&&fixtureMix.announcement===1&&fixtureMix.volume===0.22;
+                    """),"unchanged synthetic waiting updates do not rewrite focused Play/Pause control")
                 driver.js("fixtureMix.announcementReady=3;document.querySelector('#announcementAudio').dispatchEvent(new Event('playing'))")
                 verify(driver.js("return document.querySelector('#playerMessage').textContent==='Playing company announcement'&&navigator.mediaSession.metadata?.album==='WAYLINE RADIO · Announcement'&&fixtureMix.radio===1&&fixtureMix.announcement===1&&fixtureMix.volume===0.22"),"ready synthetic announcement projection restored without new playback: "+event)
             for lang,suffix in [("ru","Объявление"),("tg","Эълон"),("en","Announcement")]:

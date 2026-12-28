@@ -37,7 +37,7 @@ function start(store, { denied = false, readDenied = false, feed = null, volume 
     insertAdjacentHTML(where,markup){assert.equal(where,'beforeend');manualCards.push(makeCard(markup));}
   };
   function makeCard(markup){return {markup,set outerHTML(value){const i=manualCards.indexOf(this);manualCards[i]=makeCard(value);},remove(){manualCards.splice(manualCards.indexOf(this),1);}};}
-  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, announcementPreferenceStatus:{dataset:{},textContent:'',removeAttribute(key){if(key==='data-i18n')delete this.dataset.i18n;}}, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const nodes = { playButton:{attributes:new Map(),setAttribute(k,v){this.attributes.set(k,String(v));},getAttribute(k){return this.attributes.get(k)??null;}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, announcementPreferenceStatus:{dataset:{},textContent:'',removeAttribute(key){if(key==='data-i18n')delete this.dataset.i18n;}}, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
   const inertBody={};
   const ctx = {
     document:{body:inertBody,activeElement:inertBody,hidden:false},
