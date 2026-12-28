@@ -22,6 +22,12 @@ test('language choice in incompatible view updates message only, no preferences 
 test('missing status nodes still produce an accessible instruction and no initialization',()=>{
  const f=fixture(old,'en',['playerMessage','stationCount']);f.run();const n=f.nodes.get('shellMismatchNotice');assert.equal(n.textContent,words.en);assert.equal(n.attributes.role,'status');assert.equal(f.calls.api,0);
 });
+test('missing announcement preference status fails closed rather than hiding failed writes',()=>{
+ const f=fixture(fresh,'en',['announcementPreferenceStatus']);f.run();
+ assert.equal(f.nodes.get('playerMessage').textContent,words.en);
+ assert.equal(f.nodes.get('announcementAutoPlay').disabled,true);
+ assert.deepEqual(f.calls,{api:0,media:0,timers:0,registration:0,writes:0});
+});
 test('matching exact new shell starts ordinary public station request and timers',async()=>{
  const f=fixture(fresh);assert.doesNotThrow(f.run);await new Promise(setImmediate);assert.equal(f.calls.api,1);assert.equal(f.calls.timers,2);assert.notEqual(f.nodes.get('playerMessage').textContent,words.en);
 });

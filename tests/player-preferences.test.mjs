@@ -13,6 +13,7 @@ function slice(start, stop) {
 
 function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en", volumeWrite = "normal", clock = null } = {}) {
   const listeners = new Map();
+  let writesDenied=denied;
   const counters = { radio:0, announcement:0 }, playedUrls=[];
   const radioAudio = { src:'', paused:true, error:null, volume, muted, readyState:0, ended:false,
     removeAttribute(name){if(name==='src') this.src='';}, load(){this.error=null;this.readyState=0;},
@@ -36,14 +37,14 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     insertAdjacentHTML(where,markup){assert.equal(where,'beforeend');manualCards.push(makeCard(markup));}
   };
   function makeCard(markup){return {markup,set outerHTML(value){const i=manualCards.indexOf(this);manualCards[i]=makeCard(value);},remove(){manualCards.splice(manualCards.indexOf(this),1);}};}
-  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, announcementPreferenceStatus:{dataset:{},textContent:'',removeAttribute(key){if(key==='data-i18n')delete this.dataset.i18n;}}, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
   const inertBody={};
   const ctx = {
     document:{body:inertBody,activeElement:inertBody,hidden:false},
     $: id=>nodes[id], navigator:{onLine:true,mediaSession:{}}, tx:key=>key, MediaMetadata:class { constructor(data){ Object.assign(this,data); } },
     localStorage:{
       getItem:key=>store.get(key)??null,
-      setItem(key,value){ if(denied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
+      setItem(key,value){ if(writesDenied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
     },
     clearReconnect(){}, loadAnnouncements(){},
     window:{setTimeout:()=>1,clearTimeout(){}}, announcementRetryDelayMs:()=>1000,
@@ -71,7 +72,7 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement,updatePlayerState,retryCurrent:()=>retryAnnouncement(currentAnnouncement),queued:()=>announcementQueue.map(x=>x.id), expireHead:at=>{announcementQueue[0].expires_at=at}, setCompany:company=>{selected={...selected,company_slug:company}}, played:()=>Array.from(announcementPlayedIds)})',
   ].join('\n');
   const controls = vm.runInNewContext(setup,ctx);
-  return { ...controls, checkbox, counters, radioAudio, announcementAudio, playedUrls, volumeWrites:()=>volumeWrites, volumeMode:m=>volumeMode=m, manualMarkup:()=>nodes.messageList.innerHTML,
+  return { ...controls, checkbox, preferenceStatus:()=>nodes.announcementPreferenceStatus, storageDenied:value=>{writesDenied=value;}, counters, radioAudio, announcementAudio, playedUrls, volumeWrites:()=>volumeWrites, volumeMode:m=>volumeMode=m, manualMarkup:()=>nodes.messageList.innerHTML,
     view:()=>({message:nodes.playerMessage.textContent, title:ctx.navigator.mediaSession.metadata?.title, state:ctx.navigator.mediaSession.playbackState}),
     change(checked){ checkbox.checked=checked; listeners.get('change')(); },
   };
@@ -107,6 +108,32 @@ test('denied storage writes do not prevent an in-session opt-out or manual liste
   f.pauseRadio();
   assert.equal(f.radioAudio.paused,true);
   assert.equal(f.announcementAudio.paused,true);
+});
+
+test('announcement preference save failure is visible until an explicit save succeeds', async () => {
+  const key='wayline-announcement-autoplay';
+  for(const prior of [null,'true','false']){
+    const store=new Map(prior===null?[]:[[key,prior]]), f=start(store,{denied:true});
+    const initial=prior!=='false';
+    assert.equal(f.checkbox.checked,initial);
+    assert.equal(f.preferenceStatus().textContent,'');
+    for(const checked of [!initial,initial]){
+      f.change(checked);
+      assert.equal(f.checkbox.checked,checked);
+      assert.equal(f.preferenceStatus().textContent,'announcementPreferenceUnsaved');
+      assert.equal(f.preferenceStatus().dataset.i18n,'announcementPreferenceUnsaved');
+      assert.equal(store.get(key),prior??undefined);
+      const reopened=start(store);
+      assert.equal(reopened.checkbox.checked,initial);
+      assert.equal(reopened.preferenceStatus().textContent,'');
+    }
+    f.storageDenied(false);
+    f.change(!initial);
+    assert.equal(store.get(key),String(!initial));
+    assert.equal(f.preferenceStatus().textContent,'');
+    assert.equal(f.preferenceStatus().dataset.i18n,undefined);
+    assert.deepEqual(f.counters,{radio:0,announcement:0});
+  }
 });
 
 test('duplicate feed IDs play once across enqueue, refresh, and completion while opt-out still applies', async () => {
