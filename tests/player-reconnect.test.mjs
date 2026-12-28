@@ -617,3 +617,44 @@ test('Play retirement never steals unrelated or intervening focus or hidden/reti
  const active=fixture(true,'en');await active.playRadio();active.control().focus();active.current().is_live=false;
  await active.refreshStationStatus();assert.equal(active.control().disabled,false);assert.equal(active.document.activeElement,active.control());assert.equal(active.intent(),true);assert.equal(active.control().attributes.get('aria-label'),i18n.en.pause);active.pauseRadio();
 });
+
+
+test('decoder failures report current decoding evidence in each language without changing retry behavior',async()=>{
+  const cases=[
+    ['en','Audio decoding failed.','Audio decoding failed. Retrying automatically…'],
+    ['ru','Не удалось декодировать звук.','Ошибка декодирования звука. Повторная попытка…'],
+    ['tg','Рамзкушоии садо ноком шуд.','Рамзкушоии садо ноком шуд. Аз нав кӯшиш карда истодааст…']
+  ];
+  for(const managed of [false,true])for(let i=0;i<cases.length;i++){
+    const [locale,failed,retrying]=cases[i], [next,,nextRetry]=cases[(i+1)%cases.length];
+    const f=fixture(managed,locale);
+    await f.playRadio();
+    f.audio.error={code:3};
+    f.updatePlayerState();
+    assert.equal(f.message(),failed);assert.equal(f.timers.size,0);
+    f.handlers.get('audio:error')();
+    assert.equal(f.message(),retrying);assert.equal(f.chip(),i18n[locale].streamPlaybackInterrupted);
+    assert.equal(f.intent(),true);assert.equal(f.attempts(),1);assert.equal(f.timers.size,1);
+    f.handlers.get('languageSelect:change')({target:{value:next}});
+    assert.equal(f.message(),nextRetry);assert.equal(f.timers.size,1);assert.equal(f.attempts(),1);
+    f.audio.error=null;
+    f.handlers.get('languageSelect:change')({target:{value:locale}});
+    assert.equal(f.message(),i18n[locale].streamReconnecting);
+    assert.equal(f.timers.size,1);assert.equal(f.attempts(),1);
+    await f.retry();
+    assert.equal(f.message(),i18n[locale].streamPlaying);assert.equal(f.chip(),i18n[locale].streamPlaying);
+    assert.equal(f.timers.size,0);assert.equal(f.attempts(),2);assert.equal(f.intent(),true);
+    f.pauseRadio();assert.equal(f.intent(),false);assert.equal(f.timers.size,0);
+  }
+});
+
+test('decoder play rejection remains retryable and explicit Pause clears the current error evidence',async()=>{
+  const f=fixture(false,'en');
+  f.playResults.push(reject('UnknownError',3));
+  await f.playRadio();
+  assert.equal(f.message(),'Audio decoding failed. Retrying automatically…');
+  assert.equal(f.intent(),true);assert.equal(f.timers.size,1);assert.equal(f.attempts(),1);
+  f.pauseRadio();
+  assert.equal(f.audio.error,null);assert.equal(f.audio.src,'');assert.equal(f.timers.size,0);
+  assert.equal(f.intent(),false);assert.equal(f.message(),i18n.en.streamConfigured);
+});
