@@ -11,9 +11,9 @@ function slice(start, stop) {
   return source.slice(from,to);
 }
 
-function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en", volumeWrite = "normal", clock = null } = {}) {
+function start(store, { denied = false, readDenied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en", volumeWrite = "normal", clock = null } = {}) {
   const listeners = new Map();
-  let writesDenied=denied;
+  let writesDenied=denied,preferenceReads=0,preferenceWrites=0;
   const counters = { radio:0, announcement:0 }, playedUrls=[];
   const radioAudio = { src:'', paused:true, error:null, volume, muted, readyState:0, ended:false,
     removeAttribute(name){if(name==='src') this.src='';}, load(){this.error=null;this.readyState=0;},
@@ -43,8 +43,8 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     document:{body:inertBody,activeElement:inertBody,hidden:false},
     $: id=>nodes[id], navigator:{onLine:true,mediaSession:{}}, tx:key=>key, MediaMetadata:class { constructor(data){ Object.assign(this,data); } },
     localStorage:{
-      getItem:key=>store.get(key)??null,
-      setItem(key,value){ if(writesDenied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
+      getItem(key){if(key==='wayline-announcement-autoplay'){preferenceReads++;if(readDenied)throw new Error('synthetic read denied');}return store.get(key)??null;},
+      setItem(key,value){ if(key==='wayline-announcement-autoplay')preferenceWrites++;if(writesDenied)throw new Error('synthetic storage unavailable'); store.set(key,value); },
     },
     clearReconnect(){}, loadAnnouncements(){},
     window:{setTimeout:()=>1,clearTimeout(){}}, announcementRetryDelayMs:()=>1000,
@@ -72,7 +72,7 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement,updatePlayerState,retryCurrent:()=>retryAnnouncement(currentAnnouncement),queued:()=>announcementQueue.map(x=>x.id), expireHead:at=>{announcementQueue[0].expires_at=at}, setCompany:company=>{selected={...selected,company_slug:company}}, played:()=>Array.from(announcementPlayedIds)})',
   ].join('\n');
   const controls = vm.runInNewContext(setup,ctx);
-  return { ...controls, checkbox, preferenceStatus:()=>nodes.announcementPreferenceStatus, storageDenied:value=>{writesDenied=value;}, counters, radioAudio, announcementAudio, playedUrls, volumeWrites:()=>volumeWrites, volumeMode:m=>volumeMode=m, manualMarkup:()=>nodes.messageList.innerHTML,
+  return { ...controls, checkbox, preferenceStatus:()=>nodes.announcementPreferenceStatus, preferenceOperations:()=>[preferenceReads,preferenceWrites], storageDenied:value=>{writesDenied=value;}, counters, radioAudio, announcementAudio, playedUrls, volumeWrites:()=>volumeWrites, volumeMode:m=>volumeMode=m, manualMarkup:()=>nodes.messageList.innerHTML,
     view:()=>({message:nodes.playerMessage.textContent, title:ctx.navigator.mediaSession.metadata?.title, state:ctx.navigator.mediaSession.playbackState}),
     change(checked){ checkbox.checked=checked; listeners.get('change')(); },
   };
@@ -371,4 +371,18 @@ test('absence from a later limited feed is not an invented withdrawal',async()=>
  await f.playRadio();await new Promise(setImmediate);assert.equal(f.counters.announcement,1);
  feed.items=[];await f.loadAnnouncements();
  assert.deepEqual(Array.from(f.queued()),['still-queued']);assert.equal(f.announcementAudio.paused,false);
+});
+
+test('unknown saved announcement preference is visible without startup writes or playback',()=>{
+  const key='wayline-announcement-autoplay';
+  for(const [prior,readDenied,unknown] of [[null,false,false],['true',false,false],['false',false,false],['',false,true],['FALSE',false,true],['junk',false,true],['false',true,true],[null,true,true]]){
+    const store=new Map(prior===null?[]:[[key,prior]]),f=start(store,{readDenied,denied:true});
+    assert.equal(f.checkbox.checked,readDenied||prior!=='false');
+    assert.equal(f.preferenceStatus().textContent,unknown?'announcementPreferenceUnknown':'');
+    assert.equal(f.preferenceStatus().dataset.i18n,unknown?'announcementPreferenceUnknown':undefined);
+    assert.deepEqual(f.preferenceOperations(),[1,0]);assert.equal(store.get(key),prior??undefined);
+    assert.deepEqual(f.counters,{radio:0,announcement:0});
+    f.change(false);assert.equal(f.preferenceStatus().textContent,'announcementPreferenceUnsaved');assert.equal(store.get(key),prior??undefined);
+    f.storageDenied(false);f.change(true);assert.equal(f.preferenceStatus().textContent,'');assert.equal(f.preferenceStatus().dataset.i18n,undefined);assert.deepEqual(f.preferenceOperations(),[1,2]);assert.equal(store.get(key),'true');assert.deepEqual(f.counters,{radio:0,announcement:0});
+  }
 });

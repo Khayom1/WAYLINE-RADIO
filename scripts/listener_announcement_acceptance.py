@@ -76,7 +76,7 @@ def check(driver, server, origin):
         }
         return response;
       };
-      HTMLMediaElement.prototype.play=function(){window.fixtureMediaAttempts++;return Promise.reject(new DOMException('Media not allowed in fixture','NotAllowedError'))};
+      HTMLMediaElement.prototype.play=function(){window.fixtureMediaAttempts++;const key='wayline-fixture-media-attempts';sessionStorage.setItem(key,String(Number(sessionStorage.getItem(key)||'0')+1));return Promise.reject(new DOMException('Media not allowed in fixture','NotAllowedError'))};
     """}})
     driver.goto(origin+"/")
     wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"catalog")
@@ -186,7 +186,74 @@ def check(driver, server, origin):
           const key='wayline-announcement-autoplay';
           if(arguments[0]===null)localStorage.removeItem(key);else localStorage.setItem(key,arguments[0]);
           document.querySelector('#announcementAutoPlay').checked=arguments[1];""",initial["raw"],initial["checked"])
-    verify(driver.js("return window.fixtureMediaAttempts===0&&document.querySelector('#radioAudio').paused&&document.querySelector('#announcementAudio').paused"),"no play attempt")
+    # The stored value can also be unavailable at startup. Preserve the
+    # established default and confirm that the warning is distinct from the
+    # earlier explicit-save failure; the fixture never plays or fetches media.
+    unknown_warnings={"en":"Could not restore the saved announcement setting. Auto-play is on for now; check this setting before listening.",
+                      "ru":"Не удалось восстановить сохранённую настройку объявлений. Автовоспроизведение пока включено; проверьте настройку перед прослушиванием.",
+                      "tg":"Танзими захирашудаи эълонҳо барқарор нашуд. Пахши худкор ҳоло фаъол аст; пеш аз гӯш кардан ин танзимро санҷед."}
+    def verify_idle():
+        verify(driver.js("return window.fixtureMediaAttempts===0&&Number(sessionStorage.getItem('wayline-fixture-media-attempts')||'0')===0&&document.querySelector('#radioAudio').paused&&document.querySelector('#announcementAudio').paused"),
+               "no play attempt before preference reload")
+    def verify_unknown(lang, raw):
+        got=driver.js("""const box=document.querySelector('#announcementAutoPlay'), status=document.querySelector('#announcementPreferenceStatus');
+          const descriptor=window.fixturePreferenceReadDescriptor||Object.getOwnPropertyDescriptor(Storage.prototype,'getItem');
+          return {checked:box.checked,raw:descriptor.value.call(localStorage,'wayline-announcement-autoplay'),text:status.textContent,
+            marker:status.getAttribute('data-i18n'),described:box.getAttribute('aria-describedby'),
+            role:status.getAttribute('role'),live:status.getAttribute('aria-live'),atomic:status.getAttribute('aria-atomic')};""")
+        verify(got=={"checked":True,"raw":raw,"text":unknown_warnings[lang],"marker":"announcementPreferenceUnknown",
+                    "described":"announcementPreferenceStatus","role":"status","live":"polite","atomic":"true"},
+               "unknown saved preference is visible and stored value unchanged in "+lang)
+    read_script=None
+    try:
+        verify_idle()
+        driver.js("localStorage.setItem('wayline-announcement-autoplay','FALSE')")
+        driver.goto(origin+"/")
+        wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"catalog after malformed preference")
+        verify_unknown("en","FALSE")
+        driver.click("#announcementAutoPlay")
+        got=preference()
+        verify(got["checked"] is False and got["raw"]=="false" and got["text"]=="" and got["marker"] is None,
+               "explicit correction of malformed preference saves and clears warning")
+        verify_idle()
+        # Block only the initial preference read in the next document. All
+        # other keys and all explicit writes keep their original behavior.
+        read_script=driver.call("POST","/goog/cdp/execute",{"cmd":"Page.addScriptToEvaluateOnNewDocument","params":{"source":"""
+          const descriptor=Object.getOwnPropertyDescriptor(Storage.prototype,'getItem');
+          window.fixturePreferenceReadDescriptor=descriptor;
+          Object.defineProperty(Storage.prototype,'getItem',{...descriptor,value:function(key){
+            if(this===localStorage&&String(key)==='wayline-announcement-autoplay')throw new DOMException('Synthetic denied read','SecurityError');
+            return descriptor.value.call(this,key);
+          }});
+        """}})["identifier"]
+        driver.goto(origin+"/")
+        wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"catalog after denied preference read")
+        verify_unknown("en","false")
+        for lang in ("ru","tg","en"):
+            set_language(driver,lang)
+            verify_unknown(lang,"false")
+        verify_idle()
+        driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":read_script}})
+        read_script=None
+        driver.js("Object.defineProperty(Storage.prototype,'getItem',window.fixturePreferenceReadDescriptor);delete window.fixturePreferenceReadDescriptor;")
+        driver.click("#announcementAutoPlay")
+        got=preference()
+        verify(got["checked"] is False and got["raw"]=="false" and got["text"]=="" and got["marker"] is None,
+               "explicit successful preference save clears unknown warning")
+        verify_idle()
+        driver.goto(origin+"/")
+        wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2"),"catalog after confirmed preference reload")
+        got=preference()
+        verify(got["checked"] is False and got["raw"]=="false" and got["text"]=="" and got["marker"] is None,
+               "confirmed opt-out reloads without unknown warning")
+    finally:
+        if read_script is not None:
+            driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":read_script}})
+        driver.js("""if(window.fixturePreferenceReadDescriptor){Object.defineProperty(Storage.prototype,'getItem',window.fixturePreferenceReadDescriptor);delete window.fixturePreferenceReadDescriptor;}
+          const key='wayline-announcement-autoplay';
+          if(arguments[0]===null)localStorage.removeItem(key);else localStorage.setItem(key,arguments[0]);
+          document.querySelector('#announcementAutoPlay').checked=arguments[1];""",initial["raw"],initial["checked"])
+    verify(driver.js("return window.fixtureMediaAttempts===0&&Number(sessionStorage.getItem('wayline-fixture-media-attempts')||'0')===0&&document.querySelector('#radioAudio').paused&&document.querySelector('#announcementAudio').paused"),"no play attempt")
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),"zero media requests to isolated server")
 
 
@@ -194,8 +261,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-lang-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert git_blob(work/"site/index.html")=="d1e0a1db8b93dae07bfe8adc2bfec54f93991db9"
-        assert git_blob(work/"site/js/player.js")=="e380635a359031db95482da55fe73be7884829c2"
+        assert git_blob(work/"site/index.html")=="e54e0bc4d9db4de7091268a5e9fd312a6c120468"
+        assert git_blob(work/"site/js/player.js")=="07598615f974ad9675e94e10abf165538a9eced3"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(AnnouncementHandler,directory=work/"site"))
         server.stations=[TG,EN];server.requests=[];server.announcement_queries=[];server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,EMPTY]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
