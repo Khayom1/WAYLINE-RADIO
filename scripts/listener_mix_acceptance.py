@@ -22,8 +22,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-mix-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert blob(work/"site/index.html")=="5262b8bac8cb8adc014e3a9b99e7831fd94af055"
-        assert blob(work/"site/js/player.js")=="baaeb6f39745ee027308d649044ffd76f28b0457"
+        assert blob(work/"site/index.html")=="104cb4e7e1d3bad513d784d011dec0b63f7931f2"
+        assert blob(work/"site/js/player.js")=="e4874229bfd868970403ded6a68af7e3684d3cc3"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(MixHandler,directory=work/"site"))
         server.stations=[{**TG,"stream_url":"/stream/synthetic-mix","is_live":True}];server.requests=[];server.announcement_queries=[]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None

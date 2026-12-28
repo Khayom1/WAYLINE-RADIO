@@ -154,8 +154,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-lang-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert git_blob(work/"site/index.html")=="5262b8bac8cb8adc014e3a9b99e7831fd94af055"
-        assert git_blob(work/"site/js/player.js")=="baaeb6f39745ee027308d649044ffd76f28b0457"
+        assert git_blob(work/"site/index.html")=="104cb4e7e1d3bad513d784d011dec0b63f7931f2"
+        assert git_blob(work/"site/js/player.js")=="e4874229bfd868970403ded6a68af7e3684d3cc3"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(AnnouncementHandler,directory=work/"site"))
         server.stations=[TG,EN];server.requests=[];server.announcement_queries=[];server.road_rows=[ROW,OTHER,MISSING,CONFLICT,ID_CONFLICT,EMPTY]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None

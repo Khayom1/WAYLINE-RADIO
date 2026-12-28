@@ -39,3 +39,13 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 #showStationLink:disabled{opacity:.45;cursor:not-allowed}
 #stationLinkValue:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
 .station-link-panel label{color:var(--text);font-size:12px;overflow-wrap:anywhere}
+
+
+/* Explicit, non-playing navigation between a selected station and its player. */
+.station-workflow{line-height:1.5;overflow-wrap:anywhere;margin:6px 0 10px}
+.station-entry.has-player-jump{flex-wrap:wrap}
+.station-open-player,.back-to-stations{min-width:44px;min-height:44px;max-width:100%;border:1px solid var(--control-line);border-radius:10px;background:var(--panel);color:var(--teal);font:inherit;font-weight:600;padding:8px 12px;overflow-wrap:anywhere;white-space:normal;cursor:pointer}
+.station-open-player{flex:0 0 100%}
+.back-to-stations{display:block;margin:10px 0 0;width:100%}
+.back-to-stations:disabled{opacity:.45;cursor:not-allowed}
+#trackName:focus-visible{outline:2px solid var(--teal);outline-offset:3px}

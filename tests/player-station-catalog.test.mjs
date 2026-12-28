@@ -12,7 +12,7 @@ const slice = (begin, end) => {
 };
 
 function fixture(local = [], store = new Map(), denied = false, hash = "") {
-  let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0;
+  let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0, onCardsRewrite = null;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
   const load = slice('  async function loadStations(', "  $('stationCards').addEventListener");
@@ -25,15 +25,16 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   const $ = id => {
     if(!nodes.has(id)) {
       let markup='', writes=0;
-      nodes.set(id,{textContent:'',contains(node){return node?.container===this&&node.generation===writes;},get innerHTML(){return markup;},set innerHTML(value){markup=value;writes++;},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
+      nodes.set(id,{id,textContent:'',isConnected:true,hidden:false,disabled:false,getClientRects(){return this.hidden?[]:[{}]},focus(){sandbox.document.activeElement=this;},contains(node){return node?.container===this&&node.generation===writes;},get innerHTML(){return markup;},set innerHTML(value){const held=this.contains(sandbox.document.activeElement);markup=value;writes++;if(id==='stationCards'&&held){sandbox.document.activeElement=sandbox.document.body;onCardsRewrite?.();onCardsRewrite=null;}},querySelectorAll(){const match=markup.match(/data-player-selection="([^"]+)"/);return match?[jumpNode(this,match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'))]:[];},get writes(){return writes;},value:'',checked:false,addEventListener(name,fn){events.set(id+':'+name,fn);}});
     }
     return nodes.get(id);
   };
+  function jumpNode(container,key){const node={container,generation:container.writes,dataset:{playerSelection:key},disabled:false,hidden:false,get isConnected(){return container.contains(this);},getClientRects(){return this.isConnected?[{}]:[]},focus(){sandbox.document.activeElement=this;}};return node;}
   let selections = 0, clears = 0, plays = 0, closedBodies = 0, announcementLoads = 0;const announcementModes=[];
   const sandbox = {
     $, AbortSignal, localStations: () => local,
     localStorage:{getItem(k){if(readsDenied)throw Error("read denied");return store.get(k)??null;},setItem(k,v){storageWrites++;if(denied)throw Error("denied");store.set(k,v);}},
-    document: {hidden:false, addEventListener(event,fn){ listeners.set(event,fn); }},
+    document: {hidden:false,body:{},activeElement:null,addEventListener(event,fn){ listeners.set(event,fn); }},
     navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){const callback=duringConfirm;duringConfirm=null;callback?.();return confirmed;}},
     loadAnnouncements(manualOnly=false){ announcementLoads++;announcementModes.push(manualOnly); }, retireManualAnnouncementPage(){}, restoreManualAnnouncementPage(){}, replaceMediaActions(){},
     async cancelResponseBody(response) { await response.body.cancel(); },
@@ -53,7 +54,7 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   const handlers=source.includes('  loadFavorites();')?slice("  $('stationCards').addEventListener", '  function clearReconnect('):'';
   const pages = slice("  window.addEventListener('pagehide'", "  window.addEventListener('online'");
   const fx = vm.runInNewContext(start + wiring + cards + load + handlers + pages + refresh +
-    startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;}})', sandbox);
+    startup + '\n({loadStations,refreshStationStatus,renderCards,selected:()=>selected,setIntent:value=>{wantsPlayback=value;},setLanguage:value=>{lang=value;renderCards();}})', sandbox);
   function capture(id,selector,dataset,disabled=false){
     const container=$(id),generation=container.writes;
     const node={dataset,container,generation,disabled,get isConnected(){return container.contains(node);}};
@@ -61,6 +62,10 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   }
   return {
     ...fx, requests, audio: sandbox.audio, store,
+    focusJump(station){const node=jumpNode($('stationCards'),JSON.stringify([station.company_slug,station.slug]));node.focus();return node;},onCardsRewrite(fn){onCardsRewrite=fn;},body:sandbox.document.body,
+    node:$,focused:()=>sandbox.document.activeElement,back(){events.get('backToStations:click')?.({target:$('backToStations')});},
+    captureOpen(station,disabled=false){return capture('stationCards','[data-player-selection]',{playerSelection:JSON.stringify([station.company_slug,station.slug])},disabled);},
+    open(station){this.captureOpen(station)();},
     hash(value){sandbox.window.location.hash=value;listeners.get("window:hashchange")();},
     offline(){sandbox.navigator.onLine=false;},
     captureSelect(slug,selection,disabled=false){return capture('stationCards','[data-slug]',{slug,selection},disabled);},
@@ -576,4 +581,53 @@ test('forged attached favorite action on contradictory current row cannot remove
  f.favorite(invalid);
  assert.equal(store.get(key),before);
  assert.equal(f.storageWrites(),writes);
+});
+
+
+test('selected station exposes an explicit non-playback route to the visible player and back to discovery',async()=>{
+ const f=fixture(),load=f.loadStations();f.ok(0,[alpha,beta]);await load;
+ const before=f.counts(),writes=f.storageWrites(),hash=f.audio.src;
+ f.node('playButton').disabled=false;f.node('stationSearch').focus();
+ f.open(alpha);assert.equal(f.focused(),f.node('playButton'));
+ assert.match(f.cards(),/data-player-selection=/);assert.equal((f.cards().match(/data-player-selection=/g)||[]).length,1);
+ f.back();assert.equal(f.focused(),f.node('stationSearch'));
+ f.node('playButton').disabled=true;f.open(alpha);assert.equal(f.focused(),f.node('trackName'));
+ assert.deepEqual(f.counts(),before);assert.equal(f.storageWrites(),writes);assert.equal(f.audio.src,hash);
+ const old=f.captureOpen(alpha);f.select(beta.slug,JSON.stringify([beta.company_slug,beta.slug]));f.node('stationSearch').focus();
+ old();assert.equal(f.focused(),f.node('stationSearch'));assert.equal(f.selected().slug,beta.slug);
+ f.open(alpha);assert.equal(f.focused(),f.node('stationSearch'));
+ f.open(beta);assert.equal(f.focused(),f.node('trackName'));
+});
+test('player navigation rejects hidden, retired, disabled, disconnected or invisible destinations without change',async()=>{
+ for(const caseName of ['hidden','retired','disabled','stale','hidden-target','disconnected-target']){
+  const f=fixture(),load=f.loadStations();f.ok(0,[alpha,beta]);await load;f.node('stationSearch').focus();const old=f.captureOpen(alpha,caseName==='disabled');
+  if(caseName==='hidden')f.visibility(true);
+  if(caseName==='retired')f.page('pagehide');
+  if(caseName==='stale')f.search('Beta');
+  if(caseName==='hidden-target')f.node('playButton').hidden=true;
+  if(caseName==='disconnected-target')f.node('playButton').isConnected=false;
+  const before=f.counts();old();assert.equal(f.focused(),f.node('stationSearch'),caseName);assert.deepEqual(f.counts(),before);assert.equal(f.storageWrites(),0);
+ }
+ const f=fixture(),load=f.loadStations();f.ok(0,[alpha,beta]);await load;f.node('trackName').focus();f.node('stationFilters').hidden=true;f.back();assert.equal(f.focused(),f.node('trackName'));
+});
+
+for(const mode of ['visible','hidden','retired','foreign','removed','hidden-removed'])test('pending real catalog poll selected jump focus: '+mode,async()=>{
+  const f=fixture(),load=f.loadStations();f.ok(0,[alpha,beta]);await load;
+  const old=f.focusJump(alpha),poll=f.refreshStationStatus();
+  if(mode.startsWith('hidden'))f.visibility(true);
+  if(mode==='retired')f.page('pagehide');
+  if(mode==='foreign')f.onCardsRewrite(()=>f.node('trackName').focus());
+  f.ok(1,mode.endsWith('removed')?[beta]:[{...alpha,name:'Renamed Alpha'},beta]);await poll;
+  assert.equal(old.isConnected,false,mode);
+  const target=f.focused();
+  if(mode==='visible'){assert.equal(target.dataset.playerSelection,JSON.stringify([alpha.company_slug,alpha.slug]));assert.equal(target.isConnected,true);}
+  else if(mode==='foreign')assert.equal(target,f.node('trackName'));
+  else if(mode==='removed')assert.equal(target,f.node('stationSearch'));
+  else assert.equal(target,f.body,mode);
+  assert.equal(f.counts()[2],0);
+});
+test('selected jump remains focused across a foreground language render',async()=>{
+ const f=fixture(),load=f.loadStations();f.ok(0,[alpha,beta]);await load;
+ const old=f.focusJump(alpha);f.setLanguage('ru');assert.equal(old.isConnected,false);
+ assert.equal(f.focused().dataset.playerSelection,JSON.stringify([alpha.company_slug,alpha.slug]));
 });

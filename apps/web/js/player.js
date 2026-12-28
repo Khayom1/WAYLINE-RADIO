@@ -7,7 +7,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   const storageSet=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
   // Fail closed if the previous network-first service worker mixed shell versions.
   // This is defense in depth, not a substitute for an atomic shell upgrade.
-  const requiredShell=['announcementAudio','announcementAutoPlay','languageSelect','liveChip','messageList','playButton','playerMessage','publicAnnouncements','radioAudio','stationCards','stationCount','stationName','trackArtist','trackName','clearFavorites','favoriteManager','favoriteManagerList','favoriteManagerStatus','favoriteManagerSummary','favoritesOnly','stationCatalogStatus','stationFilterStatus','stationFilters','stationSearch'];
+  const requiredShell=['announcementAudio','announcementAutoPlay','languageSelect','liveChip','messageList','playButton','playerMessage','publicAnnouncements','radioAudio','stationCards','stationCount','stationName','trackArtist','trackName','clearFavorites','favoriteManager','favoriteManagerList','favoriteManagerStatus','favoriteManagerSummary','favoritesOnly','stationCatalogStatus','stationFilterStatus','stationFilters','stationSearch','backToStations'];
   if(requiredShell.some(id=>!$(id))){
     const copy={en:'The page and player versions do not match. Reload when you are online.',ru:'Версии страницы и плеера не совпадают. Обновите страницу при подключении к интернету.',tg:'Нусхаҳои саҳифа ва плеер мувофиқ нестанд. Ҳангоми пайвастшавӣ ба интернет саҳифаро нав кунед.'};
     let status=$('playerMessage')||$('stationCount');
@@ -20,7 +20,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       if(picker)picker.value=locale;
       status.textContent=copy[locale];
     };
-    for(const id of ['playButton','announcementAutoPlay','stationSearch','favoritesOnly','clearFavorites']){const control=$(id);if(control)control.disabled=true;}
+    for(const id of ['playButton','announcementAutoPlay','stationSearch','favoritesOnly','clearFavorites','backToStations']){const control=$(id);if(control)control.disabled=true;}
     show(storageGet('wayline-language'));
     if(picker)picker.addEventListener('change',event=>show(event.target.value));
     return;
@@ -73,6 +73,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.en,{announcementAlbum:'Announcement',announcementBuffering:'Buffering company announcement'});
   Object.assign(i18n.ru,{announcementAlbum:'Объявление',announcementBuffering:'Буферизация объявления компании'});
   Object.assign(i18n.tg,{announcementAlbum:'Эълон',announcementBuffering:'Боркунии эълони ширкат'});
+  Object.assign(i18n.en,{stationWorkflowHint:'Choose a station, open the player, then press Play if available. Favorites do not start audio.',openPlayer:'Open player',backToStations:'Back to station search'});
+  Object.assign(i18n.ru,{stationWorkflowHint:'Выберите станцию, откройте плеер и нажмите кнопку воспроизведения, если она доступна. Избранное не запускает звук.',openPlayer:'Открыть плеер',backToStations:'Вернуться к поиску станций'});
+  Object.assign(i18n.tg,{stationWorkflowHint:'Радиостансияро интихоб кунед, плеерро кушоед ва агар имкон бошад, тугмаи пахшро занед. Интихоби дӯстдошта садоро оғоз намекунад.',openPlayer:'Кушодани плеер',backToStations:'Бозгашт ба ҷустуҷӯи радио'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
   let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
@@ -352,17 +355,26 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       const favorite=key!==null&&favorites.has(key),active=selected===s,selectable=scope!==null&&slugCounts.get(s.slug)===1;
       const card='<button type="button" class="station-card '+(active?'selected':'')+'" aria-pressed="'+String(active)+'" data-slug="'+escape(s.slug)+'" data-selection="'+escape(scope??'')+'"'+(selectable?'':' disabled')+'><span class="station-symbol '+(s.company_slug==='etl'?'blue':'')+'">'+escape((s.companyName||s.company_name||s.name||'W').slice(0,1).toUpperCase())+'</span><span><strong>'+escape(s.name)+'</strong><small>'+escape(s.companyName||s.company_name||'Company station')+'</small><small class="url">'+escape(s.description||s.slug)+'</small></span><span class="station-arrow">↗</span></button>';
       const star=key===null?'':'<button type="button" class="station-favorite" data-favorite="'+escape(key)+'" aria-pressed="'+String(favorite)+'" aria-label="'+escape(tx('favoriteStation')+': '+(s.name||s.slug))+'">'+(favorite?'★':'☆')+'</button>';
-      return '<div class="station-entry">'+card+star+'</div>';
+      const jump=active&&selectable?'<button type="button" class="station-open-player" data-player-selection="'+escape(scope)+'" aria-label="'+escape(tx('openPlayer')+': '+(s.name||s.slug))+'">'+escape(tx('openPlayer'))+'</button>':'';
+      return '<div class="station-entry'+(jump?' has-player-jump':'')+'">'+card+star+jump+'</div>';
     }).join('');
     // Avoid discarding focused controls on an unchanged catalog poll.
     if(lastCardMarkup!==markup){
       const active=document.activeElement,inside=Boolean(active&&box.contains?.(active));
-      const slug=inside?active.dataset?.slug:undefined,scope=inside?active.dataset?.selection:undefined,key=inside?active.dataset?.favorite:undefined;
+      const slug=inside?active.dataset?.slug:undefined,scope=inside?active.dataset?.selection:undefined,key=inside?active.dataset?.favorite:undefined,jump=inside?active.dataset?.playerSelection:undefined;
       box.innerHTML=markup;lastCardMarkup=markup;
       if(inside){
-        const replacement=Array.from(box.querySelectorAll?.('[data-slug],[data-favorite]')??[]).find(node=>
-          (slug!==undefined&&scope&&node.dataset.slug===slug&&node.dataset.selection===scope&&uniqueCatalogStation(slug))||(key!==undefined&&node.dataset.favorite===key));
-        (replacement||$('stationSearch'))?.focus?.({preventScroll:true});
+        const replacement=Array.from(box.querySelectorAll?.('[data-slug],[data-favorite],[data-player-selection]')??[]).find(node=>
+          (slug!==undefined&&scope&&node.dataset.slug===slug&&node.dataset.selection===scope&&uniqueCatalogStation(slug))||(key!==undefined&&node.dataset.favorite===key)||(jump!==undefined&&node.dataset.playerSelection===jump&&selectedCatalogStation()===selected&&selectionIdentity(selected)===jump));
+        if(jump===undefined)(replacement||$('stationSearch'))?.focus?.({preventScroll:true});
+        else{
+          // New navigation action: a late poll cannot reclaim focus from a
+          // retired/hidden page or a control focused during DOM replacement.
+          const target=replacement||$('stationSearch'),focused=document.activeElement;
+          if(shareLinkForeground()&&(!focused||focused===active||focused===document.body)&&
+             target?.isConnected&&!target.hidden&&!target.disabled&&target.getClientRects().length>0&&
+             (replacement||!$('stationFilters')?.hidden))target.focus({preventScroll:true});
+        }
       }
     }
     renderCatalogStatus(favoriteCatalog);
@@ -531,6 +543,15 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     return !!(button&&button.isConnected&&!button.disabled&&container?.contains(button));
   }
   $('stationCards').addEventListener('click',e=>{
+    const jump=e.target?.closest?.('[data-player-selection]');
+    if(jump){
+      const current=()=>shareLinkForeground()&&currentListenerButton($('stationCards'),jump)&&selected!==null&&
+        selectedCatalogStation()===selected&&jump.dataset.playerSelection===selectionIdentity(selected);
+      if(!current())return;
+      const play=$('playButton'),target=play.disabled?$('trackName'):play;
+      if(target?.isConnected&&!target.hidden&&!target.disabled&&target.getClientRects().length>0&&current())target.focus();
+      return;
+    }
     const favorite=e.target?.closest?.('[data-favorite]');
     if(favorite){
       if(currentListenerButton($('stationCards'),favorite))toggleFavorite(favorite.dataset.favorite);
@@ -545,6 +566,14 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       if(!stationHint&&selected===exact)return;
       stationHint=null;hintStatus=null;setStation(exact);
     }
+  });
+  const backToStations=$('backToStations');
+  backToStations.disabled=false;
+  backToStations.addEventListener('click',()=>{
+    const current=()=>shareLinkForeground()&&backToStations===$('backToStations')&&backToStations.isConnected&&!backToStations.disabled&&!backToStations.hidden;
+    if(!current())return;
+    const target=$('stationSearch');
+    if(target?.isConnected&&!target.hidden&&!target.disabled&&!$('stationFilters')?.hidden&&target.getClientRects().length>0&&current())target.focus();
   });
   function showVerifiedStationLink(){
     const available=currentStationLink();if(!available){renderStationLink();return;}

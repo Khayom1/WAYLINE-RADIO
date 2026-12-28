@@ -201,6 +201,22 @@ def check_listener(driver, server, origin):
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && document.querySelector('#playButton').disabled"),
            "no stream URL and no autoplay")
     before_favorites=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    # Explicit keyboard navigation from selected row; disabled Play is not
+    # an action. The heading is programmatically focusable instead.
+    item=driver.call("POST","/element",{"using":"css selector","value":".station-open-player"})
+    driver.call("POST","/element/"+item["element-6066-11e4-a52e-4f735466cecf"]+"/value",{"text":"\ue007"})
+    verify(driver.js("return document.activeElement.id==='trackName'&&!document.querySelector('#radioAudio').getAttribute('src')"),"selected row keyboard Open player reaches idle player heading")
+    driver.click("#backToStations")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Back returns to discovery without media")
+    detached_click(driver,"#stationCards",".station-open-player")
+    verify(driver.js("return document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"detached Open player cannot move focus or start playback")
+    verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==before_favorites,"navigation does not mutate favorites")
+    driver.js("document.querySelector('.station-open-player').focus()")
+    renamed={**TG,"name":TG["name"]+" synthetic renamed"}
+    update_catalog(driver,server,[renamed,RU,EN],renamed["name"])
+    verify(driver.js("return document.activeElement.dataset.playerSelection===arguments[0]&&!document.querySelector('#radioAudio').getAttribute('src')",json.dumps(["road","dushanbe"],separators=(",",":"))),"renamed selected row retains player navigation focus")
+    update_catalog(driver,server,[TG,RU,EN],TG["name"])
+    wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"original selected name restored after navigation focus test")
     detached_click(driver,"#stationCards",".station-entry:nth-child(2) .station-card")
     verify(driver.js("return document.querySelector('#trackName').textContent")==TG["name"],"detached card did not switch station")
     detached_click(driver,"#stationCards",".station-entry:nth-child(2) .station-favorite")
@@ -312,7 +328,7 @@ def check_listener(driver, server, origin):
         for width in (320, 360):
             driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
                 "params": {"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False}})
-            for selector in (".brand","#languageSelect",".admin-link","#stationSearch",".favorites-filter",".station-card",".station-favorite"):
+            for selector in (".brand","#languageSelect",".admin-link","#stationSearch",".favorites-filter",".station-card",".station-favorite",".station-open-player","#backToStations"):
                 target=driver.js("""const e=document.querySelector(arguments[0]);e.scrollIntoView({block:'center',inline:'nearest'});
                   const r=e.getBoundingClientRect(),p=[[r.left+4,r.top+4],[r.right-4,r.bottom-4],[r.left+r.width/2,r.top+r.height/2]];
                   return {width:r.width,height:r.height,inside:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,
@@ -325,6 +341,8 @@ def check_listener(driver, server, origin):
                 return control.every(selector=>{const e=document.querySelector(selector);if(!e)return false;
                   const s=getComputedStyle(e),a=lum(s.borderTopColor);return s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1&&surfaces.every(b=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3);
                 });"""), f"{language} at {width}px discovery boundaries contrast")
+            expected_jump={"en":"Open player","ru":"Открыть плеер","tg":"Кушодани плеер"}[language]
+            verify(driver.js("return document.querySelectorAll('.station-open-player').length===1&&document.querySelector('.station-open-player').textContent===arguments[0]",expected_jump),f"{language} at {width}px selected row exposes one localized player route")
             dims=driver.js("return {viewport:innerWidth,scroll:document.documentElement.scrollWidth}")
             verify(dims["viewport"]==width and dims["scroll"]<=width, f"{language} at {width}px has no horizontal overflow: {dims}")
             label=driver.js("""
@@ -350,7 +368,8 @@ def check_listener(driver, server, origin):
     focus_station={**TG,"name":TG["name"]+" focus fixture","stream_url":"/stream/synthetic-focus","is_live":True}
     update_catalog(driver,server,[focus_station,EN],focus_station["name"])
     wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"idle managed Play enabled")
-    driver.js("document.querySelector('#playButton').focus()")
+    driver.click(".station-open-player")
+    verify(driver.js("return document.activeElement.id==='playButton'&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Open player focuses available Play without activating it")
     not_live={**focus_station,"name":focus_station["name"]+" not reported live","is_live":False}
     update_catalog(driver,server,[not_live,EN],not_live["name"])
     wait_for(lambda:driver.js("return document.querySelector('#playButton').disabled"),"managed idle Play retired")
@@ -384,6 +403,9 @@ def check_listener(driver, server, origin):
     wait_for(lambda: ["alpha-co"] in server.announcement_companies,"only selected company announcement requested")
     verify(all(company==["alpha-co"] for company in server.announcement_companies),"linked selection never requested another company")
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && !document.querySelector('#playButton').disabled"),"linked Play available without attaching media")
+    driver.click(".station-open-player")
+    driver.click("#backToStations")
+    verify(driver.js("return location.hash==='#station=alpha-co/alpha'&&document.activeElement.id==='stationSearch'&&!document.querySelector('#radioAudio').getAttribute('src')"),"linked player navigation preserves exact selection-only fragment and no media")
     driver.js("location.hash='#station=road/dushanbe'")
     wait_for(lambda:driver.js("return document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"same-document fragment reselects exact verified station")
     server.catalog_fail=True
