@@ -225,9 +225,12 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.en,{favoriteClearChanged:'The favorites list changed. Review it before clearing again.',confirmClearFavoritesTab:'Clear the favorites in this tab only? Saved browser data and playback will not change.'});
   Object.assign(i18n.ru,{favoriteClearChanged:'Список избранного изменился. Проверьте его перед повторной очисткой.',confirmClearFavoritesTab:'Очистить избранное только в этой вкладке? Сохранённые данные браузера и воспроизведение не изменятся.'});
   Object.assign(i18n.tg,{favoriteClearChanged:'Рӯйхати дӯстдоштаҳо тағйир ёфт. Пеш аз пок кардани дубора онро санҷед.',confirmClearFavoritesTab:'Дӯстдоштаҳо танҳо дар ҳамин ҷадвал пок карда шаванд? Маълумоти захирашудаи браузер ва пахш тағйир намеёбанд.'});
+  Object.assign(i18n.en,{favoriteSaveUnconfirmed:'Could not confirm the saved favorites after this change. This tab keeps your current list; another tab or a later visit may show a different list.'});
+  Object.assign(i18n.ru,{favoriteSaveUnconfirmed:'Не удалось подтвердить сохранённое избранное после этого изменения. В этой вкладке остаётся текущий список; в другой вкладке или при следующем посещении список может отличаться.'});
+  Object.assign(i18n.tg,{favoriteSaveUnconfirmed:'Пас аз ин тағйирот дӯстдоштаҳои захирашуда тасдиқ нашуданд. Рӯйхати ҷорӣ дар ҳамин ҷадвал мемонад; дар ҷадвали дигар ё ҳангоми боздиди нав рӯйхат метавонад фарқ кунад.'});
   const favoriteKey='wayline-station-favorites-v1';
   let favorites=new Set(),favoriteRaw=null,favoriteRawKnown=false,favoriteInvalid=false,favoriteWritable=true,favoriteWarning=null,lastCardMarkup=null,lastFavoriteMarkup=null;
-  let favoriteRevision=0,favoriteClearPending=false,favoriteDirty=false;
+  let favoriteRevision=0,favoriteClearPending=false,favoriteDirty=false,favoriteWriteUnconfirmed=false;
   // A local favorite is a coherent company/station pair, independent of
   // global slug-addressed playback. Duplicate exact pairs are ambiguous.
   function favoriteCatalogIndex(){
@@ -298,7 +301,10 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       }
       if(!favoriteWritable&&!resetKnownInvalid)throw Error('Favorite storage is not writable');
       const raw=JSON.stringify([...favorites]);
-      localStorage.setItem(favoriteKey,raw);favoriteRaw=raw;favoriteRawKnown=true;
+      localStorage.setItem(favoriteKey,raw);
+      favoriteWriteUnconfirmed=true;favoriteInvalid=false;
+      if(localStorage.getItem(favoriteKey)!==raw)throw Error('Favorite save was not confirmed');
+      favoriteWriteUnconfirmed=false;favoriteRaw=raw;favoriteRawKnown=true;
       favoriteWritable=true;favoriteInvalid=false;favoriteDirty=false;
     }catch{favoriteDirty=true;favoriteWritable=false;favoriteWarning='favoriteSession';}
   }
@@ -331,7 +337,11 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     renderCards();
     if(document.activeElement===$('clearFavorites')&&$('clearFavorites')?.disabled)$('favoriteManagerSummary')?.focus?.();
   }
-  function favoriteWarningText(){ const keys=[(!favoriteWritable||favoriteDirty)?'favoriteSession':null,favoriteWarning].filter(Boolean);return [...new Set(keys)].map(key=>tx(key)).join(' · '); }
+  function favoriteWarningText(){
+    const storageWarning=(!favoriteWritable||favoriteDirty)?(favoriteWriteUnconfirmed?'favoriteSaveUnconfirmed':'favoriteSession'):null;
+    const actionWarning=favoriteWriteUnconfirmed&&favoriteWarning==='favoriteSession'?null:favoriteWarning;
+    return [...new Set([storageWarning,actionWarning].filter(Boolean))].map(key=>tx(key)).join(' · ');
+  }
   function renderFavoritesManager(favoriteCatalog){
     const box=$('favoriteManagerList'),count=$('favoriteManagerStatus'),clear=$('clearFavorites');
     if(!box||!count||!clear)return;

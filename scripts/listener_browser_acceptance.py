@@ -458,6 +458,75 @@ def check_listener(driver, server, origin):
         verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&document.querySelector('#trackName').textContent===arguments[0]",TG["name"]),"capacity review does not select or play another station")
     finally:
         driver.js("""Object.defineProperty(Storage.prototype,'setItem',fixtureFavoriteDescriptor);delete window.fixtureFavoriteDescriptor;const key=arguments[0],old=arguments[1];if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));""",KEY,saved_favorites)
+    # A setItem return alone cannot prove that the same bytes are still
+    # stored. Inject an immediate synthetic replacement in the isolated
+    # origin; this is not a claim of an atomic cross-tab comparison.
+    uncertain_labels=(("en","Could not confirm the saved favorites after this change. This tab keeps your current list; another tab or a later visit may show a different list.","You can save up to 100 favorites."),
+                      ("ru","Не удалось подтвердить сохранённое избранное после этого изменения. В этой вкладке остаётся текущий список; в другой вкладке или при следующем посещении список может отличаться.","Можно сохранить до 100 избранных станций."),
+                      ("tg","Пас аз ин тағйирот дӯстдоштаҳои захирашуда тасдиқ нашуданд. Рӯйхати ҷорӣ дар ҳамин ҷадвал мемонад; дар ҷадвали дигар ё ҳангоми боздиди нав рӯйхат метавонад фарқ кунад.","То 100 радиои дӯстдоштаро захира кардан мумкин аст."))
+    def unknown_visible(text):
+        return driver.js("return ['stationFilterStatus','favoriteManagerStatus'].every(id=>{const text=document.getElementById(id).textContent;return text.split(arguments[0]).length===2&&arguments[1].every(old=>!text.includes(old));})",text,[row[1] for row in warning_labels])
+    driver.js("""localStorage.setItem(arguments[0],JSON.stringify(Array.from({length:99},(_,i)=>JSON.stringify(['fixture-co','saved-'+i]))));""",KEY)
+    driver.goto(origin+"/?favorite-confirmation-fixture=1")
+    wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===99"),"synthetic confirmation starting state")
+    replacement_raw=driver.js("""const key=arguments[0],other=JSON.stringify([JSON.stringify(['fixture-co','replacement'])]);
+      const descriptor=Object.getOwnPropertyDescriptor(Storage.prototype,'setItem');window.fixtureFavoriteDescriptor=descriptor;window.fixtureFavoriteWrites=0;
+      Object.defineProperty(Storage.prototype,'setItem',{...descriptor,value:function(k,v){
+        if(this===localStorage&&String(k)===key){window.fixtureFavoriteWrites++;descriptor.value.call(this,k,v);descriptor.value.call(this,k,other);return;}
+        return descriptor.value.call(this,k,v);
+      }});return other;""",KEY)
+    try:
+        driver.click('.station-entry:has([data-slug="dushanbe"]) [data-favorite]')
+        verify(driver.js("return localStorage.getItem(arguments[0])===arguments[1]&&window.fixtureFavoriteWrites===1&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===100&&document.querySelector('.station-entry:has([data-slug=dushanbe]) [data-favorite]').getAttribute('aria-pressed')==='true'",KEY,replacement_raw) and unknown_visible(uncertain_labels[0][1]),"unconfirmed post-write replacement preserves local intention")
+        driver.click('.station-entry:has([data-slug="alpha"]) [data-favorite]')
+        verify(driver.js("return localStorage.getItem(arguments[0])===arguments[1]&&window.fixtureFavoriteWrites===1&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===100&&document.querySelector('.station-entry:has([data-slug=dushanbe]) [data-favorite]').getAttribute('aria-pressed')==='true'&&document.querySelector('.station-entry:has([data-slug=alpha]) [data-favorite]').getAttribute('aria-pressed')==='false'",KEY,replacement_raw),"unconfirmed list capacity rejection preserves exact local and stored rows")
+        for language,uncertain,limit in uncertain_labels:
+            driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
+            verify(unknown_visible(uncertain) and driver.js("return ['stationFilterStatus','favoriteManagerStatus'].every(id=>document.getElementById(id).textContent.split(arguments[0]).length===2)",limit),"unconfirmed and capacity warnings exactly once "+language)
+        driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));window.dispatchEvent(new StorageEvent('storage',{key:arguments[0],storageArea:localStorage}));",KEY)
+        verify(unknown_visible(uncertain_labels[0][1]) and driver.js("return localStorage.getItem(arguments[0])===arguments[1]&&window.fixtureFavoriteWrites===1&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===100&&document.querySelector('#trackName').textContent===arguments[2]&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')",KEY,replacement_raw,TG["name"]),"storage event preserves uncertain local list without replay or media")
+        # A deliberate clear now applies only to the local tab; the synthetic
+        # confirmation is scoped to this one fixture and records the wording.
+        if not driver.js("return document.querySelector('#favoriteManager').open"):
+            driver.click("#favoriteManagerSummary")
+        driver.js("window.fixtureConfirm=window.confirm;window.fixtureConfirmText='';window.confirm=t=>{window.fixtureConfirmText=t;return true;};")
+        try:
+            driver.click("#clearFavorites")
+            verify(driver.js("return window.fixtureConfirmText==='Clear the favorites in this tab only? Saved browser data and playback will not change.'&&localStorage.getItem(arguments[0])===arguments[1]&&window.fixtureFavoriteWrites===1&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===0&&document.querySelector('#clearFavorites').disabled",KEY,replacement_raw) and unknown_visible(uncertain_labels[0][1]),"uncertain clear remains explicitly tab-only without overwrite")
+        finally:
+            driver.js("window.confirm=window.fixtureConfirm;delete window.fixtureConfirm;")
+    finally:
+        driver.js("""Object.defineProperty(Storage.prototype,'setItem',window.fixtureFavoriteDescriptor);delete window.fixtureFavoriteDescriptor;
+          const key=arguments[0],old=arguments[1];if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);
+          const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));""",KEY,saved_favorites)
+    # An explicit repair of an invalid stored list may return successfully
+    # from setItem but deny its readback. Do not authorize repeat clearing.
+    driver.js("localStorage.setItem(arguments[0],'{bad')",KEY)
+    driver.goto(origin+"/?favorite-unconfirmed-clear-fixture=1")
+    wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2&&!document.querySelector('#clearFavorites').disabled"),"known malformed favorite repair available")
+    if not driver.js("return document.querySelector('#favoriteManager').open"):
+        driver.click("#favoriteManagerSummary")
+    driver.js("""const key=arguments[0],read=Object.getOwnPropertyDescriptor(Storage.prototype,'getItem'),write=Object.getOwnPropertyDescriptor(Storage.prototype,'setItem');
+      window.fixtureFavoriteRead=read;window.fixtureFavoriteDescriptor=write;window.fixtureFavoriteWrites=0;
+      window.fixtureConfirm=window.confirm;window.fixtureConfirmText='';window.confirm=t=>{window.fixtureConfirmText=t;return true;};
+      let denyNext=false;
+      Object.defineProperty(Storage.prototype,'getItem',{...read,value:function(k){
+        if(this===localStorage&&String(k)===key&&denyNext){denyNext=false;throw new DOMException('Synthetic denied favorite readback','SecurityError');}
+        return read.value.call(this,k);
+      }});
+      Object.defineProperty(Storage.prototype,'setItem',{...write,value:function(k,v){
+        if(this===localStorage&&String(k)===key){window.fixtureFavoriteWrites++;write.value.call(this,k,v);denyNext=true;return;}
+        return write.value.call(this,k,v);
+      }});""",KEY)
+    try:
+        driver.click("#clearFavorites")
+        verify(driver.js("return window.fixtureConfirmText==='Clear all saved favorites in this browser? Playback will not change.'&&window.fixtureFavoriteRead.value.call(localStorage,arguments[0])==='[]'&&window.fixtureFavoriteWrites===1&&document.querySelectorAll('#favoriteManagerList .favorite-manager-row').length===0&&document.querySelector('#favoriteManagerList').textContent.includes('No saved favorites.')&&document.querySelector('#clearFavorites').disabled",KEY) and unknown_visible(uncertain_labels[0][1]),"unconfirmed malformed-list repair disables repeat clear without claiming persistence")
+        driver.js("window.dispatchEvent(new StorageEvent('storage',{key:arguments[0],storageArea:localStorage}));document.querySelector('#clearFavorites').click();",KEY)
+        verify(driver.js("return window.fixtureFavoriteRead.value.call(localStorage,arguments[0])==='[]'&&window.fixtureFavoriteWrites===1&&document.querySelector('#clearFavorites').disabled&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')",KEY) and unknown_visible(uncertain_labels[0][1]),"later event and disabled clear do not replay uncertain write")
+    finally:
+        driver.js("""Object.defineProperty(Storage.prototype,'getItem',window.fixtureFavoriteRead);Object.defineProperty(Storage.prototype,'setItem',window.fixtureFavoriteDescriptor);
+          window.confirm=window.fixtureConfirm;delete window.fixtureFavoriteRead;delete window.fixtureFavoriteDescriptor;delete window.fixtureConfirm;
+          const key=arguments[0],old=arguments[1];if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);""",KEY,saved_favorites)
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),
            "zero media requests to loopback fixture")
 
