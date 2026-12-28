@@ -81,3 +81,29 @@ test('stale announcement identity remains ordinary station metadata in every loc
     f.language(lang);assert.equal(f.metadata().album,'WAYLINE RADIO');assert.equal(f.metadata().title,'Station fixture');
   }
 });
+
+test('Media Session state remains independently writable when metadata is rejected',()=>{
+  const sync=source.slice(source.indexOf('function syncMediaSession()'),source.indexOf('function updatePlayerState()'));
+  for(const fail of ['constructor','setter','state']){
+    let rejected=false,metadata=null,state=null;
+    const session={
+      get metadata(){return metadata;},
+      set metadata(value){if(rejected&&fail==='setter')throw new Error('synthetic metadata setter rejection');metadata=value;},
+      get playbackState(){return state;},
+      set playbackState(value){if(rejected&&fail==='state')throw new Error('synthetic state setter rejection');state=value;}
+    };
+    const f=vm.runInNewContext('let selected={name:"Station fixture"},wantsPlayback=true,lang="en";'+sync+
+      ';({sync:()=>syncMediaSession(),pause(){wantsPlayback=false;syncMediaSession();},clear(){selected=null;syncMediaSession();}})',{
+      navigator:{mediaSession:session},$:()=>({}),activeAnnouncement:()=>null,tx:key=>key,
+      MediaMetadata:class{constructor(data){if(rejected&&fail==='constructor')throw new Error('synthetic constructor rejection');Object.assign(this,data);}}
+    });
+    f.sync();assert.equal(session.playbackState,'playing');
+    const original=session.metadata;
+    rejected=true;f.pause();
+    assert.equal(session.playbackState,fail==='state'?'playing':'paused');
+    if(fail!=='state')assert.equal(session.metadata,original);
+    f.clear();
+    assert.equal(session.playbackState,fail==='state'?'playing':'none');
+    assert.equal(session.metadata,fail==='setter'?original:null);
+  }
+});

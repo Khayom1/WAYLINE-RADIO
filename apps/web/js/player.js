@@ -455,6 +455,8 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       session.metadata=selected&&typeof MediaMetadata==='function'
         ?new MediaMetadata({title:announcement?(announcement['title_'+lang]||announcement.title_en||announcement.title_ru||announcement.title_tg||'WAYLINE RADIO'):(selected.name||'WAYLINE RADIO'),artist:selected.companyName||selected.company_name||'WAYLINE RADIO',album:announcement?'WAYLINE RADIO · '+tx('announcementAlbum'):'WAYLINE RADIO'})
         :null;
+    }catch{}
+    try{
       // Declared MediaSession intent supplies an interruptible Pause action during preparation.
       // Actual readiness is independently represented by radioIsConfirmed() in the UI.
       session.playbackState=!selected?'none':wantsPlayback?'playing':'paused';

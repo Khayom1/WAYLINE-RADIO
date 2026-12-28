@@ -22,8 +22,8 @@ def run(root):
     with tempfile.TemporaryDirectory(prefix="wayline-mix-native-") as temporary:
         work=Path(temporary);(work/"downloads").mkdir()
         shutil.copytree(root/"apps"/"web",work/"site")
-        assert blob(work/"site/index.html")=="5957935aad0ae9b1a0fbfd5098e0978d553e5aa4"
-        assert blob(work/"site/js/player.js")=="974f0ee2832717fa53685b4f565987e894824384"
+        assert blob(work/"site/index.html")=="d1e0a1db8b93dae07bfe8adc2bfec54f93991db9"
+        assert blob(work/"site/js/player.js")=="e380635a359031db95482da55fe73be7884829c2"
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(MixHandler,directory=work/"site"))
         server.stations=[{**TG,"stream_url":"/stream/synthetic-mix","is_live":True}];server.requests=[];server.announcement_queries=[]
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();driver=None
@@ -208,6 +208,26 @@ def run(root):
             wait_for(lambda:driver.js("return fixtureMix.radio===2&&!document.querySelector('#radioAudio').paused"),"current synthetic action plays, retired pause cannot cancel")
             driver.js("navigator.mediaSession.handlers.pause()")
             verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')"),"current synthetic pause retains existing stop path")
+            # Reject only the inert metadata surface while keeping the
+            # fake playbackState sink writable; real media remains blocked.
+            for reject in ("constructor","setter"):
+                prior=driver.js("""const s=navigator.mediaSession;
+                    window.fixtureMetadataCtor=window.MediaMetadata;
+                    window.fixtureMetadataDescriptor=Object.getOwnPropertyDescriptor(s,'metadata');
+                    if(arguments[0]==='constructor')window.MediaMetadata=class {constructor(){throw Error('Synthetic metadata rejection')}};
+                    else Object.defineProperty(s,'metadata',{configurable:true,get(){return fixtureMetadataDescriptor.value},
+                        set(){throw Error('Synthetic metadata rejection')}});
+                    return fixtureMix.radio;""",reject)
+                try:
+                    driver.js("navigator.mediaSession.handlers.play()")
+                    wait_for(lambda:driver.js("return fixtureMix.radio===arguments[0]&&!document.querySelector('#radioAudio').paused",prior+1),"synthetic play while metadata rejects")
+                    verify(driver.js("return navigator.mediaSession.playbackState==='playing'"),"declared state survives metadata "+reject+" rejection")
+                    driver.js("navigator.mediaSession.handlers.pause()")
+                    verify(driver.js("return navigator.mediaSession.playbackState==='paused'&&fixtureMix.radio===arguments[0]&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')",prior+1),
+                           "explicit pause state survives metadata "+reject+" rejection")
+                finally:
+                    driver.js("""window.MediaMetadata=fixtureMetadataCtor;
+                        Object.defineProperty(navigator.mediaSession,'metadata',fixtureMetadataDescriptor);""")
             # Synthetic clock advances to the exact queued expiry, with no
             # media transport or actual wait until the future deadline.
             server.expiry=(datetime.now(timezone.utc)+timedelta(minutes=5)).isoformat(timespec="milliseconds").replace("+00:00","Z")
