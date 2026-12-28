@@ -672,3 +672,23 @@ test('ordinary render-safe nullish optional labels and explicit empty catalog re
  const poll=f.refreshStationStatus();f.ok(1,[]);await poll;
  assert.match(f.status(),/No stations are available/);assert.equal(f.selected(),null);assert.equal(f.cards(),'');
 });
+
+test('capacity warning keeps a concurrent or denied tab-only favorites warning visible in both status areas',async()=>{
+  const key='wayline-station-favorites-v1', stations=Array.from({length:102},(_,i)=>({slug:'station-'+i,company_slug:'fixture-co',name:'Synthetic station '+i,streamUrl:'https://radio.invalid/'+i}));
+  const keys=stations.map(s=>JSON.stringify([s.company_slug,s.slug]));
+  const labels={en:['Favorites could not be saved. Changes apply to this tab only.','You can save up to 100 favorites.'],ru:['Не удалось сохранить избранное. Изменения действуют только в этой вкладке.','Можно сохранить до 100 избранных станций.'],tg:['Дӯстдоштаҳо захира нашуданд. Тағйирот танҳо дар ҳамин ҷадвал амал мекунад.','То 100 радиои дӯстдоштаро захира кардан мумкин аст.']};
+  for(const [lang,[session,limit]] of Object.entries(labels))for(const mode of ['stale','denied','clean']){
+    const store=new Map([[key,JSON.stringify(keys.slice(0,99))]]),f=fixture([],store,mode==='denied');
+    const load=f.loadStations();f.ok(0,stations);await load;f.setLanguage(lang);
+    if(mode==='stale')store.set(key,JSON.stringify(keys.slice(1,100)));
+    const before=f.storageWrites();f.favorite(stations[99]);
+    const durable=store.get(key),writes=f.storageWrites();
+    if(mode!=='clean')for(const value of [f.managerStatus(),f.filterStatus()])assert.equal(value.split(session).length,2,lang+' '+mode+' session once');
+    f.favorite(stations[100]);assert.equal(store.get(key),durable);assert.equal(f.storageWrites(),writes);assert.doesNotMatch(f.manager(),/Synthetic station 100/);
+    for(const value of [f.managerStatus(),f.filterStatus()]){
+      assert.equal(value.split(limit).length,2,lang+' '+mode+' limit once');
+      assert.equal(value.split(session).length,mode==='clean'?1:2,lang+' '+mode+' session persists');
+    }
+    assert.equal(f.counts()[2],0);assert.equal(writes-before,mode==='stale'?0:1);
+  }
+});

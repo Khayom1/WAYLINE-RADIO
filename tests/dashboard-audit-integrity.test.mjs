@@ -57,3 +57,17 @@ test('same-scope old observations survive initial refresh failure, without prete
  assert.equal(f.state.auditLogs.length,0);assert.match(f.nodes.get('activityList').innerHTML,/auditPageEmpty/);
  f.rotate();f.render();assert.equal(f.nodes.get('activityList').innerHTML,'');assert.match(f.nodes.get('auditPageStatus').textContent,/auditPageUnavailable/);
 });
+
+test('missing audit actor is not inferred to be System, in each interface language',()=>{
+ const actualDict={en:{},ru:{},tg:{}};const auditLocaleRows=source.split('\n').filter(line=>line.startsWith('Object.assign(dict.')&&line.includes('auditRefresh:'));assert.equal(auditLocaleRows.length,3);vm.runInNewContext(auditLocaleRows.join('\n'),{dict:actualDict});
+ const escapeSource=source.match(/^const escape=(.*);$/m)[1];const actualEscape=vm.runInNewContext(escapeSource);
+ const expected={en:'Actor unavailable',ru:'Исполнитель неизвестен',tg:'Иҷрокунанда маълум нест'};
+ for(const [lang,label] of Object.entries(expected)){
+   const entries=[{...row(4),email:null},{...row(3),email:''},{...row(2),email:' \t '},{...row(1),email:'fixture<&@example.invalid'}];
+   const f=fixture({first:entries,offset:4,hasMore:false});f.ctx.tr=k=>actualDict[lang][k]||k;f.ctx.escape=actualEscape;f.render();
+   let rendered=f.nodes.get('activityList').innerHTML;assert.equal(rendered.split(label).length,4);assert.doesNotMatch(rendered,/>System ·/);assert.match(rendered,/fixture&lt;&amp;@example\.invalid/);assert.equal(f.calls.length,0);
+   f.refresh();f.render();assert.match(f.nodes.get('activityList').innerHTML,/fixture&lt;&amp;@example\.invalid/);assert.equal(f.nodes.get('auditPageStatus').textContent,actualDict[lang].auditPagePrevious);
+   f.rotate();f.render();assert.equal(f.nodes.get('activityList').innerHTML,'');
+   const empty=fixture({first:[],offset:0,hasMore:false});empty.ctx.tr=k=>actualDict[lang][k]||k;empty.render();assert.match(empty.nodes.get('activityList').innerHTML,/class="empty"/);assert.equal(empty.calls.length,0);
+ }
+});
