@@ -159,8 +159,19 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   let stationHint=stationLinkHint(typeof window==='undefined'?'':window.location?.hash||'');
   let hintStatus=stationHint?(stationHint.invalid?'hintInvalid':'hintLoading'):null,stationCatalogEpoch=0;
+  // An array alone is not a usable observation. Validate the complete
+  // render/transport string shape before replacing a previously usable list.
+  // Company identity ambiguity remains a separate per-row admission decision.
+  function renderableStationCatalog(rows){
+    if(!Array.isArray(rows))return false;
+    for(const row of rows){
+      if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.slug!=='string'||typeof row.name!=='string'||
+         !['companyName','company_name','company_slug','companySlug','description','streamUrl','stream_url'].every(key=>row[key]==null||typeof row[key]==='string'))return false;
+    }
+    return true;
+  }
   function validLinkedCatalog(rows){
-    return Array.isArray(rows)&&rows.every(s=>s&&typeof s==='object'&&typeof s.slug==='string'&&typeof s.company_slug==='string'&&typeof s.name==='string');
+    return renderableStationCatalog(rows)&&rows.every(s=>typeof s.company_slug==='string');
   }
   // Stream routes are slug-addressed. A selected station may survive a poll
   // only if the slug remains globally unique and the public company is exact.
@@ -517,7 +528,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       let apiAvailable=false,linkEntry=null;
       try{
         const r=await fetch('/api/v1/public/stations',{cache:'no-store',redirect:'error',headers:{accept:'application/json'},signal:AbortSignal.timeout(10000)});
-        if(r.ok){const d=await r.json();if(epoch!==stationCatalogEpoch)return;if(Array.isArray(d.stations)&&(!stationHint||validLinkedCatalog(d.stations))){stations=d.stations;apiAvailable=true;linkEntry=stationLinkEntryFromResponse(r,window.location?.origin);}}else await cancelResponseBody(r);
+        if(r.ok){const d=await r.json();if(epoch!==stationCatalogEpoch)return;if((stationHint?validLinkedCatalog(d.stations):renderableStationCatalog(d.stations))){stations=d.stations;apiAvailable=true;linkEntry=stationLinkEntryFromResponse(r,window.location?.origin);}}else await cancelResponseBody(r);
       }catch{}
       if(epoch!==stationCatalogEpoch)return;
       if(stationHint&&(!apiAvailable||linkNetworkOffline())){denyLinkedCatalog();return;}
@@ -525,7 +536,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       shareLinkEntry=shareCatalogVerified?linkEntry:null;
       if(apiAvailable)catalogState=stations.length?'ready':'empty';
       else{
-        stations=localStations();
+        const demo=localStations();stations=renderableStationCatalog(demo)?demo:[];
         catalogState=stations.length?'demo':'failed';
       }
       if(stationHint){resolveStationHint();return;}
@@ -741,7 +752,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       const data=await response.json();
       if(epoch!==stationCatalogEpoch)return;
       if(stationHint&&linkNetworkOffline()){denyLinkedCatalog();return;}
-      if(!Array.isArray(data.stations)||(stationHint&&!validLinkedCatalog(data.stations))){markCatalogUnavailable();return;}
+      if(!(stationHint?validLinkedCatalog(data.stations):renderableStationCatalog(data.stations))){markCatalogUnavailable();return;}
       stations=data.stations;
       const linkEntry=stationLinkEntryFromResponse(response,window.location?.origin);
       shareCatalogVerified=shareRequestEpoch===shareCatalogEpoch&&shareRequestForeground&&shareLinkForeground()&&!!linkEntry&&validLinkedCatalog(stations)&&!linkNetworkOffline();

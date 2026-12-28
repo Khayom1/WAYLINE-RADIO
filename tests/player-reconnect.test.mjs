@@ -130,7 +130,7 @@ function fixture(managed = false, locale = null) {
   };
   const sandbox = {
     $, i18n, document, storageSet:(key,value)=>saved.set(key,value), refreshAnnouncementLanguage(){}, navigator: { onLine: true }, AbortSignal,
-    current: { slug: 'fixture', company_slug: 'fixture-co', streamUrl: url, is_live: true },
+    current: { slug: 'fixture', name: 'Fixture station', company_slug: 'fixture-co', streamUrl: url, is_live: true },
     async fetch(){ catalogFetches++; return catalogAvailable?{ ok: true, async json(){ return { stations: catalogRows??[{...sandbox.current}] }; } }:{ok:false}; },
     window: {
       setTimeout(fn,delay){ timers.set(++id, fn); timerDelays.set(id,delay); return id; },
@@ -144,7 +144,7 @@ function fixture(managed = false, locale = null) {
   const exposed = vm.runInNewContext(
     "let reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0," +
     "announcementSessionStartedAt=null,stationRequestInFlight=false,stations=[],playbackFailureKey=null,catalogState='ready',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null,announcementMixBlocked=false," +
-    "selected={slug:'fixture',company_slug:'fixture-co',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
+    "selected={slug:'fixture',name:'Fixture station',company_slug:'fixture-co',streamUrl:" + JSON.stringify(url) + ",is_live:true};\n" +
     'let lang=' + JSON.stringify(locale) + '; const tx=key=>lang?(i18n[lang][key]??key):key;\n' +
     source.slice(source.indexOf('  function stationLinkHint('), source.indexOf('  const favoriteKey=')) + stateCode + langCode + source.slice(first, last) + "\n({playRadio,pauseRadio,refreshStationStatus,updatePlayerState,intent:()=>wantsPlayback})", sandbox
   );

@@ -420,6 +420,25 @@ def check_listener(driver, server, origin):
     verify(driver.js("return document.querySelector('#trackName').textContent===arguments[0]",EN["name"]),"deliberate verified station choice still works")
     verify(driver.js("return localStorage.getItem(arguments[0])",KEY)==saved_favorites,"links leave favorites unchanged")
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src')"), "media remained idle")
+    # A malformed ordinary 200 is not a usable catalog observation. First
+    # load must fail truthfully; a later response must not poison last-good rows.
+    server.stations=[TG,None]
+    driver.goto(origin+"/?malformed-catalog-fixture=1")
+    driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}))")
+    wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent.includes('Could not load stations')&&!document.querySelector('.station-card')&&document.querySelector('#playButton').disabled"),"malformed ordinary first catalog rejected")
+    server.stations=[TG,EN]
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return document.querySelectorAll('.station-card').length===2&&document.querySelector('#stationCatalogStatus').textContent===''"),"valid ordinary catalog recovers after malformed initial observation")
+    driver.click('[data-slug="dushanbe"]')
+    before=driver.js("return {cards:document.querySelector('#stationCards').innerHTML,track:document.querySelector('#trackName').textContent}")
+    server.stations=[{**TG,"name":"Unverified replacement"},{**EN,"stream_url":17}]
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent.includes('Showing the last available list')"),"malformed ordinary poll leaves last-good list stale")
+    verify(driver.js("return {cards:document.querySelector('#stationCards').innerHTML,track:document.querySelector('#trackName').textContent}")==before,"malformed refresh preserves exact rendered catalog and selection")
+    server.stations=[TG,EN]
+    driver.js("document.dispatchEvent(new Event('visibilitychange'))")
+    wait_for(lambda:driver.js("return document.querySelector('#stationCatalogStatus').textContent===''"),"fresh valid ordinary poll clears stale status")
+    verify(driver.js("return document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&localStorage.getItem(arguments[0])===arguments[1]",KEY,saved_favorites),"malformed and recovered catalog did not bind media or change favorites")
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),
            "zero media requests to loopback fixture")
 

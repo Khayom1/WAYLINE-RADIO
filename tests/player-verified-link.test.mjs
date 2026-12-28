@@ -54,12 +54,14 @@ test('pre-outage ordinary catalog response cannot verify sharing after offline-o
  // Extract exactly the provider functions; mock only the request and unrelated rendering/playback.
  const refreshEnd=refresh.lastIndexOf('  }');
  const selection=player.slice(player.indexOf('  function selectionIdentity('),player.indexOf('  function resolveStationHint('));
+ const validation=player.slice(player.indexOf('  function renderableStationCatalog('),player.indexOf('  // Stream routes are slug-addressed.'));
  const body=refresh.slice(0,refreshEnd+3);
  for(const method of ['loadStations','refreshStationStatus']){
   const h=new Function('row',`let stations=[],selected=null,stationHint=null,catalogState='loading',stationCatalogEpoch=0,shareCatalogEpoch=0,shareCatalogVerified=false,stationRequestInFlight=false,online=true,foreground=true;
- let requests=[],shareLinkEntry=null,window={location:{origin:'https://radio.example'}};const stationLinkEntryFromResponse=r=>r.entry||null;const linkNetworkOffline=()=>!online,shareLinkForeground=()=>foreground,validLinkedCatalog=x=>Array.isArray(x)&&x.length===1;const fetch=()=>new Promise(resolve=>requests.push((entry='qualified')=>resolve({ok:true,entry,json:async()=>({stations:[row]})})));
+ let requests=[],shareLinkEntry=null,window={location:{origin:'https://radio.example'}};const stationLinkEntryFromResponse=r=>r.entry||null;const linkNetworkOffline=()=>!online,shareLinkForeground=()=>foreground;const fetch=()=>new Promise(resolve=>requests.push((entry='qualified')=>resolve({ok:true,entry,json:async()=>({stations:[row]})})));
  const cancelResponseBody=async()=>{},denyLinkedCatalog=()=>false,resolveStationHint=()=>false,localStations=()=>[],clearStation=()=>{},setStation=()=>{},renderCards=()=>{},markCatalogUnavailable=()=>{shareCatalogVerified=false;};
  ${code.slice(0,code.indexOf('  // The public API'))}
+ ${validation}
  ${selection}
  ${load}
  ${body}

@@ -631,3 +631,44 @@ test('selected jump remains focused across a foreground language render',async()
  const old=f.focusJump(alpha);f.setLanguage('ru');assert.equal(old.isConnected,false);
  assert.equal(f.focused().dataset.playerSelection,JSON.stringify([alpha.company_slug,alpha.slug]));
 });
+
+const malformedRenderRows=[
+ ['null',null],['scalar','station'],['array',[]],
+ ['numeric slug',{...beta,slug:17}],['numeric name',{...beta,name:17}],
+ ['numeric stream',{...beta,streamUrl:17}],['object company label',{...beta,companyName:{label:'bad'}}],
+ ['object description',{...beta,description:{toString:'bad'}}]
+];
+for(const [label,bad] of malformedRenderRows){
+ test('ordinary initial catalog rejects the entire malformed observation: '+label,async()=>{
+  const f=fixture(),first=f.loadStations();f.ok(0,[alpha,bad]);await first;
+  assert.match(f.status(),/Could not load stations/);
+  assert.equal(f.cards(),'');
+  assert.equal(f.selected(),null);
+  assert.equal(f.counts()[2],0);
+  assert.equal(f.requests.length,1);
+ });
+ test('ordinary refresh retains exact prior list and selection on malformed observation: '+label,async()=>{
+  const f=fixture(),first=f.loadStations();f.ok(0,[alpha,beta]);await first;
+  f.favorite(beta);const before=f.cards(),selected=f.selected(),writes=f.storageWrites(),counts=f.counts();
+  const poll=f.refreshStationStatus();f.ok(1,[{...alpha,name:'Unverified replacement'},bad]);await poll;
+  assert.match(f.status(),/Showing the last available list/);
+  assert.equal(f.cards(),before);assert.equal(f.selected(),selected);
+  assert.equal(f.storageWrites(),writes);assert.deepEqual(f.counts(),counts);
+  const next=f.refreshStationStatus();f.ok(2,[alpha,beta]);await next;
+  assert.equal(f.status(),'');assert.equal(f.cards(),before);assert.equal(f.selected().slug,alpha.slug);assert.equal(f.requests.length,3);
+ });
+}
+test('malformed initial observation may use a render-safe existing demo but never poison it',async()=>{
+ const valid={...alpha,company_slug:undefined,companySlug:alpha.company_slug,companyName:null,company_name:null,description:null,streamUrl:null,stream_url:''};
+ const f=fixture([valid]),first=f.loadStations();f.ok(0,[alpha,null]);await first;
+ assert.match(f.status(),/saved demo stations/);assert.equal(f.selected().slug,alpha.slug);assert.equal(f.counts()[2],0);
+ const g=fixture([alpha,{...beta,companyName:17}]),bad=g.loadStations();g.bad(0);await bad;
+ assert.match(g.status(),/Could not load stations/);assert.equal(g.cards(),'');assert.equal(g.selected(),null);
+});
+test('ordinary render-safe nullish optional labels and explicit empty catalog retain existing meanings',async()=>{
+ const bare={...alpha,companyName:null,company_name:null,description:null,streamUrl:null,stream_url:''};
+ const f=fixture(),load=f.loadStations();f.ok(0,[bare]);await load;
+ assert.equal(f.selected().slug,alpha.slug);assert.equal(f.status(),'');assert.match(f.cards(),/Alpha FM/);
+ const poll=f.refreshStationStatus();f.ok(1,[]);await poll;
+ assert.match(f.status(),/No stations are available/);assert.equal(f.selected(),null);assert.equal(f.cards(),'');
+});
