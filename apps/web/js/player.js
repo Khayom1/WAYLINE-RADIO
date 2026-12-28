@@ -82,6 +82,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.en,{announcementPreferenceUnsaved:'Could not save this change. Check this setting when you reopen the listener.'});
   Object.assign(i18n.ru,{announcementPreferenceUnsaved:'Не удалось сохранить изменение. Проверьте эту настройку при повторном открытии плеера.'});
   Object.assign(i18n.tg,{announcementPreferenceUnsaved:'Ин тағйирот захира нашуд. Ҳангоми боз кардани радио ин танзимро санҷед.'});
+  Object.assign(i18n.en,{announcementPreferenceUnknown:'Could not restore the saved announcement setting. Auto-play is on for now; check this setting before listening.'});
+  Object.assign(i18n.ru,{announcementPreferenceUnknown:'Не удалось восстановить сохранённую настройку объявлений. Автовоспроизведение пока включено; проверьте настройку перед прослушиванием.'});
+  Object.assign(i18n.tg,{announcementPreferenceUnknown:'Танзими захирашудаи эълонҳо барқарор нашуд. Пахши худкор ҳоло фаъол аст; пеш аз гӯш кардан ин танзимро санҷед.'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
   let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
@@ -518,7 +521,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   function applyLang(){
     document.documentElement.lang=lang;
-    document.querySelectorAll('[data-i18n]').forEach(el=>{if(el===$('playerMessage'))return;const k=el.dataset.i18n;if(tx(k))el.textContent=tx(k);});
+    document.querySelectorAll('[data-i18n]').forEach(el=>{if(el===$('playerMessage'))return;const k=el.dataset.i18n;const text=tx(k);if(text&&(el!==$('announcementPreferenceStatus')||el.textContent!==text))el.textContent=text;});
     $('languageSelect').value=lang;
     if(!selected)setPlayerMessage(tx('chooseStation'));
     if(selected){
@@ -1153,7 +1156,20 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   }
   const announcementAutoPlay=$('announcementAutoPlay');
   if(announcementAutoPlay){
-    announcementAutoPlay.checked=storageGet('wayline-announcement-autoplay')!=='false';
+    let storedPreference=null,preferenceUnavailable=false;
+    try{
+      storedPreference=localStorage.getItem('wayline-announcement-autoplay');
+      preferenceUnavailable=storedPreference!==null&&storedPreference!=='true'&&storedPreference!=='false';
+    }catch{preferenceUnavailable=true;}
+    announcementAutoPlay.checked=storedPreference!=='false';
+    if(preferenceUnavailable){
+      const status=$('announcementPreferenceStatus');
+      if(status){
+        status.dataset.i18n='announcementPreferenceUnknown';
+        const text=tx('announcementPreferenceUnknown');
+        if(status.textContent!==text)status.textContent=text;
+      }
+    }
     announcementAutoPlay.addEventListener('change',()=>{
       const saved=storageSet('wayline-announcement-autoplay',announcementAutoPlay.checked?'true':'false');
       const status=$('announcementPreferenceStatus');
