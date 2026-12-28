@@ -317,9 +317,13 @@ def main():
                 # Actual local-demo DOM drawer behavior: no account or API.
                 def drawer_key(key):
                     driver.call("POST","/actions",{"actions":[{"type":"key","id":"drawer-keys","actions":[{"type":"keyDown","value":key},{"type":"keyUp","value":key}]}]})
-                for language,open_label,close_label in (
-                    ("en","Open menu","Close menu"),("ru","Открыть меню","Закрыть меню"),("tg","Кушодани меню","Пӯшидани меню")):
-                    driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
+                for language,open_label,close_label,navigation_label,company_label,language_label in (
+                    ("en","Open menu","Close menu","Main navigation","Selected company","Language"),
+                    ("ru","Открыть меню","Закрыть меню","Основная навигация","Выбранная компания","Язык интерфейса"),
+                    ("tg","Кушодани меню","Пӯшидани меню","Паймоиши асосӣ","Ширкати интихобшуда","Забони интерфейс")):
+                    driver.js("window.fixtureNavigationCompany=document.querySelector('#companySelect').value;const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",language)
+                    verify(driver.js("""const c=document.querySelector('#companySelect'),l=document.querySelector('#languageSelect');
+                      return document.documentElement.lang===arguments[0]&&document.querySelector('nav.nav').getAttribute('aria-label')===arguments[1]&&c.getAttribute('aria-label')===arguments[2]&&l.getAttribute('aria-label')===arguments[3]&&c.value===fixtureNavigationCompany&&fixtureCalls.length===0;""",language,navigation_label,company_label,language_label),"localized navigation and selector labels preserve demo scope "+language)
                     for width in (320,360):
                         cdp(driver,"Emulation.setDeviceMetricsOverride",{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False})
                         wait_for(lambda:driver.js("""const s=document.querySelector('#sidebar'),b=document.querySelector('#menuBtn');
