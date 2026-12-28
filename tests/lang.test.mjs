@@ -1,12 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const original=readFileSync(new URL('./fixtures/legacy-announcement-renderer.js',import.meta.url),'utf8'),candidate=readFileSync(new URL('../apps/web/js/player.js',import.meta.url),'utf8');
-function extract(s){return s.slice(s.indexOf("  let announcementListMarkup="),s.indexOf("  $('announcementAudio').addEventListener('ended'"));}
+function extract(s){return s.slice(s.indexOf("  function announcementScope(){"),s.indexOf("  function announcementEligibleNow("))+"\n"+s.slice(s.indexOf("  let announcementListMarkup="),s.indexOf("  $('announcementAudio').addEventListener('ended'"));}
 assert.ok(original.startsWith('  let announcementListMarkup='));
 function fixture(src,lang,announcements){
- let markup='',writes=0,audio=null,fetches=[];
- const list={get innerHTML(){return markup},set innerHTML(value){markup=value;writes++;audio=value.includes('<audio')?{identity:writes,playing:false}:null;}};
+ let markup='',writes=0,audio=null,card=null,fetches=[];
+ const list={get children(){return card?[card]:[];},get innerHTML(){return markup},set innerHTML(value){markup=value;writes++;audio=value.includes('<audio')?{identity:writes,playing:false}:null;card=value?{querySelectorAll:()=>audio?[audio]:[]}:null;}};
  const section={classList:{add(){},remove(){}}};
- const sandbox={lang,selected:{company_slug:'fixture',company_id:'fixture-id'},announcementRequestSequence:0,wantsPlayback:false,stationHint:null,
+ const sandbox={lang,selected:{company_slug:'fixture',company_id:'fixture-id',slug:'fixture-station'},announcementRequestSequence:0,wantsPlayback:false,stationHint:null,
  announcementSessionStartedAt:null,KEY:'fixture',localStorage:{getItem(){throw Error('no demo reads')}},
  $:name=>name==='messageList'?list:section,tx:()=>({tg:'Гӯш кардан',ru:'Слушать',en:'Listen'})[lang],
  escape:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
@@ -26,7 +26,7 @@ const rows=[
 ];
 const strip=x=>x.replace(/(<(?:strong|p)) lang="(?:en|ru|tg)"/g,'$1');
 for(let i=0;i<rows.length;i++){const [lang,data,title,body]=rows[i];test('field-specific language '+i,async()=>{
- const row={id:'fixture',company_name:'Fixture',...data},old=fixture(original,lang,[row]),next=fixture(candidate,lang,[row]);
+ const row={id:'fixture',company_name:'Fixture',company_slug:'fixture',...data},old=fixture(original,lang,[row]),next=fixture(candidate,lang,[row]);
  await old.run();await next.run();
  assert.equal(next.html.match(/<strong(?: lang="([^"]+)")?>/)[1]??null,title);
  assert.equal(next.html.match(/<p(?: lang="([^"]+)")?>/)[1]??null,body);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { announcementExpiryAllows } from '../apps/web/js/announcement-playout.js';
 
 const api = await readFile(new URL('../apps/api/src/server.js', import.meta.url), 'utf8');
 const worker = await readFile(new URL('../apps/worker/src/collector.js', import.meta.url), 'utf8');
@@ -27,7 +28,10 @@ test('expired announcements are withheld from feed, audio and TTS generation', (
 });
 
 test('listener and admin respect expiry and expose a clearable expiry control', () => {
-  assert.match(player, /expiresAt <= current/);
+  assert.match(player, /!announcementExpiryAllows\(item, current\)/);
+  const deadline=Date.parse('2030-01-01T00:00:00Z');
+  assert.equal(announcementExpiryAllows({expires_at:new Date(deadline).toISOString()},deadline-1),true);
+  assert.equal(announcementExpiryAllows({expires_at:new Date(deadline).toISOString()},deadline),false);
   assert.match(dashboard, /data-action="set-announcement-expiry"/);
   assert.match(dashboard, /async function setAnnouncementExpiry\(id\)/);
   assert.match(dashboard, /expiryPrompt/);

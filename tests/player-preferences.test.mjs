@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import { selectAnnouncementCandidates } from '../apps/web/js/announcement-playout.js';
+import { announcementExpiryAllows, selectAnnouncementCandidates } from '../apps/web/js/announcement-playout.js';
 
-const source = readFileSync(new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
+const source = readFileSync(process.env.WAYLINE_PLAYER_UNDER_TEST||new URL('../apps/web/js/player.js', import.meta.url), 'utf8');
 function slice(start, stop) {
   const from=source.indexOf(start), to=source.indexOf(stop,from);
   assert.ok(from>=0&&to>from);
   return source.slice(from,to);
 }
 
-function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en", volumeWrite = "normal" } = {}) {
+function start(store, { denied = false, feed = null, volume = 0.75, muted = false, rejection = false, pending = null, pendingUnpaused = false, lang = "en", volumeWrite = "normal", clock = null } = {}) {
   const listeners = new Map();
   const counters = { radio:0, announcement:0 }, playedUrls=[];
   const radioAudio = { src:'', paused:true, error:null, volume, muted, readyState:0, ended:false,
@@ -24,12 +24,22 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     if(volumeMode==='wrong'&&value===0.22){currentVolume=0.31;return;}
     currentVolume=value;
   }});
-  const announcementAudio = { paused:true, ended:false, error:null, currentTime:0,
+  const announcementAudio = { paused:true, ended:false, error:null, currentTime:0, readyState:4,
     async play(){ counters.announcement++; playedUrls.push(this.src); if(rejection)throw new Error("synthetic audio failure"); if(pendingUnpaused)this.paused=false; if(pending)await pending(); this.paused=false; }, pause(){ this.paused=true; }, load(){}, removeAttribute(){this.src="";} };
   const checkbox = { addEventListener(name,fn){ listeners.set(name,fn); } };
   const chip = {};
-  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:{}, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const manualCards=[];
+  const manualList={
+    get children(){return manualCards;},
+    get innerHTML(){return manualCards.map(card=>card.markup).join('');},
+    set innerHTML(markup){manualCards.splice(0,manualCards.length,...(markup.match(/<article\b[\s\S]*?<\/article>/g)||[]).map(makeCard));},
+    insertAdjacentHTML(where,markup){assert.equal(where,'beforeend');manualCards.push(makeCard(markup));}
+  };
+  function makeCard(markup){return {markup,set outerHTML(value){const i=manualCards.indexOf(this);manualCards[i]=makeCard(value);},remove(){manualCards.splice(manualCards.indexOf(this),1);}};}
+  const nodes = { playButton:{setAttribute(){}}, liveChip:{classList:{toggle(){}},querySelector(){return chip;}}, radioAudio, announcementAudio, announcementAutoPlay:checkbox, playerMessage:{}, messageList:manualList, publicAnnouncements:{classList:{add(){},remove(){}}} };
+  const inertBody={};
   const ctx = {
+    document:{body:inertBody,activeElement:inertBody,hidden:false},
     $: id=>nodes[id], navigator:{onLine:true,mediaSession:{}}, tx:key=>key, MediaMetadata:class { constructor(data){ Object.assign(this,data); } },
     localStorage:{
       getItem:key=>store.get(key)??null,
@@ -37,7 +47,7 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
     },
     clearReconnect(){}, loadAnnouncements(){},
     window:{setTimeout:()=>1,clearTimeout(){}}, announcementRetryDelayMs:()=>1000,
-    Set, AbortSignal, selectAnnouncementCandidates, escape:value=>String(value??''),
+    Set, AbortSignal, Date:clock?class extends Date {static now(){return clock.now}}:Date, announcementExpiryAllows, selectAnnouncementCandidates, escape:value=>String(value??''),
     async fetch(path){
       assert.match(path, /company_slug=fixture-company/);
       return {ok:true,async json(){ return { announcements:feed.items }; }};
@@ -46,18 +56,19 @@ function start(store, { denied = false, feed = null, volume = 0.75, muted = fals
   };
   const setup = [
     slice('  const storageGet=', '  // Fail closed if the previous network-first service worker'),
-    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null,fulfilledRadioAttempt=null,confirmedRadioAttempt=null;',
+    'let wantsPlayback=false,playbackAttempt=0,playbackFailureKey=null,reconnectTimer=null,reconnectAttempts=0,announcementSessionStartedAt=null,fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;',
     'let selected={slug:"fixture",name:"Fixture Radio",streamUrl:"https://radio.invalid/stream",company_slug:"fixture-company"},lang='+JSON.stringify(lang)+',currentAnnouncement=null,announcementQueue='+
       (feed ? '[]' : '[{id:"fixture-message",title_en:"Fixture announcement",title_tg:"Эълони намунавӣ",retryAt:0}]') + ',announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement='+source.match(/radioVolumeBeforeAnnouncement=(null|1)(?:,|;)/)[1]+',announcementMixBlocked=false;',
     'let stationHint=null,announcementRequestSequence=0,announcementQueuedIds=new Set(),announcementPlayedIds=new Set();',
     slice('  async function cancelResponseBody(', '  function setStation(s)'),
-    slice('  async function playRadio()', "  if('mediaSession' in navigator)"),
+    slice('  async function playRadio()', '  let mediaActionRoute=null;'),
     slice('  function autoAnnouncementsEnabled()', '  function resetAnnouncementState()'),
     slice('  function retryAnnouncement(item)', '  function completeAnnouncement()'),
     slice('  function completeAnnouncement()', '  async function loadAnnouncements('),
-    feed ? slice('  async function loadAnnouncements()', "  $('announcementAudio').addEventListener('ended'") : '',
+    feed ? slice('  async function loadAnnouncements(', "  $('announcementAudio').addEventListener('ended'") : '',
     slice("  const announcementAutoPlay=$('announcementAutoPlay');", "  if('serviceWorker'in navigator)"),
-    '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement,updatePlayerState,retryCurrent:()=>retryAnnouncement(currentAnnouncement),queued:()=>announcementQueue.map(x=>x.id),played:()=>Array.from(announcementPlayedIds)})',
+    'for(const item of announcementQueue){if(typeof announcementScope==="function")item.queuedScope=announcementScope();item.audio_languages=[lang];item.created_at=new Date(Date.now()).toISOString();}',
+    '({playRadio,playNextAnnouncement,pauseRadio,loadAnnouncements,completeAnnouncement,updatePlayerState,retryCurrent:()=>retryAnnouncement(currentAnnouncement),queued:()=>announcementQueue.map(x=>x.id), expireHead:at=>{announcementQueue[0].expires_at=at}, setCompany:company=>{selected={...selected,company_slug:company}}, played:()=>Array.from(announcementPlayedIds)})',
   ].join('\n');
   const controls = vm.runInNewContext(setup,ctx);
   return { ...controls, checkbox, counters, radioAudio, announcementAudio, playedUrls, volumeWrites:()=>volumeWrites, volumeMode:m=>volumeMode=m, manualMarkup:()=>nodes.messageList.innerHTML,
@@ -99,7 +110,7 @@ test('denied storage writes do not prevent an in-session opt-out or manual liste
 });
 
 test('duplicate feed IDs play once across enqueue, refresh, and completion while opt-out still applies', async () => {
-  const item=(id,priority=0)=>({id,priority,created_at:new Date().toISOString(),audio_languages:['en']});
+  const item=(id,priority=0)=>({id,company_slug:'fixture-company',priority,created_at:new Date().toISOString(),audio_languages:['en']});
   const feed={items:[item('same',1),item('same',5),item('next')]};
   const f=start(new Map(),{feed});
   const settle=()=>new Promise(setImmediate);
@@ -276,7 +287,7 @@ test('resume that loses writable volume invalidates old overlay and does not con
  assert.equal(f.radioAudio.volume,0.8);assert.equal(f.view().message,'announcementMixUnavailable');
 });
 test('mix-blocked feed still shows explicit manual audio and text while new queue does not grow',async()=>{
- const item={id:'keep',title_en:'Synthetic update',body_en:'Manual text',created_at:new Date().toISOString(),audio_languages:['en']};
+ const item={id:'keep',company_slug:'fixture-company',title_en:'Synthetic update',body_en:'Manual text',created_at:new Date().toISOString(),audio_languages:['en']};
  const feed={items:[item]},f=start(new Map(),{feed,volumeWrite:'ignore'});
  await f.playRadio();await new Promise(setImmediate);
  assert.match(f.manualMarkup(),/Manual text/);assert.match(f.manualMarkup(),/audio controls/);
@@ -292,4 +303,45 @@ test('non-matching write readback restores original level before blocking',async
  assert.equal(f.counters.announcement,0);assert.equal(f.volumeWrites(),2);
  assert.equal(f.radioAudio.volume,0.84);assert.equal(f.radioAudio.paused,false);
  assert.equal(f.view().message,'announcementMixUnavailable');
+});
+
+test('queued announcement expires while waiting and is discarded without marking played',async()=>{
+ const clock={now:Date.now()},feed={items:[]},f=start(new Map(),{feed,clock});
+ const item=(id,expires_at)=>({id,company_slug:'fixture-company',created_at:new Date(clock.now).toISOString(),audio_languages:['en'],expires_at});
+ feed.items=[{...item('first',null),priority:5},{...item('expired',new Date(clock.now+1000).toISOString()),priority:4},item('next',null)];
+ await f.playRadio();await new Promise(setImmediate);assert.deepEqual(f.playedUrls,['/api/v1/public/announcements/first/audio/en']);
+ clock.now+=1000;f.completeAnnouncement();await new Promise(setImmediate);
+ assert.deepEqual(f.playedUrls,['/api/v1/public/announcements/first/audio/en','/api/v1/public/announcements/next/audio/en']);
+ assert.ok(!f.queued().includes('expired'));assert.ok(!f.played().includes('expired'));
+});
+test('explicit opt-in cannot resume an expired paused announcement',async()=>{
+ const clock={now:Date.now()},f=start(new Map(),{clock});f.expireHead(new Date(clock.now+1).toISOString());
+ await f.playRadio();await new Promise(setImmediate);assert.equal(f.counters.announcement,1);
+ f.change(false);clock.now++;f.change(true);await new Promise(setImmediate);
+ assert.equal(f.counters.announcement,1);assert.equal(f.announcementAudio.src,'');assert.equal(f.radioAudio.volume,0.75);assert.equal(f.played().length,0);assert.equal(f.queued().length,0);
+});
+test('retry after expiry is removed before retry delay or source attach',async()=>{
+ const clock={now:Date.now()},f=start(new Map(),{clock,rejection:true});
+ f.expireHead(new Date(clock.now+1000).toISOString());await f.playRadio();await new Promise(setImmediate);
+ assert.equal(f.counters.announcement,1);clock.now+=1000;await f.playNextAnnouncement();
+ assert.equal(f.counters.announcement,1);assert.equal(f.queued().length,0);assert.equal(f.played().length,0);assert.equal(f.radioAudio.volume,0.75);
+});
+test('queued item bound to original company cannot attach after selection identity changes',async()=>{
+ const f=start(new Map());f.change(false);await f.playRadio();f.setCompany('replacement');f.change(true);await new Promise(setImmediate);
+ assert.equal(f.counters.announcement,0);assert.equal(f.queued().length,0);assert.equal(f.played().length,0);
+});
+test('expiry while tentative play is pending cannot confirm or mark the item played',async()=>{
+ const clock={now:Date.now()},pending=[];
+ const f=start(new Map(),{clock,pendingUnpaused:true,pending:()=>new Promise(r=>pending.push(r))});
+ f.expireHead(new Date(clock.now+1).toISOString());await f.playRadio();await new Promise(setImmediate);
+ assert.equal(pending.length,1);clock.now++;pending[0]();await new Promise(setImmediate);
+ assert.equal(f.announcementAudio.src,'');assert.equal(f.announcementAudio.paused,true);
+ assert.equal(f.radioAudio.volume,0.75);assert.equal(f.queued().length,0);assert.equal(f.played().length,0);
+});
+test('absence from a later limited feed is not an invented withdrawal',async()=>{
+ const clock={now:Date.now()},feed={items:[]},f=start(new Map(),{feed,clock});
+ feed.items=[{id:'still-queued',company_slug:'fixture-company',created_at:new Date(clock.now).toISOString(),audio_languages:['en']}];
+ await f.playRadio();await new Promise(setImmediate);assert.equal(f.counters.announcement,1);
+ feed.items=[];await f.loadAnnouncements();
+ assert.deepEqual(Array.from(f.queued()),['still-queued']);assert.equal(f.announcementAudio.paused,false);
 });
