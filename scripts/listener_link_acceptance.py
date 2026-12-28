@@ -5,8 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from listener_browser_acceptance import CatalogHandler, Driver, TG, EN, wait_for, verify
 
-PLAYER="07598615f974ad9675e94e10abf165538a9eced3"
-ENTRY="e54e0bc4d9db4de7091268a5e9fd312a6c120468"
+PLAYER="6e670bd8e7cd5d7280fc8cdf35323ef10e142cf3"
+ENTRY="5c1429ddced5e3066a323800821deb333329b150"
 
 def blob(path):
     body=path.read_bytes()

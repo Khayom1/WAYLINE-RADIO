@@ -12,7 +12,7 @@ const slice = (begin, end) => {
 };
 
 function fixture(local = [], store = new Map(), denied = false, hash = "") {
-  let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0, onCardsRewrite = null;
+  let confirmed = true, duringConfirm = null, readsDenied = false, storageWrites = 0, onCardsRewrite = null, afterFavoriteWrite = null;
   let normalizations=0;
   const start = slice('  const i18n=', '  const savedLanguage=');
   const cards = slice('  function stationCountLabel(', '  async function cancelResponseBody(');
@@ -35,7 +35,7 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
   const sandbox = {
     $, AbortSignal, localStations: () => local,
     recordNormalization(){normalizations++;},
-    localStorage:{getItem(k){if(readsDenied)throw Error("read denied");return store.get(k)??null;},setItem(k,v){storageWrites++;if(denied)throw Error("denied");store.set(k,v);}},
+    localStorage:{getItem(k){if(readsDenied)throw Error("read denied");return store.get(k)??null;},setItem(k,v){storageWrites++;if(denied)throw Error("denied");store.set(k,v);if(k==='wayline-station-favorites-v1'&&afterFavoriteWrite){const hook=afterFavoriteWrite;afterFavoriteWrite=null;hook();}}},
     document: {hidden:false,body:{},activeElement:null,addEventListener(event,fn){ listeners.set(event,fn); }},
     navigator:{onLine:true},window: {location:{hash},addEventListener(event,fn){listeners.set("window:"+event,fn);},setInterval(fn,ms){ timers.set(ms,fn); },confirm(){const callback=duringConfirm;duringConfirm=null;callback?.();return confirmed;}},
     loadAnnouncements(manualOnly=false){ announcementLoads++;announcementModes.push(manualOnly); }, retireManualAnnouncementPage(){}, restoreManualAnnouncementPage(){}, replaceMediaActions(){},
@@ -81,7 +81,7 @@ function fixture(local = [], store = new Map(), denied = false, hash = "") {
     removeSaved(station){this.captureRemoval(station)();},
     clearSaved(allow=true,callback=null){confirmed=allow;duringConfirm=callback;events.get('clearFavorites:click')();},
     storageChanged(key='wayline-station-favorites-v1',own=true){listeners.get('window:storage')?.({key,storageArea:own?sandbox.localStorage:{}});},
-    readDenied(value){readsDenied=value;},storageWrites:()=>storageWrites,normalizations:()=>normalizations,
+    readDenied(value){readsDenied=value;},afterFavoriteWrite(fn){afterFavoriteWrite=fn;},storageWrites:()=>storageWrites,normalizations:()=>normalizations,
     page(name){listeners.get('window:'+name)();},
     manager:()=>$('favoriteManagerList').innerHTML, managerStatus:()=>$('favoriteManagerStatus').textContent,
     filterStatus:()=>$('stationFilterStatus').textContent,count:()=>$('stationCount').textContent,
@@ -717,4 +717,49 @@ test('capacity warning keeps a concurrent or denied tab-only favorites warning v
     }
     assert.equal(f.counts()[2],0);assert.equal(writes-before,mode==='stale'?0:1);
   }
+});
+
+test('post-write favorite uncertainty preserves local list and prevents blind replay',async()=>{
+ const key='wayline-station-favorites-v1';
+ const unknown={en:'Could not confirm the saved favorites after this change. This tab keeps your current list; another tab or a later visit may show a different list.',ru:'Не удалось подтвердить сохранённое избранное после этого изменения. В этой вкладке остаётся текущий список; в другой вкладке или при следующем посещении список может отличаться.',tg:'Пас аз ин тағйирот дӯстдоштаҳои захирашуда тасдиқ нашуданд. Рӯйхати ҷорӣ дар ҳамин ҷадвал мемонад; дар ҷадвали дигар ё ҳангоми боздиди нав рӯйхат метавонад фарқ кунад.'};
+ for(const mode of ['replacement','denied-read']){
+  const store=new Map(),f=fixture([],store),first=f.loadStations();f.ok(0,[alpha,beta]);await first;
+  const before=f.counts(),selected=f.selected();
+  const other=JSON.stringify([JSON.stringify([alpha.company_slug,alpha.slug])]);
+  f.afterFavoriteWrite(()=>{if(mode==='replacement')store.set(key,other);else f.readDenied(true);});
+  f.favorite(beta);
+  const durable=store.get(key),writes=f.storageWrites();
+  assert.equal(durable,mode==='replacement'?other:JSON.stringify([JSON.stringify([beta.company_slug,beta.slug])]));
+  assert.equal(writes,1);assert.match(f.manager(),/Beta FM/);assert.ok(f.managerStatus().includes(unknown.en));assert.ok(f.filterStatus().includes(unknown.en));
+  f.readDenied(false);f.storageChanged();f.favorite(alpha);
+  assert.equal(store.get(key),durable);assert.equal(f.storageWrites(),writes);assert.match(f.manager(),/Beta FM/);assert.equal(f.selected(),selected);assert.deepEqual(f.counts(),before);
+  for(const lang of ['ru','tg','en']){f.setLanguage(lang);assert.ok(f.managerStatus().includes(unknown[lang]));assert.ok(f.filterStatus().includes(unknown[lang]));}
+ }
+});
+
+test('unconfirmed save warning remains visible alongside the capacity warning',async()=>{
+ const key='wayline-station-favorites-v1';
+ const stations=Array.from({length:101},(_,i)=>({slug:'synthetic-'+i,company_slug:'fixture',name:'Synthetic station '+i,streamUrl:'https://radio.invalid/'+i}));
+ const keys=stations.map(s=>JSON.stringify([s.company_slug,s.slug]));
+ const store=new Map([[key,JSON.stringify(keys.slice(0,99))]]),f=fixture([],store),load=f.loadStations();f.ok(0,stations);await load;
+ const other=JSON.stringify(keys.slice(1,99));f.afterFavoriteWrite(()=>store.set(key,other));
+ f.favorite(stations[99]);f.favorite(stations[100]);
+ const unknown='Could not confirm the saved favorites after this change. This tab keeps your current list; another tab or a later visit may show a different list.',limit='You can save up to 100 favorites.';
+ for(const text of [f.managerStatus(),f.filterStatus()]){assert.equal(text.split(unknown).length,2);assert.equal(text.split(limit).length,2);assert.ok(!text.includes('Favorites could not be saved.'));}
+ assert.equal(store.get(key),other);assert.equal(f.storageWrites(),1);assert.equal(f.counts()[2],0);
+ 
+});
+
+test('uncertain explicit repair of malformed favorites cannot repeat a destructive clear',async()=>{
+ const key='wayline-station-favorites-v1',unknown="Could not confirm the saved favorites after this change. This tab keeps your current list; another tab or a later visit may show a different list.";
+ for(const mode of ['replacement','denied-read']){
+  const store=new Map([[key,'{bad']]),f=fixture([],store),load=f.loadStations();f.ok(0,[alpha,beta]);await load;
+  const other=JSON.stringify([JSON.stringify([alpha.company_slug,alpha.slug])]);
+  f.afterFavoriteWrite(()=>{if(mode==='replacement')store.set(key,other);else f.readDenied(true);});
+  f.clearSaved();
+  const durable=store.get(key),writes=f.storageWrites();
+  assert.equal(durable,mode==='replacement'?other:'[]');assert.equal(writes,1);
+  assert.ok(f.managerStatus().includes(unknown));assert.ok(f.filterStatus().includes(unknown));assert.match(f.manager(),/No saved favorites/);assert.equal(f.node('clearFavorites').disabled,true);
+  f.readDenied(false);f.storageChanged();f.clearSaved();assert.equal(store.get(key),durable);assert.equal(f.storageWrites(),writes);assert.ok(f.managerStatus().includes(unknown));assert.equal(f.counts()[2],0);
+ }
 });
