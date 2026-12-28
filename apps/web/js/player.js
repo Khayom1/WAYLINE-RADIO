@@ -76,6 +76,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   Object.assign(i18n.en,{stationWorkflowHint:'Choose a station, open the player, then press Play if available. Favorites do not start audio.',openPlayer:'Open player',backToStations:'Back to station search'});
   Object.assign(i18n.ru,{stationWorkflowHint:'Выберите станцию, откройте плеер и нажмите кнопку воспроизведения, если она доступна. Избранное не запускает звук.',openPlayer:'Открыть плеер',backToStations:'Вернуться к поиску станций'});
   Object.assign(i18n.tg,{stationWorkflowHint:'Радиостансияро интихоб кунед, плеерро кушоед ва агар имкон бошад, тугмаи пахшро занед. Интихоби дӯстдошта садоро оғоз намекунад.',openPlayer:'Кушодани плеер',backToStations:'Бозгашт ба ҷустуҷӯи радио'});
+  Object.assign(i18n.en,{streamDecodeError:'Audio decoding failed.',streamDecodeReconnecting:'Audio decoding failed. Retrying automatically…'});
+  Object.assign(i18n.ru,{streamDecodeError:'Не удалось декодировать звук.',streamDecodeReconnecting:'Ошибка декодирования звука. Повторная попытка…'});
+  Object.assign(i18n.tg,{streamDecodeError:'Рамзкушоии садо ноком шуд.',streamDecodeReconnecting:'Рамзкушоии садо ноком шуд. Аз нав кӯшиш карда истодааст…'});
   const savedLanguage=storageGet('wayline-language');
   let lang=['en','ru','tg'].includes(savedLanguage)?savedLanguage:'en',stations=[],selected=null,stationRequestInFlight=false,announcementRequestSequence=0,reconnectTimer=null,reconnectAttempts=0,wantsPlayback=false,playbackAttempt=0,announcementSessionStartedAt=null,announcementQueue=[],announcementQueuedIds=new Set(),announcementPlayedIds=new Set(),currentAnnouncement=null,announcementPlaybackAttempt=0,announcementRetryTimer=null,radioVolumeBeforeAnnouncement=null,announcementMixBlocked=false;
   let playbackFailureKey=null,catalogState='loading',fulfilledRadioAttempt=null,confirmedRadioAttempt=null,pendingRadioAttempt=null;
@@ -469,7 +472,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     setPlayButtonEnabled(ready);
     $('playButton').textContent=wantsPlayback?'Ⅱ':'▶';
     $('playButton').setAttribute('aria-label',wantsPlayback?tx('pause'):tx('play'));
-    setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx('streamReconnecting'):audio.error?tx('streamError'):activeAnnouncement()?tx('announcementPlaying'):activeAnnouncement(false)?tx('announcementBuffering'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
+    setPlayerMessage(playbackFailureKey?tx(playbackFailureKey):wantsPlayback&&!navigator.onLine?tx('deviceOffline'):waitingForManaged&&!playing?tx(waitingStatus):reconnectTimer!==null?tx(reconnectMessageKey()):audio.error?tx(audio.error.code===3?'streamDecodeError':'streamError'):activeAnnouncement()?tx('announcementPlaying'):activeAnnouncement(false)?tx('announcementBuffering'):playing&&autoAnnouncementsEnabled()&&announcementMixBlocked?tx('announcementMixUnavailable'):playing?tx('streamPlaying'):wantsPlayback&&!playbackFailureKey&&navigator.onLine&&reconnectTimer===null?tx('streamBuffering'):external?tx('streamConfigured'):managed?tx(managedStatus):tx('noStream'));
     $('liveChip').classList.toggle('live',(!audio.error||Boolean(playbackFailureKey))&&(playing||managedStatus==='streamReady'));
     $('liveChip').querySelector('span').textContent=chipStatus;
     syncMediaSession();
@@ -610,6 +613,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function clearReconnect(){
     if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
   }
+  function reconnectMessageKey(){return $('radioAudio').error?.code===3?'streamDecodeReconnecting':'streamReconnecting';}
   function terminalPlaybackMessage(error,audio){
     if(error?.name==='NotAllowedError')return 'playbackBlocked';
     if(error?.name==='NotSupportedError'||audio.error?.code===4)return 'playbackUnsupported';
@@ -648,7 +652,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     // Spread listeners across the retry window to avoid synchronized reconnect bursts.
     const delay=Math.floor(baseDelay*(0.5+Math.random()*0.5));
     reconnectAttempts+=1;
-    setPlayerMessage(tx('streamReconnecting'));
+    setPlayerMessage(tx(reconnectMessageKey()));
     reconnectTimer=window.setTimeout(async()=>{
       reconnectTimer=null;
       await retryRadio();
