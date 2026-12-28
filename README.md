@@ -35,7 +35,7 @@ The listener entry uses Subresource Integrity and a shell-version mismatch guard
 - Docker Compose deployment for API, PostgreSQL, Icecast, FFmpeg broadcaster, collector and Caddy HTTPS proxy.
 - PWA manifest and service worker for installable mobile web access.
 - Optional immutable listener and operator shell packaging with digest-verified assets, exact revision paths and a default-off migration gate. See [shell migration](docs/SHELL_GRAPH_MIGRATION.md); production activation requires separate archive and rollout verification.
-- Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and an opt-out saved in browser storage when available. If the preference cannot be saved, the listener shows a warning to check it after reopening. Direct Icecast streams remain music-only.
+- Optional multilingual TTS announcement playback in the listener PWA, with per-session deduplication, local music ducking and an opt-out saved in browser storage when available. If the preference cannot be saved, the listener shows a warning to check it after reopening. Direct Icecast streams remain music-only. Browser Media Session playback intent can update independently when the platform rejects metadata; supported accessory controls remain browser-dependent.
 - Company-scoped stream-connection analytics with estimated active connections, rolling 7/14/30-day summaries, UTC calendar-day trends and formula-safe CSV export.
 - Offline rundown planning module for bounded, deterministic simulation only; it is not connected to the broadcaster or operator UI.
 
