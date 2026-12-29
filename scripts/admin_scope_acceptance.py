@@ -328,6 +328,9 @@ def main():
                         cdp(driver,"Emulation.setDeviceMetricsOverride",{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False})
                         wait_for(lambda:driver.js("""const s=document.querySelector('#sidebar'),b=document.querySelector('#menuBtn');
                           return s.inert&&s.getAttribute('aria-hidden')==='true'&&getComputedStyle(s).visibility==='hidden'&&b.getAttribute('aria-expanded')==='false'&&b.getAttribute('aria-label')===arguments[0];""",open_label),"collapsed mobile disclosure "+language+str(width))
+                        verify(driver.js("""const m=document.querySelector('#modeLabel'),s=document.querySelector('#sidebarMode'),t=document.querySelector('.topbar'),r=m.getBoundingClientRect(),b=t.getBoundingClientRect(),style=getComputedStyle(m);
+                          const controls=['#apiConnect','#companySelect','#languageSelect','#menuBtn'].map(id=>document.querySelector(id).getBoundingClientRect());
+                          return style.display!=='none'&&style.visibility==='visible'&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1&&t.scrollWidth<=t.clientWidth+1&&m.textContent===s.textContent&&m.textContent.trim().length>0&&controls.every(c=>c.width>0&&c.height>0&&(r.right<=c.left+1||r.left>=c.right-1||r.bottom<=c.top+1||r.top>=c.bottom-1))&&document.querySelector('#sidebar').inert&&!document.querySelector('#overview').classList.contains('hidden')&&document.querySelector('#companySelect').value===fixtureNavigationCompany&&fixtureCalls.length===0;"""),"mobile mode status visible without controls overlap or scope change "+language+str(width))
                         verify(driver.js("""const b=document.querySelector('#menuBtn');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();
                           return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));"""),"mobile menu 44px target "+language+str(width))
                         driver.click("#menuBtn")
@@ -357,6 +360,7 @@ def main():
                 verify(driver.js("return document.activeElement===document.querySelector('#drawerClose')"),"actual close control focused before desktop resize")
                 cdp(driver,"Emulation.clearDeviceMetricsOverride",{})
                 wait_for(lambda:driver.js("""const s=document.querySelector('#sidebar');return !s.inert&&!s.hasAttribute('aria-hidden')&&getComputedStyle(s).visibility==='visible'&&document.activeElement===s.querySelector('[aria-current=page]');"""),"desktop navigation access and visible focus restored")
+                verify(driver.js("""const m=document.querySelector('#modeLabel'),style=getComputedStyle(m),r=m.getBoundingClientRect();return r.width>0&&r.height>0&&style.visibility==='visible'&&style.fontSize==='8px'&&style.whiteSpace==='nowrap'&&m.textContent===document.querySelector('#sidebarMode').textContent&&fixtureCalls.length===0;"""),"desktop mode status retains original presentation")
                 driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
                 verify(driver.js("return fixtureCalls.length===0&&fixtureErrors.length===0"),"drawer navigation sends no private requests")
                 driver.click("#apiConnect")

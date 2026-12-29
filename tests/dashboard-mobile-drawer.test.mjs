@@ -60,3 +60,13 @@ test('narrow CSS hides collapsed subtree even before JS and reserves menu/nav ta
  assert.match(css,/\.nav-item\{min-height:44px;min-width:44px;max-width:100%/);
  assert.match(source,/adminDrawer\.close\(\);\}/);
 });
+test('compact drawer closure does not hide the connection-mode status',()=>{
+ const mobile=css.match(/@media\(max-width:720px\)\{[^\n]*?\.mode-label\{([^}]+)\}\}/);
+ assert.ok(mobile,'actual compact mode rule present');
+ const declarations=Object.fromEntries(mobile[1].split(';').map(s=>s.split(':')));
+ assert.equal(declarations.display,'block');
+ assert.equal(declarations.flex,'0 0 100%');
+ assert.equal(declarations['white-space'],'normal');
+ assert.equal(declarations['overflow-wrap'],'anywhere');
+ assert.match(css,/\.mode-label\{font-size:8px;letter-spacing:\.7px;color:var\(--amber\);white-space:nowrap\}/);
+});
