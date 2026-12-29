@@ -350,6 +350,7 @@ def check_listener(driver, server, origin):
     }
     for language in ("en", "ru", "tg"):
         driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", language)
+        verify(computed_label("#languageSelect")=={"en":"Language","ru":"Язык интерфейса","tg":"Забони интерфейс"}[language], f"{language} listener language picker computed name")
         for width in (320, 360):
             driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
                 "params": {"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False}})

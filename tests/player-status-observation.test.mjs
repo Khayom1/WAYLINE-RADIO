@@ -91,3 +91,27 @@ test('listener technical transparency is visible in all three interface language
   assert.deepEqual(calls.slice(before),['status','cards']);
  }
 });
+
+test('listener language picker name follows locale in normal and fail-closed shells',()=>{
+ const expected={en:'Language',ru:'Язык интерфейса',tg:'Забони интерфейс'};
+ assert.match(html,/<select id="languageSelect" aria-label="Language">/);
+ for(const mismatch of [false,true]){
+  let label='Language',writes=0,listener=null;
+  const picker={value:'en',getAttribute:key=>key==='aria-label'?label:null,setAttribute(key,v){assert.equal(key,'aria-label');label=v;writes++;},addEventListener(name,fn){assert.equal(name,'change');listener=fn;}};
+  const status={textContent:'',setAttribute(){}},nodes=new Map();
+  const $=id=>id==='languageSelect'?picker:id==='playerMessage'?status:mismatch&&id==='radioAudio'?null:(nodes.has(id)?nodes.get(id):(nodes.set(id,{disabled:false}),nodes.get(id)));
+  const document={documentElement:{},querySelectorAll:()=>[]};
+  const ctx={$,document,storageGet:()=> 'en',setPlayerMessage(){},renderCards(){}};
+  let update;
+  if(mismatch){
+   vm.runInNewContext('(()=>{'+slice('  const requiredShell=','  const i18n=')+'})()',ctx);
+   update=locale=>listener({target:{value:locale}});
+   assert.equal($('playButton').disabled,true);assert.equal($('announcementAutoPlay').disabled,true);
+  }else update=vm.runInNewContext('let lang="en",selected=null;const tx=k=>k;'+slice('  function applyLang()','  function clearStation()')+';locale=>{lang=locale;applyLang()}',ctx);
+  for(const [locale,count] of [['en',0],['ru',1],['ru',1],['tg',2],['tg',2],['en',3]]){
+   update(locale);assert.equal(label,expected[locale]);assert.equal(writes,count);
+   assert.equal(document.documentElement.lang,locale);assert.equal(picker.value,locale);
+   if(mismatch){assert.equal($('playButton').disabled,true);assert.equal($('announcementAutoPlay').disabled,true);}
+  }
+ }
+});
