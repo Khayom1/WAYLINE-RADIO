@@ -17,7 +17,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     const show=value=>{
       const locale=['en','ru','tg'].includes(value)?value:'en';
       document.documentElement.lang=locale;
-      if(picker)picker.value=locale;
+      if(picker){picker.value=locale;const label={en:'Language',ru:'Язык интерфейса',tg:'Забони интерфейс'}[locale];if(picker.getAttribute?.('aria-label')!==label)picker.setAttribute?.('aria-label',label);}
       status.textContent=copy[locale];
     };
     for(const id of ['playButton','announcementAutoPlay','stationSearch','favoritesOnly','clearFavorites','backToStations']){const control=$(id);if(control)control.disabled=true;}
@@ -538,7 +538,9 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
   function applyLang(){
     document.documentElement.lang=lang;
     document.querySelectorAll('[data-i18n]').forEach(el=>{if(el===$('playerMessage'))return;const k=el.dataset.i18n;const text=tx(k);if(text&&(el!==$('announcementPreferenceStatus')||el.textContent!==text))el.textContent=text;});
-    $('languageSelect').value=lang;
+    const picker=$('languageSelect');picker.value=lang;
+    const languageLabel={en:'Language',ru:'Язык интерфейса',tg:'Забони интерфейс'}[lang]||'Language';
+    if(picker.getAttribute?.('aria-label')!==languageLabel)picker.setAttribute?.('aria-label',languageLabel);
     if(!selected)setPlayerMessage(tx('chooseStation'));
     if(selected){
       $('stationName').textContent=(selected.name||'').toUpperCase();

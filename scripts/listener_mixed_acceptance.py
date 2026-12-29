@@ -13,8 +13,8 @@ def blob(path):
 def materialize(root,site):
  shutil.copytree(root/"apps"/"web",site)
  assert blob(root/"tests/fixtures/radio-legacy-listener.html")=="cc32809da162bf0afe6c6deb8fa0d4e1e34dd271"
- assert blob(site/"index.html")=="56f88e88113db66b0670e82b523b1f1166102170"
- assert blob(site/"js/player.js")=="cba9eade38dc92631ef0c0dcbeb444ba860f2fef"
+ assert blob(site/"index.html")=="284fd8d1c4ea7b0da6f296342bd319c4c99f83dc"
+ assert blob(site/"js/player.js")=="417367eed38d34ab9b87983765eb565986f9d68b"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
  # New HTML deliberately receives an inert stale-entry marker at the player path.
  # The old executable renderer stays in Git history, not the test HTTP fixture.
@@ -52,6 +52,8 @@ def check(driver,server,origin):
  for lang in ("ru","tg","en"):
   driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));",lang)
   wait_for(lambda:driver.js("return [document.documentElement.lang,document.querySelector('#playerMessage').textContent]")==[lang,MESSAGES[lang]],"language "+lang)
+  element=driver.call("POST","/element",{"using":"css selector","value":"#languageSelect"})["element-6066-11e4-a52e-4f735466cecf"]
+  verify(driver.call("GET",f"/element/{element}/computedlabel")=={"en":"Language","ru":"Язык интерфейса","tg":"Забони интерфейс"}[lang],"mismatch language picker computed name "+lang)
  verify(driver.js("return document.querySelector('#playButton').disabled&&document.querySelector('#announcementAutoPlay').disabled&&document.querySelector('#playerMessage').getAttribute('role')==='status'"),"controls and accessible status")
  verify(driver.js("return window.fixture")==dict(api=0,play=0,writes=0,registration=0,interval=0,errors=0),"incompatible shell initiates no API/media/storage/poll/registration")
  verify(not any(p.startswith('/api/') or p.startswith('/stream/') for p in server.requests),"no server API/stream call in mismatch")
