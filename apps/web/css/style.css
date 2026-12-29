@@ -49,3 +49,6 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 .back-to-stations{display:block;margin:10px 0 0;width:100%}
 .back-to-stations:disabled{opacity:.45;cursor:not-allowed}
 #trackName:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+
+/* Selected station names are untrusted display text, not fixed-width labels. */
+#stationName,#trackName{min-width:0;overflow-wrap:anywhere}
