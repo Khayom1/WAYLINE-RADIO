@@ -13,8 +13,8 @@ def blob(path):
 def materialize(root,site):
  shutil.copytree(root/"apps"/"web",site)
  assert blob(root/"tests/fixtures/radio-legacy-listener.html")=="cc32809da162bf0afe6c6deb8fa0d4e1e34dd271"
- assert blob(site/"index.html")=="284fd8d1c4ea7b0da6f296342bd319c4c99f83dc"
- assert blob(site/"js/player.js")=="417367eed38d34ab9b87983765eb565986f9d68b"
+ assert blob(site/"index.html")=="f117e1ccf9c54936e8706190bbb52583594e515c"
+ assert blob(site/"js/player.js")=="8155fbda6efa2eca37098a7f33a6802f3cac6e7d"
  shutil.copyfile(root/"tests/fixtures/radio-legacy-listener.html",site/"legacy.html")
  # New HTML deliberately receives an inert stale-entry marker at the player path.
  # The old executable renderer stays in Git history, not the test HTTP fixture.

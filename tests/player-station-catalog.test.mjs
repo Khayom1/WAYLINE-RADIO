@@ -814,3 +814,24 @@ test('station card decorative glyphs are excluded from accessible names while se
  f.setLanguage('ru');assertCards();f.setLanguage('tg');assertCards();
  assert.equal(f.storageWrites(),saved);
 });
+
+test('unchanged nonblank catalog projection reuses filter result only until a DOM rewrite or query change',async()=>{
+ const stations=Array.from({length:1000},(_,i)=>({slug:'station-'+String(i).padStart(4,'0'),company_slug:'synthetic-co',name:'Station '+String(i).padStart(4,'0'),streamUrl:'https://radio.invalid/station-'+i}));
+ const f=fixture(),load=f.loadStations();f.ok(0,stations);await load;
+ f.search('station');const markup=f.cards(),writes=f.cardWrites(),stored=f.storageWrites(),selected=f.selected();
+ let count=f.normalizations();f.renderCards();assert.equal(f.normalizations()-count,1001);
+ assert.equal(f.count(),'1000 stations');assert.equal(f.cards(),markup);assert.equal(f.cardWrites(),writes);
+ assert.equal(f.selected(),selected);assert.equal(f.storageWrites(),stored);assert.equal(f.counts()[2],0);
+ count=f.normalizations();f.search(' STATION ');assert.equal(f.normalizations()-count,1001);
+ assert.equal(f.cards(),markup);assert.equal(f.cardWrites(),writes);
+ // A rewrite can synchronously change the input during focus restoration.
+ f.focusJump(stations[0]);f.onCardsRewrite(()=>{f.node('stationSearch').value='station 0999';});
+ f.setLanguage('ru');assert.match(f.count(),/^1 /);assert.equal(f.node('stationSearch').value,'station 0999');
+ assert.equal(f.selected(),selected);assert.equal(f.storageWrites(),stored);assert.equal(f.counts()[2],0);
+ f.setLanguage('en');f.search('station');assert.equal(f.count(),'1000 stations');
+ // Even without a cards rewrite, a status write invalidates the reusable projection.
+ const status=f.node('stationCatalogStatus');let message='synthetic stale status';
+ Object.defineProperty(status,'textContent',{configurable:true,get(){return message},set(value){message=value;f.node('stationSearch').value='station 0999';}});
+ f.renderCards();assert.equal(f.count(),'1 station');assert.equal(f.node('stationSearch').value,'station 0999');
+ assert.equal(f.storageWrites(),stored);assert.equal(f.counts()[2],0);
+});
