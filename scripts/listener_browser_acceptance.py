@@ -343,11 +343,20 @@ def check_listener(driver, server, origin):
             && getComputedStyle(document.querySelector('.hero h1')).fontFamily.includes('sans-serif')
             && performance.getEntriesByType('resource').every(e=>!/(fonts\\.googleapis|fonts\\.gstatic)\\.com/.test(e.name));
     """), "listener typography has no remote font stylesheet or resource")
+    transparency_labels = {
+        "en": "Managed station connections and their timestamps may be recorded for statistics. Connection counts do not establish unique listeners or audible playback. When you play an external station, your browser requests its configured stream directly. Favorites, language and announcement settings use browser-local storage; saving can fail.",
+        "ru": "Подключения к управляемым станциям и их временные отметки могут записываться для статистики. Число подключений не подтверждает число уникальных слушателей или то, был ли слышен звук. При воспроизведении внешней станции браузер напрямую запрашивает настроенный поток. Избранное, язык и настройки объявлений используют локальное хранилище браузера; сохранение может не удаться.",
+        "tg": "Пайвастҳо ба радиоҳои идорашаванда ва вақтҳои онҳо метавонанд барои омор сабт шаванд. Шумораи пайвастҳо шумораи шунавандагони беназир ё шунида шудани садоро тасдиқ намекунад. Ҳангоми пахши радиои беруна браузер ҷараёни танзимшударо мустақиман дархост мекунад. Дӯстдоштаҳо, забон ва танзими эълонҳо аз захираи маҳаллии браузер истифода мебаранд; захиракунӣ метавонад ноком шавад.",
+    }
     for language in ("en", "ru", "tg"):
         driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", language)
         for width in (320, 360):
             driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
                 "params": {"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": False}})
+            verify(driver.js("""const note=document.querySelector('#listenerPrivacyNotice'),r=note.getBoundingClientRect();
+              return note.textContent===arguments[0]&&note.closest('.player-card')&&!note.hidden&&
+                getComputedStyle(note).visibility==='visible'&&parseFloat(getComputedStyle(note).fontSize)>=14&&r.width>0&&r.height>0&&r.left>=-1&&r.right<=innerWidth+1&&note.scrollWidth<=note.clientWidth+1;""",
+                             transparency_labels[language]), f"{language} at {width}px technical connection and storage notice is visible and wraps")
             for selector in (".brand","#languageSelect",".admin-link","#stationSearch",".favorites-filter",".station-card",".station-favorite",".station-open-player","#backToStations"):
                 target=driver.js("""const e=document.querySelector(arguments[0]);e.scrollIntoView({block:'center',inline:'nearest'});
                   const r=e.getBoundingClientRect(),p=[[r.left+4,r.top+4],[r.right-4,r.bottom-4],[r.left+r.width/2,r.top+r.height/2]];
