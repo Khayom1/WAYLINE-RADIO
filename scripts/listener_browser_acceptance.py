@@ -248,6 +248,18 @@ def check_listener(driver, server, origin):
     verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0]))", KEY)==[expected], "favorite persisted by exact identity")
     driver.js("const e=document.querySelector('#stationSearch');e.value='ҶАҲОН роҳи';e.dispatchEvent(new Event('input',{bubbles:true}))")
     verify(driver.js("return document.querySelectorAll('.station-card').length===1 && document.querySelector('.station-card').innerText.includes('Ҷаҳон FM')"), "actual multilingual search")
+    verify(driver.js("""const e=document.querySelector('#stationSearch'),box=document.querySelector('#stationCards'),
+      card=box.querySelector('.station-card'),active=document.activeElement,count=document.querySelector('#stationCount').textContent,
+      saved=localStorage.getItem(arguments[0]),normalize=String.prototype.normalize;
+      let calls=0;
+      try{
+        String.prototype.normalize=function(...args){calls++;return normalize.apply(this,args);};
+        e.dispatchEvent(new Event('input',{bubbles:true}));
+      }finally{String.prototype.normalize=normalize;}
+      return calls===4&&box.querySelector('.station-card')===card&&document.activeElement===active&&
+        document.querySelector('#stationCount').textContent===count&&localStorage.getItem(arguments[0])===saved&&
+        !document.querySelector('#radioAudio').getAttribute('src');""",KEY),
+        "unchanged multilingual search reuses one complete three-row normalization pass without replacing controls")
     driver.js("const e=document.querySelector('#stationSearch');e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))")
     driver.js("document.querySelector('.station-entry:nth-child(2) .station-favorite').focus()")
     update_catalog(driver, server, [EN, {**RU,"name":"Радио Мир updated"}, TG], "Радио Мир updated")

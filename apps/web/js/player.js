@@ -383,6 +383,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
     });
   }
   function renderCards(){
+    const querySnapshot=$('stationSearch')?.value;
     const favoriteCatalog=favoriteCatalogIndex(),box=$('stationCards'),visible=visibleStations(favoriteCatalog),slugCounts=new Map();
     for(const station of stations)slugCounts.set(station.slug,(slugCounts.get(station.slug)||0)+1);
     const markup=visible.map(s=>{
@@ -396,6 +397,7 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
       return '<div class="station-entry'+(jump?' has-player-jump':'')+'">'+card+star+jump+'</div>';
     }).join('');
     // Avoid discarding focused controls on an unchanged catalog poll.
+    let statusVisible;
     if(lastCardMarkup!==markup){
       const active=document.activeElement,inside=Boolean(active&&box.contains?.(active));
       const slug=inside?active.dataset?.slug:undefined,scope=inside?active.dataset?.selection:undefined,key=inside?active.dataset?.favorite:undefined,jump=inside?active.dataset?.playerSelection:undefined;
@@ -414,14 +416,17 @@ import { announcementRetryDelayMs, selectAnnouncementCandidates } from './announ
         }
       }
     }
-    renderCatalogStatus(favoriteCatalog);
+    else if(typeof querySnapshot==='string'&&querySnapshot.trim()&&$('stationSearch')?.value===querySnapshot)statusVisible=visible;
+    renderCatalogStatus(favoriteCatalog,statusVisible,querySnapshot);
     renderFavoritesManager(favoriteCatalog);
   }
-  function renderCatalogStatus(favoriteCatalog){
+  function renderCatalogStatus(favoriteCatalog,visible,querySnapshot){
     const status=$('stationCatalogStatus'),key={loading:'catalogLoading',empty:'catalogEmpty',failed:'catalogFailed',demo:'catalogDemo',stale:'catalogStale'}[catalogState];
     const message=hintStatus?tx(hintStatus):key?tx(key):'';
-    if(status.textContent!==message)status.textContent=message;
-    const visible=visibleStations(favoriteCatalog),count=$('stationCount');
+    // Reuse only the no-rewrite path, before any synchronous DOM write.
+    if(status.textContent!==message){status.textContent=message;visible=undefined;}
+    if(visible===undefined||$('stationSearch')?.value!==querySnapshot)visible=visibleStations(favoriteCatalog);
+    const count=$('stationCount');
     const countText=stations.length?stationCountLabel(visible.length):'';
     if(count.textContent!==countText)count.textContent=countText;
     const filterStatus=$('stationFilterStatus');
