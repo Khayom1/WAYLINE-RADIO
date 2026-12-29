@@ -410,6 +410,45 @@ def check_listener(driver, server, origin):
     focus_station={**TG,"name":TG["name"]+" focus fixture","stream_url":"/stream/synthetic-focus","is_live":True}
     update_catalog(driver,server,[focus_station,EN],focus_station["name"])
     wait_for(lambda:driver.js("return !document.querySelector('#playButton').disabled"),"idle managed Play enabled")
+    # A public catalog may contain a valid unbroken multilingual station name.
+    # Keep exact selection and the idle transport while verifying actual wrap.
+    long_name = "WҶЖ" * 33 + "W"
+    long_station = {**focus_station, "name": long_name}
+    saved_long_fixture_favorites = driver.js("return localStorage.getItem(arguments[0])", KEY)
+    update_catalog(driver, server, [long_station, EN], long_name)
+    wait_for(lambda: driver.js("return document.querySelector('#trackName').textContent===arguments[0]", long_name),
+             "selected long multilingual station name retained")
+    try:
+        for language in ("en", "ru", "tg"):
+            driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", language)
+            for width, height in ((480,320),(640,360)):
+                driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
+                    "params": {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False}})
+                for scale in (1, 2):
+                    result=driver.js("""const [name,scale,key,saved]=arguments;
+                      const header=document.querySelector('#stationName'),title=document.querySelector('#trackName'),
+                        play=document.querySelector('#playButton'),audio=document.querySelector('#radioAudio');
+                      const nodes=[header,title],prior=nodes.map(n=>n.style.fontSize);
+                      try{
+                        if(scale===2)nodes.forEach(n=>{n.style.fontSize=(parseFloat(getComputedStyle(n).fontSize)*2)+'px';});
+                        const fits=n=>{const r=n.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&n.scrollWidth<=n.clientWidth+1&&getComputedStyle(n).overflowWrap==='anywhere';};
+                        const p=play.getBoundingClientRect();
+                        return {names:header.textContent===name.toUpperCase()&&title.textContent===name,
+                          wrapped:nodes.every(fits),documentFits:document.documentElement.scrollWidth<=innerWidth+1,
+                          idle:!play.disabled&&p.width>=44&&p.height>=44&&audio.paused&&!audio.getAttribute('src'),
+                          favorites:localStorage.getItem(key)===saved,
+                          viewport:[innerWidth,innerHeight]};
+                      }finally{nodes.forEach((n,i)=>n.style.fontSize=prior[i]);}""",long_name,scale,KEY,saved_long_fixture_favorites)
+                    verify(result["names"] and result["wrapped"] and result["documentFits"] and result["idle"]
+                           and result["favorites"] and result["viewport"]==[width,height],
+                           f"{language} {width}x{height} station name at {scale*100}% text scale wraps without changing idle selection or favorites: {result}")
+    finally:
+        driver.call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {"width": 360, "height": 800, "deviceScaleFactor": 1, "mobile": False}})
+        driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}))")
+        update_catalog(driver, server, [focus_station, EN], focus_station["name"])
+        wait_for(lambda: driver.js("return document.querySelector('#trackName').textContent===arguments[0]", focus_station["name"]),
+                 "original synthetic focused station restored after wrap fixture")
     driver.click(".station-open-player")
     verify(driver.js("return document.activeElement.id==='playButton'&&!document.querySelector('#radioAudio').getAttribute('src')"),"explicit Open player focuses available Play without activating it")
     not_live={**focus_station,"name":focus_station["name"]+" not reported live","is_live":False}
