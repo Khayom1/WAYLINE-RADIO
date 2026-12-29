@@ -201,6 +201,26 @@ def check_listener(driver, server, origin):
     verify(driver.js("return document.querySelector('#radioAudio').paused && !document.querySelector('#radioAudio').getAttribute('src') && document.querySelector('#playButton').disabled"),
            "no stream URL and no autoplay")
     before_favorites=driver.js("return localStorage.getItem(arguments[0])",KEY)
+    # Real WebDriver accessible-name computation, not a screen-reader recording.
+    # The visual initial and arrow add no unique station identity or action.
+    def computed_label(selector):
+        item=driver.call("POST","/element",{"using":"css selector","value":selector})
+        ident=item["element-6066-11e4-a52e-4f735466cecf"]
+        return driver.call("GET",f"/element/{ident}/computedlabel")
+    for station in (TG,RU,EN):
+        selector='.station-card[data-slug="'+station["slug"]+'"]'
+        expected_label=" ".join((station["name"],station["company_name"],station["description"]))
+        actual_label=" ".join(computed_label(selector).split())
+        verify(actual_label==expected_label,
+               "station computed name retains data without decorative glyphs: "+station["slug"]+" ("+actual_label+")")
+    verify(driver.js("""const cards=[...document.querySelectorAll('.station-card')];
+      return cards.filter(c=>c.getAttribute('aria-pressed')==='true').length===1&&cards[0].getAttribute('aria-pressed')==='true'&&
+        cards.every(c=>['.station-symbol','.station-arrow'].every(selector=>{const el=c.querySelector(selector);return el.getAttribute('aria-hidden')==='true'&&el.textContent.length>0&&el.getClientRects().length>0;}))&&
+        [...document.querySelectorAll('.station-favorite')].every(b=>b.getAttribute('aria-pressed')==='false')&&
+        document.querySelector('#playButton').disabled&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&localStorage.getItem(arguments[0])===arguments[1];
+      """,KEY,before_favorites) and computed_label('.station-entry:has([data-slug="dushanbe"]) .station-favorite')=="Favorite station: "+TG["name"] and
+           computed_label(".station-open-player")=="Open player: "+TG["name"] and computed_label("#playButton")=="Play radio",
+           "selection, favorite, visual decoration and idle transport stay distinct")
     # Explicit keyboard navigation from selected row; disabled Play is not
     # an action. The heading is programmatically focusable instead.
     item=driver.call("POST","/element",{"using":"css selector","value":".station-open-player"})
