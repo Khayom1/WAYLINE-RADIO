@@ -70,3 +70,24 @@ test('focused transport control writes only changed icon and accessible name',()
  button.attrs.set('aria-label','synthetic stale label');f.poll();assert.equal(button.getAttribute('aria-label'),f.localize('play'));
  assert.deepEqual(writes,{icon:2,label:6,status:4});assert.equal(document.activeElement,button);
 });
+
+test('listener technical transparency is visible in all three interface languages without a new action',()=>{
+ const match=html.match(/<p class="station-workflow" id="listenerPrivacyNotice" data-i18n="listenerPrivacyNotice">([^<]+)<\/p>/);
+ assert.ok(match,'public listener must expose a technical connection and storage notice');
+ const expected={"en":"Managed station connections and their timestamps may be recorded for statistics. Connection counts do not establish unique listeners or audible playback. When you play an external station, your browser requests its configured stream directly. Favorites, language and announcement settings use browser-local storage; saving can fail.","ru":"Подключения к управляемым станциям и их временные отметки могут записываться для статистики. Число подключений не подтверждает число уникальных слушателей или то, был ли слышен звук. При воспроизведении внешней станции браузер напрямую запрашивает настроенный поток. Избранное, язык и настройки объявлений используют локальное хранилище браузера; сохранение может не удаться.","tg":"Пайвастҳо ба радиоҳои идорашаванда ва вақтҳои онҳо метавонанд барои омор сабт шаванд. Шумораи пайвастҳо шумораи шунавандагони беназир ё шунида шудани садоро тасдиқ намекунад. Ҳангоми пахши радиои беруна браузер ҷараёни танзимшударо мустақиман дархост мекунад. Дӯстдоштаҳо, забон ва танзими эълонҳо аз захираи маҳаллии браузер истифода мебаранд; захиракунӣ метавонад ноком шавад."};
+ assert.equal(match[1],expected.en);
+ assert.ok(html.indexOf('id="listenerPrivacyNotice"')>html.indexOf('id="playButton"'));
+ assert.ok(html.indexOf('id="listenerPrivacyNotice"')<html.indexOf('id="announcementAutoPlay"'));
+ const notice={dataset:{i18n:'listenerPrivacyNotice'},textContent:match[1]},picker={},status={};
+ const calls=[];
+ const ctx={$:id=>id==='languageSelect'?picker:id==='playerMessage'?status:null,document:{documentElement:{},querySelectorAll:()=>[notice]},
+  setPlayerMessage(){calls.push('status')},renderCards(){calls.push('cards')}};
+ const f=vm.runInNewContext(slice('  const i18n=','  const savedLanguage=')+
+    'let lang="en",selected=null;'+slice('  const tx=','  function localStations(')+slice('  function applyLang()','  function clearStation()')+
+    ';value=>{lang=value;applyLang()}',ctx);
+ for(const locale of ['en','ru','tg','en']){
+  const before=calls.length;f(locale);assert.equal(notice.textContent,expected[locale]);
+  assert.equal(ctx.document.documentElement.lang,locale);assert.equal(picker.value,locale);
+  assert.deepEqual(calls.slice(before),['status','cards']);
+ }
+});
