@@ -779,7 +779,7 @@ test('station symbols preserve a complete Unicode initial without rewriting cata
  ];
  const stations=cases.map(([fields],i)=>({slug:'synthetic-'+i,company_slug:'synthetic-co',name:'Station '+i,streamUrl:'https://radio.invalid/synthetic-'+i,...fields}));
  const f=fixture(),load=f.loadStations();f.ok(0,stations);await load;
- const expected=cases.map(([,symbol])=>symbol),symbols=()=>[...f.cards().matchAll(/<span class="station-symbol(?: blue| )">([^<]*)<\/span>/g)].map(m=>m[1]);
+ const expected=cases.map(([,symbol])=>symbol),symbols=()=>[...f.cards().matchAll(/<span class="station-symbol(?: blue| )"(?: aria-hidden="true")?>([^<]*)<\/span>/g)].map(m=>m[1]);
  const selected=f.selected(),stored=f.storageWrites();
  for(const locale of ['en','ru','tg','en']){
   f.setLanguage(locale);assert.deepEqual(symbols(),expected);
@@ -789,4 +789,28 @@ test('station symbols preserve a complete Unicode initial without rewriting cata
  assert.ok(f.cards().includes('&lt;Radio&gt;'));
  assert.equal(stations[0].company_name,'🎵 Radio');
  assert.equal(stations[1].companyName,'𐐷 Road');
+});
+
+test('station card decorative glyphs are excluded from accessible names while selection stays separate from playback',async()=>{
+ const rows=[
+  {...alpha,company_name:'A Company',description:'Road fixture'},
+  {...beta,name:'Alpha FM',company_name:'🎵 Company',description:'Second fixture'}
+ ];
+ const f=fixture(),load=f.loadStations();f.ok(0,rows);await load;
+ const assertCards=()=>{
+  const cards=[...f.cards().matchAll(/<button type="button" class="station-card [^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map(m=>m[0]);
+  assert.equal(cards.length,2);
+  for(const [i,card] of cards.entries()){
+   assert.match(card,/<span class="station-symbol[^"]*" aria-hidden="true">[^<]+<\/span>/);
+   assert.match(card,/<span class="station-arrow" aria-hidden="true">↗<\/span>/);
+   assert.ok(card.includes('<strong>'+rows[i].name+'</strong><small>'+rows[i].company_name+'</small><small class="url">'+rows[i].description+'</small>'));
+   assert.ok(card.includes('aria-pressed="'+String(f.selected().slug===rows[i].slug)+'"'));
+   assert.ok(!card.includes('aria-label='));
+  }
+  assert.equal(f.counts()[2],0);
+ };
+ assertCards();const saved=f.storageWrites();
+ f.select(beta.slug,JSON.stringify([beta.company_slug,beta.slug]));assertCards();
+ f.setLanguage('ru');assertCards();f.setLanguage('tg');assertCards();
+ assert.equal(f.storageWrites(),saved);
 });
