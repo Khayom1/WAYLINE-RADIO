@@ -527,6 +527,29 @@ def check_listener(driver, server, origin):
         driver.js("""Object.defineProperty(Storage.prototype,'getItem',window.fixtureFavoriteRead);Object.defineProperty(Storage.prototype,'setItem',window.fixtureFavoriteDescriptor);
           window.confirm=window.fixtureConfirm;delete window.fixtureFavoriteRead;delete window.fixtureFavoriteDescriptor;delete window.fixtureConfirm;
           const key=arguments[0],old=arguments[1];if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);""",KEY,saved_favorites)
+    # Valid supplementary code points must remain complete in the actual DOM.
+    # These inert synthetic stations have no media source; names and scope stay exact.
+    unicode_rows = [
+        ("unicode-emoji", "Unicode fixture one", "🎵 Radio", "🎵"),
+        ("unicode-deseret", "Unicode fixture two", "𐐷 Road", "𐐏"),
+        ("unicode-rtl", "Unicode fixture three", "راديو", "ر"),
+        ("unicode-escaped", "Unicode fixture four", "<Radio>", "<"),
+    ]
+    unicode_catalog = [TG] + [
+        {"slug": slug, "name": name, "company_slug": "unicode-fixture",
+         "company_name": company, "description": "", "stream_url": "", "is_live": False}
+        for slug, name, company, symbol in unicode_rows
+    ]
+    before_unicode_favorites = driver.js("return localStorage.getItem(arguments[0])", KEY)
+    update_catalog(driver, server, unicode_catalog, "Unicode fixture four")
+    for language in ("en", "ru", "tg"):
+        driver.js("const e=document.querySelector('#languageSelect');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}));", language)
+        verify(driver.js("""return arguments[0].every(([slug,name,company,symbol])=>{
+          const card=document.querySelector('.station-card[data-slug="'+slug+'"]');
+          return card&&card.querySelector('.station-symbol').textContent===symbol&&card.querySelector('strong').textContent===name&&card.querySelector('small').textContent===company;
+        })&&document.querySelectorAll('.station-card').length===5&&document.querySelector('.station-card.selected').dataset.slug==='dushanbe'&&document.querySelector('#radioAudio').paused&&!document.querySelector('#radioAudio').getAttribute('src')&&localStorage.getItem(arguments[1])===arguments[2];""",
+                         unicode_rows, KEY, before_unicode_favorites), "complete Unicode station initial, exact labels and selection " + language)
+    driver.js("const e=document.querySelector('#languageSelect');e.value='en';e.dispatchEvent(new Event('change',{bubbles:true}));")
     verify(not any(path.startswith("/stream/") or "/audio/" in path for path in server.requests),
            "zero media requests to loopback fixture")
 

@@ -763,3 +763,30 @@ test('uncertain explicit repair of malformed favorites cannot repeat a destructi
   f.readDenied(false);f.storageChanged();f.clearSaved();assert.equal(store.get(key),durable);assert.equal(f.storageWrites(),writes);assert.ok(f.managerStatus().includes(unknown));assert.equal(f.counts()[2],0);
  }
 });
+
+test('station symbols preserve a complete Unicode initial without rewriting catalog identity',async()=>{
+ const cases=[
+  [{company_name:'🎵 Radio'},'🎵'],
+  [{companyName:'𐐷 Road',company_name:'Ignored'},'𐐏'],
+  [{name:'🎙 Listener'},'🎙'],
+  [{company_name:'Ҷаҳон'},'Ҷ'],
+  [{company_name:'راديو'},'ر'],
+  [{company_name:'ß Radio'},'SS'],
+  [{company_name:'<Radio>'},'&lt;'],
+  [{company_name:'\ud800 malformed'},'W'],
+  [{company_name:'\udc00 malformed'},'W'],
+  [{companyName:'',company_name:'',name:''},'W']
+ ];
+ const stations=cases.map(([fields],i)=>({slug:'synthetic-'+i,company_slug:'synthetic-co',name:'Station '+i,streamUrl:'https://radio.invalid/synthetic-'+i,...fields}));
+ const f=fixture(),load=f.loadStations();f.ok(0,stations);await load;
+ const expected=cases.map(([,symbol])=>symbol),symbols=()=>[...f.cards().matchAll(/<span class="station-symbol(?: blue| )">([^<]*)<\/span>/g)].map(m=>m[1]);
+ const selected=f.selected(),stored=f.storageWrites();
+ for(const locale of ['en','ru','tg','en']){
+  f.setLanguage(locale);assert.deepEqual(symbols(),expected);
+  assert.equal(f.selected(),selected);assert.equal(f.storageWrites(),stored);assert.equal(f.counts()[2],0);
+  for(const row of stations)assert.ok(f.cards().includes('data-slug="'+row.slug+'"'));
+ }
+ assert.ok(f.cards().includes('&lt;Radio&gt;'));
+ assert.equal(stations[0].company_name,'🎵 Radio');
+ assert.equal(stations[1].companyName,'𐐷 Road');
+});
