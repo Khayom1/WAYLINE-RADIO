@@ -6,26 +6,30 @@ repository="$(git -C "$source_dir" rev-parse --show-toplevel)"
 mkdir -- "$FIXTURE_DIR"
 root="$(cd "$FIXTURE_DIR" && pwd)"
 head="$(git -C "$repository" rev-parse HEAD)"
-main=1397cc69836800e3905c83e806c0c320f12bd140
+main=c4a55893899d7ecea703cbf6c70097a20d2c437c
+legacy_ref=1397cc69836800e3905c83e806c0c320f12bd140
 r1_old=7c80a45b268547f8a4ba4f4bcf894408cb367b9b
-r1=97bcb8e03e67ea09535f91da288c6c8dc61da069
-r2=a76ffd0288f51a6383597275de04294e9a6f8fc3
+r1=d9c5fecb4a90bd9c1899015fc95052ecda13ada4
+r2=623954ae5842db9f5012e3e422c8f2fa554170c5
 test "$(git -C "$repository" rev-parse "$head^1")" = "$main"
-printf 'Actual narrow diagnostic checkout %s\n' "$head"
-for ref in "$main" "$r1_old" "$r1" "$r2"; do
+: "${EXPECTED_HEAD:?Set the exact PR head}"
+test "$(git -C "$repository" rev-parse "$head^2")" = "$EXPECTED_HEAD"
+test -z "$(git -C "$repository" status --porcelain)"
+printf 'Actual merged-runtime composition diagnostic checkout %s\n' "$head"
+for ref in "$main" "$legacy_ref" "$r1_old" "$r1" "$r2"; do
   test "$(git -C "$repository" rev-parse "$ref^{commit}")" = "$ref"
   printf 'Pinned input %s\n' "$ref"
 done
-# Verify exact current-base source scope before using the actual checkout.
+# Verify exact diagnostic-only current-base scope before using the actual checkout.
 git -C "$repository" diff --no-renames --name-only "$main" "$head" | LC_ALL=C sort > "$root/actual.paths"
 LC_ALL=C sort "$source_dir/adoption-paths.txt" > "$root/expected.paths"
 cmp "$root/actual.paths" "$root/expected.paths"
 mkdir "$root/legacy" "$root/standalone" "$root/current"
-git -C "$repository" archive --format=tar "$main" | tar -xf - -C "$root/legacy"
+git -C "$repository" archive --format=tar "$legacy_ref" | tar -xf - -C "$root/legacy"
 git -C "$repository" archive --format=tar "$head" | tar -xf - -C "$root/standalone"
 cp -a "$root/standalone/." "$root/current/"
 pin_local() { test "$(git hash-object "$1")" = "$2"; }
-# These are the actual candidate runtime files, not test patches.
+# These exact graph runtime files are already merged, not test patches.
 pin_local "$root/standalone/apps/api/src/server.js" 8af3b29e033090c80bc996022fe5318aa885538b
 pin_local "$root/standalone/apps/api/src/static-shell-graph.js" 0d6f51f0ee37b2493a18d10a9172763accc1a3d3
 pin_local "$root/standalone/Dockerfile" 1212fa8d247f85021c1830a86988c60151696987
