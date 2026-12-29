@@ -12,7 +12,7 @@
     <button type="button" class="drawer-close" id="drawerClose" aria-label="Close menu" hidden>×</button>
     <a class="brand" href="/admin"><span class="brand-icon">W</span><span>WAYLINE<small>RADIO NETWORK</small></span></a>
     <div class="side-caption" data-i18n="workspace">WORKSPACE</div>
-    <nav class="nav" aria-label="Main navigation">
+    <nav class="nav" aria-label="Main navigation" data-i18n-aria-label="mainNavigationLabel">
       <button class="nav-item active" data-page="overview" aria-current="page"><span>▦</span><span data-i18n="overview">Overview</span></button>
       <button class="nav-item" data-page="companies"><span>▣</span><span data-i18n="companies">Companies</span></button>
       <button class="nav-item" id="teamNav" data-page="team" hidden><span>♙</span><span data-i18n="team">Team & access</span></button>
@@ -30,7 +30,7 @@
     <header class="topbar">
       <button class="mobile-menu" id="menuBtn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">☰</button>
       <div><div class="eyebrow">WAYLINE NETWORK / CONTROL</div><div class="top-title" id="pageTitle">Overview</div></div>
-      <div class="top-actions"><span id="modeLabel" class="mode-label">LOCAL DEMO MODE</span><button class="secondary connect-btn" id="apiConnect">Connect API</button><select id="companySelect" aria-label="Selected company"></select><select id="languageSelect" aria-label="Language"><option value="en">EN</option><option value="ru">RU</option><option value="tg">TJ</option></select></div>
+      <div class="top-actions"><span id="modeLabel" class="mode-label">LOCAL DEMO MODE</span><button class="secondary connect-btn" id="apiConnect">Connect API</button><select id="companySelect" aria-label="Selected company" data-i18n-aria-label="selectedCompanyLabel"></select><select id="languageSelect" aria-label="Language" data-i18n-aria-label="interfaceLanguageLabel"><option value="en">EN</option><option value="ru">RU</option><option value="tg">TJ</option></select></div>
     </header>
     <div class="content">
       <section class="page" id="overview">
